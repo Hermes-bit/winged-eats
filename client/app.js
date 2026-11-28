@@ -517,6 +517,33 @@ function googleBlock({ title, sub, layout = 'hs', load, transform = (l) => l, em
 
 let introActive = false;
 let configReady = false;
+let currentUser = null;
+let passwordRecovery = !!window.WEAuthRecovery;
+let authError = null;
+
+if (window.WEAuth) {
+  window.WEAuth.onAuthStateChange((event, session) => {
+    currentUser = session?.user || null;
+    if (event === 'PASSWORD_RECOVERY') passwordRecovery = true;
+    if (configReady && event === 'PASSWORD_RECOVERY') {
+      introActive = false;
+      renderNewPassword();
+      return;
+    }
+    if (configReady && location.hash === '#/account') renderAccount();
+  });
+}
+
+function authMessage(error) {
+  if (error?.code === 'invalid_credentials') return 'Adresse e-mail ou mot de passe incorrect.';
+  if (error?.code === 'email_not_confirmed') return 'Confirmez votre adresse avec le lien reçu par e-mail.';
+  if (error?.status === 429) return 'Trop de tentatives. Veuillez réessayer plus tard.';
+  return 'Impossible de terminer cette action. Vérifiez votre connexion ou réessayez plus tard.';
+}
+
+function authRedirect() {
+  return `${location.origin}${location.pathname}`;
+}
 
 function showBootLoading() {
   chrome('bare');
@@ -550,27 +577,100 @@ function renderWelcome(first = false) {
     el('div', { class: 'welcome-actions' },
       el('button', { class: 'welcome-button', type: 'button', onclick: renderSignIn }, 'Commencer', el('span', { 'aria-hidden': 'true', text: '→' })),
       el('button', { class: 'welcome-guest-link', type: 'button', onclick: enterAsGuest }, 'Continuer sans compte'),
-      el('p', { class: 'welcome-hint', text: 'La connexion et la commande seront disponibles après leur mise en place.' }))));
+      el('p', { class: 'welcome-hint', text: 'La commande sera disponible prochainement.' }))));
 }
 
-function renderSignIn() {
+function renderSignIn(mode = 'login') {
   chrome('bare');
   window.scrollTo({ top: 0, behavior: 'instant' });
+  const signup = mode === 'signup';
+  const email = el('input', { id: 'signin-email', type: 'email', autocomplete: 'email', required: true, placeholder: 'vous@exemple.com' });
+  const password = el('input', { id: 'signin-password', type: 'password', autocomplete: signup ? 'new-password' : 'current-password', required: true, minlength: signup ? 8 : null, placeholder: signup ? '8 caractères minimum' : 'Mot de passe' });
+  const feedback = el('div', { role: 'status', 'aria-live': 'polite' }, authError ? alertBox(authError) : null);
+  authError = null;
+  const submit = el('button', { class: 'welcome-button', type: 'submit', disabled: !window.WEAuth }, signup ? 'Créer mon compte' : 'Se connecter');
+  const form = el('form', { onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    fill(feedback);
+    try {
+      const credentials = { email: email.value.trim(), password: password.value };
+      const result = signup
+        ? await window.WEAuth.signUp({ ...credentials, options: { emailRedirectTo: authRedirect() } })
+        : await window.WEAuth.signInWithPassword(credentials);
+      if (!form.isConnected) return;
+      if (result.error) { fill(feedback, alertBox(authMessage(result.error))); return; }
+      if (signup && !result.data.session) {
+        password.value = '';
+        fill(feedback, el('p', { class: 'signin-small', text: 'Si cette adresse peut être inscrite, consultez votre e-mail et confirmez votre compte avant de vous connecter.' }));
+        return;
+      }
+      currentUser = result.data.session?.user || null;
+      enterAsGuest();
+    } catch {
+      if (form.isConnected) fill(feedback, alertBox('Connexion impossible. Vérifiez votre réseau puis réessayez.'));
+    } finally { if (form.isConnected) submit.disabled = false; }
+  } },
+    el('label', { class: 'signin-label', for: 'signin-email' }, 'Adresse e-mail'),
+    el('div', { class: 'signin-phone' }, email),
+    el('label', { class: 'signin-label', for: 'signin-password' }, 'Mot de passe'),
+    el('div', { class: 'signin-phone' }, password),
+    feedback, submit);
   setView(el('div', { class: 'signin-screen' },
     el('button', { class: 'signin-back', type: 'button', 'aria-label': 'Retour', onclick: () => { if (introActive) renderWelcome(); else goBack('#/account'); } }, I('back')),
-    el('div', { class: 'signin-icon', 'aria-hidden': 'true' }, I('phone')),
+    el('div', { class: 'signin-icon', 'aria-hidden': 'true' }, I('user')),
     el('h1', null, 'On fait', el('br'), 'connaissance ?'),
-    el('p', { class: 'signin-description', text: 'Connectez-vous avec votre numéro de téléphone pour retrouver votre compte.' }),
-    el('label', { class: 'signin-label', for: 'signin-phone' }, 'Numéro de téléphone'),
-    el('div', { class: 'signin-phone' },
-      el('span', { class: 'signin-prefix', text: '🇧🇫  +226' }),
-      el('input', { id: 'signin-phone', type: 'tel', inputmode: 'tel', autocomplete: 'tel-national', placeholder: '70 00 00 00', disabled: true, 'aria-describedby': 'signin-notice' })),
-    el('p', { class: 'signin-small', id: 'signin-notice', text: 'La connexion par SMS arrive bientôt. Aucun code ne sera envoyé pour le moment.' }),
-    el('button', { class: 'welcome-button', type: 'button', disabled: true }, 'Continuer', el('span', { 'aria-hidden': 'true', text: '→' })),
-    el('button', { class: 'signin-preview', type: 'button', onclick: renderVerificationPreview }, 'Aperçu de la vérification SMS'),
+    el('p', { class: 'signin-description', text: signup ? 'Créez votre compte avec votre adresse e-mail.' : 'Connectez-vous avec votre adresse e-mail.' }),
+    window.WEAuth ? form : alertBox('La connexion est indisponible. Actualisez la page puis réessayez.'),
+    el('button', { class: 'signin-preview', type: 'button', onclick: () => renderSignIn(signup ? 'login' : 'signup') }, signup ? 'Déjà inscrit ? Se connecter' : 'Créer un compte'),
+    signup ? null : el('button', { class: 'signin-preview', type: 'button', onclick: renderPasswordReset }, 'Mot de passe oublié ?'),
     el('div', { class: 'signin-separator', text: 'ou' }),
     el('button', { class: 'welcome-button signin-guest', type: 'button', onclick: enterAsGuest }, 'Explorer sans compte'),
-    el('p', { class: 'signin-bottom', text: 'Votre numéro reste privé. Un code ne sera jamais demandé par téléphone.' })));
+    el('p', { class: 'signin-bottom', text: 'Vos favoris restent enregistrés sur cet appareil.' })));
+}
+
+function renderPasswordReset() {
+  chrome('bare');
+  const email = el('input', { id: 'reset-email', type: 'email', autocomplete: 'email', required: true, placeholder: 'vous@exemple.com' });
+  const feedback = el('div', { role: 'status', 'aria-live': 'polite' });
+  const submit = el('button', { class: 'welcome-button', type: 'submit' }, 'Envoyer le lien');
+  const form = el('form', { onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const { error } = await window.WEAuth.resetPasswordForEmail(email.value.trim(), { redirectTo: authRedirect() });
+      if (!form.isConnected) return;
+      fill(feedback, error ? alertBox(authMessage(error)) : el('p', { class: 'signin-small', text: 'Si cette adresse possède un compte, un lien de réinitialisation lui sera envoyé.' }));
+    } catch {
+      if (form.isConnected) fill(feedback, alertBox('Connexion impossible. Vérifiez votre réseau puis réessayez.'));
+    } finally { if (form.isConnected) submit.disabled = false; }
+  } }, el('label', { class: 'signin-label', for: 'reset-email' }, 'Adresse e-mail'), el('div', { class: 'signin-phone' }, email), feedback, submit);
+  setView(el('div', { class: 'signin-screen' },
+    el('button', { class: 'signin-back', type: 'button', 'aria-label': 'Retour', onclick: () => renderSignIn() }, I('back')),
+    el('h1', { text: 'Mot de passe oublié ?' }), el('p', { class: 'signin-description', text: 'Nous vous enverrons un lien de réinitialisation.' }), form));
+}
+
+function renderNewPassword() {
+  chrome('bare');
+  const password = el('input', { id: 'new-password', type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
+  const feedback = el('div', { role: 'status', 'aria-live': 'polite' });
+  const submit = el('button', { class: 'welcome-button', type: 'submit' }, 'Enregistrer');
+  const form = el('form', { onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const { error } = await window.WEAuth.updateUser({ password: password.value });
+      if (!form.isConnected) return;
+      if (error) { fill(feedback, alertBox(authMessage(error))); return; }
+      passwordRecovery = false;
+      password.value = '';
+      toast('Mot de passe mis à jour.', 'info');
+      enterAsGuest();
+    } catch {
+      if (form.isConnected) fill(feedback, alertBox('Connexion impossible. Vérifiez votre réseau puis réessayez.'));
+    } finally { if (form.isConnected) submit.disabled = false; }
+  } }, el('label', { class: 'signin-label', for: 'new-password' }, 'Nouveau mot de passe (8 caractères minimum)'), el('div', { class: 'signin-phone' }, password), feedback, submit);
+  setView(el('div', { class: 'signin-screen' }, el('h1', { text: 'Nouveau mot de passe' }), form));
 }
 
 function renderVerificationPreview() {
@@ -2221,10 +2321,19 @@ function renderAccount() {
   setView(
     el('div', { class: 'pad fl sp', style: 'padding-top:calc(20px + env(safe-area-inset-top))' },
       el('div', null, el('div', { style: 'font:800 24px Inter,sans-serif;letter-spacing:-.02em', text: profile.name || 'Bienvenue' }),
-        el('div', { class: 'm', text: profile.phone || 'Restaurants et favoris' })),
+        el('div', { class: 'm', text: currentUser?.email || profile.phone || 'Restaurants et favoris' })),
       el('div', { class: 'av', style: 'width:56px;height:56px;font-size:18px' }, ini || I('user'))),
     el('div', { class: 'list', style: 'margin-top:6px' },
-      row('user', 'Se connecter', 'Connexion par SMS bientôt disponible', () => { location.hash = '#/connexion'; }),
+      currentUser
+        ? row('user', 'Se déconnecter', currentUser.email, async () => {
+          try {
+            const { error } = await window.WEAuth.signOut({ scope: 'local' });
+            if (error) { toast(authMessage(error), 'info'); return; }
+            currentUser = null;
+            renderAccount();
+          } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); }
+        })
+        : row('user', 'Se connecter', 'Avec votre adresse e-mail', () => { location.hash = '#/connexion'; }),
       row('pin', 'Ville', origin ? `${cityOf(origin).name} · ${origin.label}` : 'Non choisie', () => zoneSheet((origin && origin.city) || 'ouaga'), el('span', { class: 'chip', style: 'font-size:11px', text: 'Changer' })),
       row('globe', 'Langue', 'Français · Mooré et Dioula bientôt', () => infoSheet('Langue', [['Français', 'Langue actuelle de l’application.'], ['Mooré', 'Traduction en préparation.'], ['Dioula', 'Traduction en préparation.']])),
       row('heart', 'Mes favoris', 'Restaurants enregistrés sur cet appareil', () => { location.hash = '#/favorites'; }),
@@ -2233,6 +2342,13 @@ function renderAccount() {
         class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)',
         onclick: async () => {
           if (!(await confirmSheet({ title: 'Effacer les données ?', text: 'Adresse, panier, favoris et liste de commandes seront supprimés de cet appareil.', ok: 'Tout effacer' }))) return;
+          if (currentUser && window.WEAuth) {
+            try {
+              const { error } = await window.WEAuth.signOut({ scope: 'local' });
+              if (error) { toast(authMessage(error), 'info'); return; }
+              currentUser = null;
+            } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
+          }
           ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
@@ -2245,7 +2361,7 @@ const HELP = [
   ['Comment retrouver un restaurant ?', 'Utilisez la recherche, la carte ou vos favoris.'],
 ];
 const PRIVACY = [
-  ['Sur cet appareil', 'Adresse, panier, favoris, recherches, liste de vos commandes et préférence de bienvenue.'],
+  ['Sur cet appareil', 'Adresse, panier, favoris, recherches, liste de vos commandes et préférence de bienvenue. La session de connexion est conservée sur cet appareil jusqu’à la déconnexion.'],
   ['Restaurants de la ville', 'Les favoris Google conservent uniquement leur identifiant sur cet appareil ; noms, notes, horaires et photos sont chargés en direct.'],
 ];
 
@@ -2341,8 +2457,20 @@ navCount = 0;
     appConfig = await api('/config', { signal: controller.signal });
     if (!appConfig.google.places) googleError = 'Google Places n’est pas configuré sur le serveur.';
   } catch (e) { googleError = e.message; } finally { clearTimeout(timer); }
+  if (window.WEAuth) {
+    try {
+      const { data, error } = await Promise.race([
+        window.WEAuth.getSession(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Délai dépassé')), 5000)),
+      ]);
+      currentUser = data.session?.user || null;
+      if (error) authError = 'Le lien de connexion ou de réinitialisation est invalide ou expiré.';
+    } catch { authError = 'La connexion est momentanément indisponible.'; }
+  }
   configReady = true;
-  if (!introActive) route();
+  if (passwordRecovery && currentUser) { introActive = false; renderNewPassword(); }
+  else if (passwordRecovery) { introActive = false; authError = 'Le lien de réinitialisation est invalide ou expiré.'; renderSignIn(); }
+  else if (!introActive) route();
   // Application installable (PWA) : l'interface reste disponible hors connexion.
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* navigation privée, http… */ });
 }());

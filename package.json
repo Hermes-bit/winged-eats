@@ -1,0 +1,13 @@
+{
+  "name": "winged-eats-pages",
+  "private": true,
+  "scripts": {
+    "build:auth": "esbuild client/auth-entry.js --bundle --minify --format=iife --target=es2020 --outfile=client/auth.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.80.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
