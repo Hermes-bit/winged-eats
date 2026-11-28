@@ -219,24 +219,48 @@ function photoFrame(h, ...children) {
     show(url, onLoad, priority = false) {
       status.textContent = 'Chargement de la photo…';
       let settled = false;
-      const hideStatus = setTimeout(() => { if (!settled) status.hidden = true; }, 900);
+      let timeout;
+      let observer;
       const img = el('img', { class: 'ph', alt: '', loading: priority ? 'eager' : 'lazy', decoding: 'async' });
       img.fetchPriority = priority ? 'high' : 'auto';
+      const startTimeout = () => {
+        if (settled || timeout) return;
+        timeout = setTimeout(() => {
+          timeout = null;
+          if (!settled && frame.isConnected) {
+            status.textContent = 'Photo lente à charger';
+            status.hidden = false;
+          }
+        }, 20000);
+      };
       img.addEventListener('load', () => {
         settled = true;
-        clearTimeout(hideStatus);
+        clearTimeout(timeout);
+        observer?.disconnect();
         status.hidden = true;
         if (onLoad) onLoad();
       });
       img.addEventListener('error', () => {
         settled = true;
-        clearTimeout(hideStatus);
+        clearTimeout(timeout);
+        observer?.disconnect();
         img.remove();
         status.textContent = 'Photo indisponible';
         status.hidden = false;
       });
       frame.append(img);
       img.src = url;
+      if (priority || !('IntersectionObserver' in window)) startTimeout();
+      else {
+        observer = new IntersectionObserver((entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            observer.disconnect();
+            startTimeout();
+          }
+        }, { rootMargin: '200px' });
+        observer.observe(frame);
+      }
+      onCleanup(() => { clearTimeout(timeout); observer?.disconnect(); });
     },
   };
 }
@@ -282,6 +306,33 @@ const putMenu = (m) => cache.set(`menu:${m.id}`, { at: Date.now(), promise: Prom
 // Restaurants réels (Google Places) : chargés en direct, jamais enregistrés ; mémoire de 5 minutes.
 let appConfig = { google: { places: false, maps_key: null, map_id: 'DEMO_MAP_ID' }, categories: [] };
 let googleError = null;
+let configRequest = null;
+async function loadGoogleConfig() {
+  if (configRequest) return configRequest;
+  googleError = 'Connexion aux restaurants en cours…';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  configRequest = (async () => {
+    try {
+      appConfig = await api('/config', { signal: controller.signal });
+      googleError = appConfig.google?.places ? null : 'Google Places n’est pas configuré sur le serveur.';
+    } catch (e) {
+      googleError = controller.signal.aborted
+        ? 'Le serveur met trop de temps à répondre. Réessayez dans un instant.'
+        : e.message;
+    } finally {
+      clearTimeout(timer);
+      configRequest = null;
+    }
+  })();
+  return configRequest;
+}
+async function retryGoogleConfig() {
+  const request = loadGoogleConfig();
+  route();
+  await request;
+  if (!introActive && !passwordRecovery && configReady && ['', '#/', '#/offres'].includes(location.hash)) route();
+}
 const googleOn = () => Boolean(appConfig.google && appConfig.google.places);
 const catInfo = (key) => appConfig.categories.find((c) => c.key === key) || { key, label: ({ grillades: 'Grillades', africaine: 'Africaine', maquis: 'Maquis', cafe: 'Boissons' })[key] || 'Restaurant', emoji: '' };
 const PT = 5 * 60000;
@@ -804,7 +855,8 @@ function homeView(list, origin, redraw) {
   const partnersHs = inZone.length ? el('div', { class: 'hs' }, [...inZone].sort((a, b) => a.distance_km - b.distance_km).slice(0, 6).map((r) => partnerCard(r))) : null;
 
   return [
-    googleError ? el('div', { class: 'pad' }, alertBox(`Restaurants Google indisponibles : ${googleError}`, true), el('button', { class: 'chip', type: 'button', onclick: () => location.reload() }, 'Réessayer')) : null,
+    googleError ? el('div', { class: 'pad' }, alertBox(googleError === 'Connexion aux restaurants en cours…' ? googleError : `Restaurants Google indisponibles : ${googleError}`, true),
+      configRequest ? null : el('button', { class: 'chip', type: 'button', onclick: retryGoogleConfig }, 'Réessayer')) : null,
     el('header', { class: 'home-header' },
     el('div', { class: 'pad fl sp', style: 'padding-top:calc(14px + env(safe-area-inset-top))' },
       el('button', { class: 'addr', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga'), 'aria-label': `Adresse : ${origin.label}. Modifier` },
@@ -2451,12 +2503,9 @@ navCount = 0;
   setTimeout(finishLaunch, reducedMotion ? 0 : 1100);
   introActive = !store.get('we_intro_seen', false) && ['', '#/', '#/login'].includes(location.hash);
   if (introActive) renderWelcome(true); else showBootLoading();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-  try {
-    appConfig = await api('/config', { signal: controller.signal });
-    if (!appConfig.google.places) googleError = 'Google Places n’est pas configuré sur le serveur.';
-  } catch (e) { googleError = e.message; } finally { clearTimeout(timer); }
+  loadGoogleConfig().then(() => {
+    if (configReady && !introActive && !passwordRecovery && ['', '#/', '#/offres'].includes(location.hash)) route();
+  });
   if (window.WEAuth) {
     try {
       const { data, error } = await Promise.race([
