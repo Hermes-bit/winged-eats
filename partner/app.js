@@ -15,6 +15,9 @@ const ACTIONS = {
   PREPARING: [['READY', 'Marquer comme prête', 'main', false]],
   READY: [['DELIVERED', 'Remise au livreur / client', 'main', false]],
 };
+// Libellé de la remise selon le mode : au livreur (livraison) ou au client au comptoir (retrait).
+const HANDOVER = { DELIVERY: 'Remise au livreur', PICKUP: 'Remise au client (comptoir)' };
+const isPickup = (o) => o.fulfillment === 'PICKUP';
 const STATUS_LABEL = {
   PENDING: ['Nouvelle', 'warn'],
   ACCEPTED: ['Acceptée', 'ok'],
@@ -44,6 +47,10 @@ const ICONS = {
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
 };
 
 let timer = null;
@@ -151,21 +158,14 @@ function stopTimer() {
   timer = null;
 }
 
-const DEMO = Boolean(window.WEDemo && window.WEDemo.enabled);
+// Même serveur que l'application client : le site lui-même, ou le serveur Render depuis GitHub Pages.
+const API_SERVER = location.hostname.endsWith('github.io') ? 'https://winged-eats-1.onrender.com' : '';
 
 async function api(path, options = {}) {
   const code = sessionStorage.getItem(KEY);
-  if (DEMO) {
-    try {
-      return await window.WEDemo.partner(path, { method: options.method, body: options.body }, code);
-    } catch (err) {
-      if (err.status === 401 && path !== '/login') { logout(); throw new Error('Session expirée, reconnectez-vous.'); }
-      throw err;
-    }
-  }
   let res;
   try {
-    res = await fetch(`/api/partner${path}`, {
+    res = await fetch(`${API_SERVER}/api/partner${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -237,8 +237,6 @@ function renderLogin(message) {
       el('h1', { text: 'Connexion' }),
       el('p', { id: 'code-help', text: 'Saisissez le code à 8 caractères remis lors de votre inscription.' }),
       form,
-      DEMO ? el('div', { class: 'alert', style: 'background:#FFF4E8;color:#7A4A00' }, icon('alert'), el('span', null, 'Version de démonstration. Codes : ',
-        window.WEDemo.codes.map((c, i) => [i ? ' · ' : '', el('b', { text: c.code }), ` (${c.name})`]))) : null,
       el('div', { class: 'login-foot' }, icon('lock'), el('span', { text: 'Le code reste sur cet appareil jusqu’à la fermeture de l’onglet. Ne le partagez pas.' })))));
   input.focus();
 }
@@ -294,8 +292,25 @@ function start() {
   showTab(tab);
 }
 
+// Tant que le restaurant est ouvert, l'écran reste allumé : si la page s'endort, les commandes ne sont
+// plus vues, et au bout de PARTNER_PRESENCE_MINUTES le restaurant apparaît fermé aux clients.
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch { /* navigateur sans cette fonction, ou économie d'énergie */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && shell && shell.isOpen) keepAwake(true); });
+
 function paintOpen(isOpen) {
   if (!shell) return;
+  keepAwake(isOpen);
   shell.isOpen = isOpen;
   shell.openSwitch.disabled = false;
   shell.openSwitch.setAttribute('aria-checked', String(isOpen));
@@ -309,7 +324,7 @@ function renderTabs() {
     class: tab === key ? 'on' : '', type: 'button', role: 'tab', 'aria-selected': String(tab === key),
     onclick: () => { if (tab !== key) { tab = key; renderTabs(); showTab(key); } },
   }, label, count ? el('span', { class: 'cnt', text: String(count) }) : null);
-  fill(shell.tabs, tabBtn('orders', 'Commandes', shell.pending), tabBtn('menu', 'Menu & stock'));
+  fill(shell.tabs, tabBtn('orders', 'Commandes', shell.pending), tabBtn('menu', 'Mon menu'));
 }
 
 function showTab(key) {
@@ -325,7 +340,8 @@ function showTab(key) {
 
 function orderCard(o, onChange) {
   const [label, cls] = STATUS_LABEL[o.status] || [o.status, ''];
-  const actions = (ACTIONS[o.status] || []).map(([next, text, variant, needsConfirm]) => el('button', {
+  const pickup = isPickup(o);
+  const actions = (ACTIONS[o.status] || []).map(([next, label0, variant, needsConfirm]) => [next, next === 'DELIVERED' ? HANDOVER[pickup ? 'PICKUP' : 'DELIVERY'] : label0, variant, needsConfirm]).map(([next, text, variant, needsConfirm]) => el('button', {
     class: variant === 'main' ? 'btn lg main' : 'btn lg danger', type: 'button',
     onclick: async (e) => {
       const btn = e.currentTarget;
@@ -353,11 +369,15 @@ function orderCard(o, onChange) {
       el('div', { class: 'o-head' },
         el('div', null,
           el('div', { class: 'num' }, el('span', { text: 'n°' }), String(o.id), ` · ${o.customer_name}`),
-          el('small', { text: `${ago(o.created_at)} · ${count} article${count > 1 ? 's' : ''} · ${String(o.distance_km).replace('.', ',')} km` })),
-        el('span', { class: `badge ${cls}`, text: label })),
+          el('small', { text: `${ago(o.created_at)} · ${count} article${count > 1 ? 's' : ''}${pickup ? '' : ` · ${String(o.distance_km).replace('.', ',')} km`}` })),
+        el('div', { class: 'badges' },
+          el('span', { class: pickup ? 'badge mode pickup' : 'badge mode delivery', text: pickup ? 'À emporter' : 'Livraison' }),
+          el('span', { class: `badge ${cls}`, text: label }))),
       el('div', { class: 'contact' },
         el('a', { href: `tel:${tel}` }, icon('phone'), prettyPhone(o.customer_phone)),
-        el('div', null, icon('pin'), el('span', { text: o.repere }))),
+        pickup
+          ? el('div', null, icon('bag'), el('span', { text: 'Le client vient chercher sa commande au comptoir' }))
+          : el('div', null, icon('pin'), el('span', { text: o.repere }))),
       o.note ? el('div', { class: 'note' }, icon('note'), el('span', { text: `Remarque : ${o.note}` })) : null,
       el('ul', { class: 'items' }, o.items.map((it) => el('li', null,
         el('span', { class: 'q', text: `${it.quantity}×` }),
@@ -368,7 +388,7 @@ function orderCard(o, onChange) {
           el('div', { text: `Total client ${fmt(o.total)}` }),
           el('small', { text: `Commission ${fmt(o.commission)} · espèces` }))),
       showPin ? el('div', { class: 'pin' },
-        el('small', { text: 'Code de remise du client' }),
+        el('small', { text: pickup ? 'Code à vérifier au comptoir' : 'Code de remise (donné par le client au livreur)' }),
         el('div', { class: 'digits', 'aria-label': `Code ${String(o.pickup_code).split('').join(' ')}` },
           String(o.pickup_code).split('').map((d) => el('span', { text: d })))) : null,
       actions.length ? el('div', { class: 'actions' }, actions) : null));
@@ -416,7 +436,12 @@ function renderOrders() {
       fill(content,
         !info.is_open ? el('div', { class: 'closed-banner' },
           icon('moon'),
-          el('div', { class: 'grow' }, el('b', { text: 'Restaurant fermé' }), el('span', { text: 'Les clients ne peuvent pas commander. Rouvrez avec l’interrupteur en haut.' }))) : null,
+          el('div', { class: 'grow' }, el('b', { text: 'Restaurant fermé' }), el('span', { text: 'Les clients ne peuvent pas commander. Rouvrez avec l’interrupteur en haut.' })))
+          : el('div', { class: 'presence-note' }, icon('info'),
+            el('span', null, el('b', { text: 'Votre restaurant apparaît « Ouvert » aux clients tant que cette page reste ouverte. ' }),
+              `Si elle reste fermée plus de ${info.presence_minutes || 15} minutes, il apparaît fermé pour éviter des commandes que personne ne verrait.`)),
+        !countItems(info) ? el('div', { class: 'presence-note warn' }, icon('alert'),
+          el('span', null, el('b', { text: 'Votre menu est vide. ' }), 'Ajoutez vos plats dans l’onglet « Mon menu » pour recevoir des commandes.')) : null,
         el('div', { class: 'kpis' },
           kpi(pending.length ? 'gold' : '', 'bell', 'À accepter', String(pending.length)),
           kpi('', 'flame', 'En cuisine', String(cooking.length)),
@@ -452,42 +477,249 @@ function renderOrders() {
 // Menu et stock
 // ---------------------------------------------------------------------
 
+// Modes proposés aux clients : livraison à domicile et/ou retrait sur place (au moins un actif).
+function modesPanel(menu) {
+  const row = (key, title, sub) => {
+    const on = Boolean(menu[key]);
+    const sw = el('button', {
+      class: 'tgl', type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': `${title} : ${on ? 'activé' : 'désactivé'}`,
+    }, el('span', { class: 't', text: on ? 'Activé' : 'Désactivé' }), el('span', { class: 'track' }));
+    sw.addEventListener('click', async () => {
+      sw.disabled = true;
+      try {
+        await api('/restaurant', { method: 'PATCH', body: { [key]: !on } });
+        toast(`${title} : ${on ? 'désactivé' : 'activé'}`, 'check');
+        renderMenu();
+      } catch (err) {
+        toast(err.message, 'alert');
+        sw.disabled = false;
+      }
+    });
+    return el('div', { class: on ? 'row' : 'row out' }, el('div', { class: 'grow' }, el('b', { text: title }), el('small', { text: sub })), sw);
+  };
+  return el('section', { class: 'menu-cat' },
+    el('header', null, el('h3', { text: 'Modes de commande' })),
+    row('delivery_enabled', 'Livraison à domicile', 'Un livreur apporte la commande au client'),
+    row('pickup_enabled', 'Retrait sur place', 'Le client vient chercher sa commande, sans frais de livraison'));
+}
+
+const countItems = (menu) => (menu && menu.categories ? menu.categories.reduce((n, c) => n + c.items.length, 0) : 0);
+
+// Fenêtre de saisie : le formulaire reste ouvert tant que l'enregistrement échoue (message affiché).
+function formModal({ title, intro = null, fields, okLabel, onSubmit, extra = null, wide = false }) {
+  const prev = document.activeElement;
+  const error = el('div', { role: 'alert' });
+  const okBtn = el('button', { class: 'btn block lg dark', type: 'submit' }, okLabel);
+  let bg = null;
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  function close() {
+    bg.remove();
+    document.removeEventListener('keydown', onKey);
+    if (prev && prev.isConnected) prev.focus();
+  }
+  const form = el('form', {
+    class: wide ? 'modal wide' : 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, novalidate: true,
+    onsubmit: async (e) => {
+      e.preventDefault();
+      okBtn.disabled = true;
+      fill(error);
+      try {
+        await onSubmit();
+        close();
+      } catch (err) {
+        fill(error, alertBox(err.message));
+        error.scrollIntoView({ block: 'nearest' });
+      } finally { okBtn.disabled = false; }
+    },
+  },
+  el('h2', { text: title }), intro ? el('p', { text: intro }) : null,
+  fields, error,
+  el('div', { class: 'acts' }, okBtn, el('button', { class: 'btn block lg ghost', type: 'button', onclick: () => close() }, 'Annuler'), extra ? extra(close) : null));
+  bg = el('div', { class: 'modal-bg', onclick: (e) => { if (e.target === bg) close(); } }, form);
+  document.addEventListener('keydown', onKey);
+  document.body.append(bg);
+  const first = form.querySelector('input, textarea, select');
+  if (first) first.focus();
+}
+
+const field = (label, input, hint = null) => el('label', { class: 'fld' }, el('span', { text: label }), input, hint ? el('small', { text: hint }) : null);
+const toInt = (value) => (String(value).trim() === '' ? NaN : Number(String(value).replace(/\s/g, '')));
+
+function categoryModal(cat) {
+  const name = el('input', { type: 'text', maxlength: 100, value: cat ? cat.name : '', placeholder: 'Ex. Grillades, Plats du jour, Boissons' });
+  formModal({
+    title: cat ? 'Renommer la rubrique' : 'Nouvelle rubrique',
+    intro: cat ? null : 'Une rubrique regroupe des plats sur votre menu.',
+    fields: field('Nom de la rubrique', name),
+    okLabel: cat ? 'Enregistrer' : 'Ajouter la rubrique',
+    onSubmit: async () => {
+      if (cat) await api(`/categories/${cat.id}`, { method: 'PATCH', body: { name: name.value } });
+      else await api('/categories', { method: 'POST', body: { name: name.value } });
+      toast(cat ? 'Rubrique renommée' : 'Rubrique ajoutée');
+      renderMenu();
+    },
+  });
+}
+
+// Éditeur d'un groupe de choix (ex. Accompagnement : Attiéké, Frites, Alloco +500).
+function groupEditor(group, onRemove) {
+  const name = el('input', { type: 'text', maxlength: 60, value: group.name || '', placeholder: 'Ex. Accompagnement' });
+  const required = el('input', { type: 'checkbox', checked: group.required !== false });
+  const max = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: group.max_choices || 1 });
+  const list = el('div', { class: 'opt-list' });
+  const addOption = (o = {}) => {
+    const oname = el('input', { type: 'text', maxlength: 60, value: o.name || '', placeholder: 'Ex. Alloco', 'aria-label': 'Option' });
+    const delta = el('input', { type: 'number', min: 0, step: 50, inputmode: 'numeric', value: o.price_delta || 0, 'aria-label': 'Supplément en FCFA' });
+    const row = el('div', { class: 'opt-row' }, oname, el('span', { class: 'plus-f', text: '+' }), delta, el('span', { class: 'cur', text: 'F' }),
+      el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Retirer cette option', onclick: () => row.remove() }, icon('trash')));
+    row.read = () => ({ name: oname.value, price_delta: toInt(delta.value || 0) });
+    list.append(row);
+  };
+  (group.options && group.options.length ? group.options : [{}, {}]).forEach(addOption);
+  const box = el('fieldset', { class: 'group-box' },
+    el('div', { class: 'group-head' }, field('Nom du choix', name),
+      el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': 'Retirer ce choix', onclick: () => { box.remove(); onRemove(); } }, icon('trash'))),
+    el('div', { class: 'group-flags' },
+      el('label', { class: 'chk' }, required, el('span', { text: 'Obligatoire' })),
+      el('label', { class: 'chk' }, el('span', { text: 'Choix possibles :' }), max)),
+    list,
+    el('button', { class: 'btn sm ghost', type: 'button', onclick: () => addOption() }, icon('plus'), 'Ajouter une option'));
+  box.read = () => ({
+    name: name.value,
+    required: required.checked,
+    max_choices: toInt(max.value),
+    options: [...list.children].map((r) => r.read()).filter((o) => o.name.trim() !== ''),
+  });
+  return box;
+}
+
+function itemModal(item, categoryId, menu) {
+  const name = el('input', { type: 'text', maxlength: 100, value: item ? item.name : '', placeholder: 'Ex. Poulet braisé' });
+  const description = el('textarea', { rows: 2, maxlength: 300, placeholder: 'Ex. Braisé au charbon, sauce piment (facultatif)' });
+  description.value = item && item.description ? item.description : '';
+  const price = el('input', { type: 'number', min: 0, step: 50, inputmode: 'numeric', value: item ? item.price : '', placeholder: 'Ex. 3500' });
+  const category = el('select', null, menu.categories.map((c) => el('option', { value: String(c.id), text: c.name })));
+  category.value = String(item ? categoryId : categoryId);
+  const groupsBox = el('div', { class: 'groups' });
+  const groups = [];
+  const addGroup = (g = {}) => {
+    const editor = groupEditor(g, () => groups.splice(groups.indexOf(editor), 1));
+    groups.push(editor);
+    groupsBox.append(editor);
+  };
+  (item ? item.option_groups : []).forEach(addGroup);
+
+  formModal({
+    title: item ? 'Modifier le plat' : 'Nouveau plat',
+    wide: true,
+    fields: [
+      field('Nom du plat', name),
+      field('Description', description),
+      el('div', { class: 'fld-row' }, field('Prix (FCFA)', price), field('Rubrique', category)),
+      el('div', { class: 'groups-title' }, el('b', { text: 'Choix proposés au client' }),
+        el('small', { text: 'Accompagnement, cuisson, suppléments… Le supplément s’ajoute au prix du plat.' })),
+      groupsBox,
+      el('button', { class: 'btn sm ghost', type: 'button', onclick: () => addGroup({ required: true }) }, icon('plus'), 'Ajouter un choix'),
+    ],
+    okLabel: item ? 'Enregistrer le plat' : 'Ajouter le plat',
+    extra: item ? (close) => el('button', {
+      class: 'btn block lg danger', type: 'button',
+      onclick: async () => {
+        if (!(await confirmModal('Retirer ce plat ?', `« ${item.name} » disparaîtra de votre menu. Les commandes déjà passées restent dans l’historique.`, 'Retirer le plat'))) return;
+        try {
+          await api(`/items/${item.id}`, { method: 'DELETE' });
+          close();
+          toast('Plat retiré du menu');
+          renderMenu();
+        } catch (err) { toast(err.message, 'alert'); }
+      },
+    }, icon('trash'), 'Retirer ce plat') : null,
+    onSubmit: async () => {
+      const body = {
+        category_id: Number(category.value),
+        name: name.value,
+        description: description.value,
+        price: toInt(price.value),
+        available: item ? item.available : true,
+        option_groups: groups.map((g) => g.read()),
+      };
+      if (item) await api(`/items/${item.id}`, { method: 'PUT', body });
+      else await api('/items', { method: 'POST', body });
+      toast(item ? 'Plat enregistré' : 'Plat ajouté au menu');
+      renderMenu();
+    },
+  });
+}
+
+function availabilitySwitch(item) {
+  const sw = el('button', {
+    class: 'tgl', type: 'button', role: 'switch', 'aria-checked': String(item.available),
+    'aria-label': `${item.name} : ${item.available ? 'disponible' : 'en rupture'}`,
+  }, el('span', { class: 't', text: item.available ? 'Disponible' : 'En rupture' }), el('span', { class: 'track' }));
+  sw.addEventListener('click', async () => {
+    sw.disabled = true;
+    try {
+      await api(`/items/${item.id}`, { method: 'PATCH', body: { available: !item.available } });
+      toast(!item.available ? `${item.name} : de nouveau disponible` : `${item.name} : en rupture`, 'check');
+      renderMenu();
+    } catch (err) {
+      toast(err.message, 'alert');
+      sw.disabled = false;
+    }
+  });
+  return sw;
+}
+
+function categorySection(cat, menu) {
+  const avail = cat.items.filter((i) => i.available).length;
+  const remove = async () => {
+    const text = cat.items.length
+      ? `La rubrique et ses ${cat.items.length} plat(s) disparaîtront de votre menu. Les commandes déjà passées restent dans l’historique.`
+      : 'La rubrique disparaîtra de votre menu.';
+    if (!(await confirmModal(`Retirer « ${cat.name} » ?`, text, 'Retirer la rubrique'))) return;
+    try {
+      await api(`/categories/${cat.id}`, { method: 'DELETE' });
+      toast('Rubrique retirée');
+      renderMenu();
+    } catch (err) { toast(err.message, 'alert'); }
+  };
+  return el('section', { class: 'menu-cat' },
+    el('header', null,
+      el('h3', { text: cat.name }),
+      el('div', { class: 'cat-tools' },
+        cat.items.length ? el('span', { class: avail === cat.items.length ? 'badge ok' : 'badge warn', text: `${avail}/${cat.items.length} disponibles` }) : null,
+        el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': `Renommer ${cat.name}`, title: 'Renommer', onclick: () => categoryModal(cat) }, icon('edit')),
+        el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': `Retirer ${cat.name}`, title: 'Retirer', onclick: remove }, icon('trash')))),
+    cat.items.map((item) => {
+      const choices = item.option_groups.length ? ` · ${item.option_groups.map((g) => g.name).join(', ')}` : '';
+      return el('div', { class: item.available ? 'row' : 'row out' },
+        el('div', { class: 'grow' }, el('b', { text: item.name }), el('small', { text: `${fmt(item.price)}${choices}` }),
+          item.description ? el('small', { class: 'desc', text: item.description }) : null),
+        el('button', { class: 'btn sm ghost', type: 'button', onclick: () => itemModal(item, cat.id, menu) }, icon('edit'), 'Modifier'),
+        availabilitySwitch(item));
+    }),
+    el('button', { class: 'add-item', type: 'button', onclick: () => itemModal(null, cat.id, menu) }, icon('plus'), `Ajouter un plat dans « ${cat.name} »`));
+}
+
 async function renderMenu() {
   const content = shell.content;
   const intro = [
-    el('div', { class: 'col-title' }, el('h2', { text: 'Menu et disponibilité' })),
-    el('p', { class: 'muted', style: 'margin:-4px 0 16px', text: 'Passez un plat en rupture : il reste visible pour les clients mais ne peut plus être commandé.' }),
+    el('div', { class: 'col-title' }, el('h2', { text: 'Mon menu' })),
+    el('p', { class: 'muted', style: 'margin:-4px 0 16px', text: 'Ajoutez vos rubriques et vos plats : ils apparaissent aussitôt dans l’application. Un plat en rupture reste visible mais ne peut plus être commandé.' }),
   ];
   fill(content, intro, el('div', { class: 'skel', style: 'height:260px' }));
   try {
     const menu = await api('/menu');
     if (tab !== 'menu' || !shell) return;
     paintOpen(menu.is_open);
-    fill(content, intro, menu.categories.map((cat) => {
-      const avail = cat.items.filter((i) => i.available).length;
-      return el('section', { class: 'menu-cat' },
-        el('header', null, el('h3', { text: cat.name }), el('span', { class: avail === cat.items.length ? 'badge ok' : 'badge warn', text: `${avail}/${cat.items.length} disponibles` })),
-        cat.items.map((item) => {
-          const sw = el('button', {
-            class: 'tgl', type: 'button', role: 'switch', 'aria-checked': String(item.available),
-            'aria-label': `${item.name} : ${item.available ? 'disponible' : 'en rupture'}`,
-          }, el('span', { class: 't', text: item.available ? 'Disponible' : 'En rupture' }), el('span', { class: 'track' }));
-          sw.addEventListener('click', async () => {
-            sw.disabled = true;
-            try {
-              await api(`/items/${item.id}`, { method: 'PATCH', body: { available: !item.available } });
-              toast(!item.available ? `${item.name} : de nouveau disponible` : `${item.name} : en rupture`, 'check');
-              renderMenu();
-            } catch (err) {
-              toast(err.message, 'alert');
-              sw.disabled = false;
-            }
-          });
-          return el('div', { class: item.available ? 'row' : 'row out' },
-            el('div', { class: 'grow' }, el('b', { text: item.name }), el('small', { text: fmt(item.price) })),
-            sw);
-        }));
-    }));
+    fill(content, intro, modesPanel(menu),
+      el('div', { class: 'menu-toolbar' },
+        el('h3', { text: 'Rubriques et plats' }),
+        el('button', { class: 'btn sm', type: 'button', onclick: () => categoryModal(null) }, icon('plus'), 'Ajouter une rubrique')),
+      menu.categories.length
+        ? menu.categories.map((cat) => categorySection(cat, menu))
+        : el('div', { class: 'empty' }, el('div', { class: 'e', text: '🍽️' }), el('b', { text: 'Votre menu est vide' }),
+          el('p', { text: 'Commencez par une rubrique (ex. Grillades, Boissons), puis ajoutez vos plats avec leurs prix.' })));
   } catch (err) {
     if (tab !== 'menu' || !shell) return;
     fill(content, intro, alertBox(err.message));

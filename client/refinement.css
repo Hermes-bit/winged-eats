@@ -474,3 +474,9 @@ body .nb .badge { top: 2px; left: auto; right: 2px; }
 .place-photo { background: #f0ede8; }
 .place-photo .photo-status { padding: 6px; color: #786b62; font-size: 11px; line-height: 1.25; text-align: center; }
 .place-photo .photo-status[hidden] { display: none; }
+
+/* Indicateur Ouvert / Fermé (cartes de restaurants) */
+.st-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 16px; vertical-align: 1px; }
+.st-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.st-pill.on { background: #E3F4EA; color: var(--green); }
+.st-pill.off { background: #FBE7E3; color: var(--red2); }

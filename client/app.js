@@ -94,6 +94,15 @@ const STATUS = {
   CANCELLED: { label: 'Annulée', title: 'Commande annulée', text: 'Cette commande a été annulée.', step: -1, chip: '#FFE3DF' },
 };
 const STEP_LABELS = ['Acceptée', 'En préparation', 'Prête', 'Livrée'];
+// Retrait sur place : mêmes étapes, mais le client vient chercher sa commande.
+const PICKUP_STATUS = {
+  PENDING: { text: 'En attente de confirmation du restaurant. Ne vous déplacez pas encore.' },
+  READY: { title: 'Commande prête', text: 'Elle vous attend au restaurant. Présentez votre code au comptoir.' },
+  DELIVERED: { label: 'Retirée', title: 'Bon appétit !', text: 'Commande retirée. Merci pour votre confiance.' },
+};
+const isPickupOrder = (o) => Boolean(o && o.fulfillment === 'PICKUP');
+const statusOf = (o) => ({ ...STATUS[o.status], ...(isPickupOrder(o) ? PICKUP_STATUS[o.status] : null) });
+const stepLabels = (o) => (isPickupOrder(o) ? ['Acceptée', 'En préparation', 'Prête', 'Retirée'] : STEP_LABELS);
 
 // Plats et boissons illustrés de la maquette.
 const DISH_KEYS = [
@@ -108,7 +117,17 @@ const CAT_FOOD = {
   maquis: 'pou', grillades: 'bro', africaine: 'to', fastfood: 'bur', pizza: 'piz', chawarma: 'bur',
   asiatique: 'riz', europeenne: 'piz', cafe: 'bis', boulangerie: 'bur', desserts: 'bis', restaurant: 'riz',
 };
-const PARTNER_CAT_KEY = { 'Grillades': 'grillades', 'Cuisine africaine': 'africaine', 'Maquis': 'maquis', 'Plats du jour': 'africaine', 'Boissons': 'cafe' };
+// Catégorie d'un restaurant partenaire (libellés proposés à sa création dans l'admin) → illustration et filtre.
+const PARTNER_CAT_KEY = {
+  'Grillades': 'grillades', 'Cuisine africaine': 'africaine', 'Maquis': 'maquis', 'Plats du jour': 'africaine', 'Boissons': 'cafe',
+  'Fast-food': 'fastfood', 'Pizza': 'pizza', 'Chawarma': 'chawarma', 'Asiatique': 'asiatique', 'Européenne': 'europeenne',
+  'Café': 'cafe', 'Boulangerie': 'boulangerie', 'Desserts': 'desserts',
+};
+// Indicateur Ouvert / Fermé. Restaurant partenaire : ouvert = il reçoit les commandes maintenant
+// (interrupteur sur Ouvert et restaurateur connecté). Fiche Google : horaires déclarés sur Google.
+const openPill = (open) => (open === true || open === false
+  ? el('span', { class: open ? 'st-pill on' : 'st-pill off', text: open ? 'Ouvert' : 'Fermé' })
+  : null);
 const RECENT_IDEAS = ['Poulet bicyclette', 'Riz gras', 'Attiéké poisson', 'Dêguê', 'Pizza'];
 const BEST_CATS = [
   ['riz', 'Riz gras et riz sauce', 'africaine'], ['bro', 'Brochettes et grillades', 'grillades'],
@@ -208,7 +227,9 @@ function F(k, h, ...children) {
   d.append(...children.flat().filter(Boolean), useSvg(`f-${k}`));
   return d;
 }
-const PLACES_SERVER = 'https://winged-eats-1.onrender.com';
+// Serveur Winged Eats : le même site quand l'application est servie par `npm start` (local ou Render),
+// le serveur Render quand elle est publiée sur GitHub Pages (site statique, sans serveur).
+const API_SERVER = location.hostname.endsWith('github.io') ? 'https://winged-eats-1.onrender.com' : '';
 function photoFrame(h, ...children) {
   const status = el('span', { class: 'photo-status', text: 'Photo indisponible' });
   const frame = el('div', { class: 'ft place-photo', style: h ? `height:${h}px` : null }, status, ...children);
@@ -266,7 +287,7 @@ function photoFrame(h, ...children) {
 }
 function placePhoto(photo, w, h, priority = false, ...children) {
   const view = photoFrame(h, ...children);
-  if (photo) view.show(`${PLACES_SERVER}/api/places/photo?name=${encodeURIComponent(photo.name)}&w=${w}`, () => {
+  if (photo) view.show(`${API_SERVER}/api/places/photo?name=${encodeURIComponent(photo.name)}&w=${w}`, () => {
     const authors = photo.authors?.length ? photo.authors : photo.author ? [{ name: photo.author, uri: photo.author_uri }] : [];
     if (authors.length) view.frame.append(el('span', { class: 'credit' }, '© ', authors.map((author, i) => [
       i ? ', ' : '', author.uri ? el('a', { href: author.uri, target: '_blank', rel: 'noopener noreferrer', text: author.name }) : author.name,
@@ -276,10 +297,9 @@ function placePhoto(photo, w, h, priority = false, ...children) {
 }
 
 async function api(path, options = {}) {
-  if (path !== '/config' && !path.startsWith('/places/')) throw new Error('Cette fonctionnalité n’est pas encore disponible.');
   let res;
   try {
-    res = await fetch(`${PLACES_SERVER}/api${path}`, { ...options, headers: options.body ? { 'Content-Type': 'application/json' } : undefined, body: options.body ? JSON.stringify(options.body) : undefined });
+    res = await fetch(`${API_SERVER}/api${path}`, { ...options, headers: options.body ? { 'Content-Type': 'application/json' } : undefined, body: options.body ? JSON.stringify(options.body) : undefined });
   } catch {
     throw new Error('Connexion impossible. Vérifiez votre réseau puis réessayez.');
   }
@@ -298,8 +318,12 @@ function cached(key, ttl, loader) {
 }
 const okey = (o) => `${o.latitude.toFixed(4)},${o.longitude.toFixed(4)}`;
 const qs = (o) => `lat=${o.latitude}&lon=${o.longitude}`;
-// Les partenaires ne sont pas encore connectés à la version publiée.
-const getRestaurants = async () => [];
+// Restaurants partenaires (commandables), avec distance, frais de livraison et retrait possible.
+const getRestaurants = (o) => cached(`list:${okey(o)}`, 30000, () => api(`/restaurants?${qs(o)}`));
+// Modes de commande proposés à cette adresse.
+const canDeliver = (r) => Boolean(r && r.is_open && r.in_delivery_zone);
+const canPickup = (r) => Boolean(r && r.is_open && r.pickup_available);
+const isOrderable = (r) => Boolean(r && (r.in_delivery_zone || r.pickup_available));
 const getMenu = (id) => cached(`menu:${id}`, 60000, () => api(`/restaurants/${id}`));
 const putMenu = (m) => cache.set(`menu:${m.id}`, { at: Date.now(), promise: Promise.resolve(m) });
 
@@ -523,27 +547,38 @@ function rememberSearch(q) {
 // Cartes de restaurants
 // ---------------------------------------------------------------------
 
+// Modes proposés par un restaurant partenaire, pour l'adresse choisie.
+function modesText(r) {
+  const parts = [];
+  if (r.in_delivery_zone) parts.push(`Livraison ${fmtF(r.delivery_fee)}`);
+  if (r.pickup_available) parts.push('À emporter');
+  return parts.length ? parts.join(' · ') : r.delivery_enabled === false ? 'À emporter (trop loin)' : 'Hors zone de livraison';
+}
+
 function partnerCard(r, onFavoriteChange = null) {
   const closed = !r.is_open;
-  const out = r.in_delivery_zone === false;
-  const tag = closed ? ['Fermé', 'd'] : out ? ['Hors zone', 'd'] : r.delivery_fee <= 400 ? [`Livraison ${fmtF(r.delivery_fee)}`, 'g'] : null;
+  const out = !isOrderable(r);
+  const pickupOnly = !out && !r.in_delivery_zone;
+  const tag = closed ? ['Fermé', 'd'] : out ? ['Hors zone', 'd'] : pickupOnly ? ['À emporter', 'g']
+    : r.delivery_fee <= 400 ? [`Livraison ${fmtF(r.delivery_fee)}`, 'g'] : null;
   const name = displayName(r.name);
   return el('article', { class: out ? 'rc dim' : 'rc' },
     F(restoKey(r), null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange)),
     el('div', { class: 't ell', text: name }),
-    el('div', { class: 'm ell', text: `${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}` }),
-    el('div', { class: 'm' }, `Livraison ${fmtF(r.delivery_fee)}`, isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
+    el('div', { class: 'm ell' }, openPill(r.is_open), ` ${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}`),
+    el('div', { class: 'm ell' }, modesText(r), isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
     out ? null : el('a', { class: 'stretch', href: `#/r/${r.id}`, 'aria-label': `${name}, ${r.category}` }));
 }
 
 function placeCard(p, onFavoriteChange = null, priority = false) {
   const label = p.category !== 'restaurant' ? catInfo(p.category).label : (p.type_label || 'Restaurant');
   return el('article', { class: 'rc' },
-    placePhoto(p.photo, 480, null, priority, el('span', { class: 'tag g', text: 'Bientôt' }), favBtn(p.id, 'heart', onFavoriteChange)),
+    placePhoto(p.photo, 480, null, priority, el('span', { class: 'tag g', text: p.verified ? 'Vérifié' : 'Bientôt' }), favBtn(p.id, 'heart', onFavoriteChange)),
     el('div', { class: 't ell', text: p.name }),
-    el('div', { class: 'm ell' }, p.rating ? [S(), el('b', { style: 'color:#22150F', text: ` ${fmtRating(p.rating)}` }), ` (${num(p.rating_count)})`] : 'Pas encore noté',
+    // Note masquée par le serveur quand elle repose sur trop peu d'avis.
+    el('div', { class: 'm ell' }, p.rating ? [S(), el('b', { style: 'color:#22150F', text: ` ${fmtRating(p.rating)}` }), ` (${num(p.rating_count)})`] : p.rating_count ? `${num(p.rating_count)} avis · nouveau` : 'Pas encore noté',
       p.distance_km !== null ? ` · ${fmtKm(p.distance_km)}` : ''),
-    el('div', { class: 'm ell', text: [label, p.open_now === true ? 'Ouvert' : p.open_now === false ? 'Fermé' : null].filter(Boolean).join(' · ') }),
+    el('div', { class: 'm ell' }, openPill(p.open_now), openPill(p.open_now) ? ` ${label}` : label),
     el('a', { class: 'stretch', href: `#/p/${encodeURIComponent(p.id)}`, 'aria-label': `${p.name}, ${label}` }));
 }
 const googleCredit = () => el('p', { class: 'gattr' }, 'Données et photos : ', el('b', { text: 'Google Maps' }), ' · établissements pas encore partenaires');
@@ -623,12 +658,12 @@ function renderWelcome(first = false) {
       el('div', { class: 'welcome-copy' },
         el('span', { class: 'welcome-badge', text: 'À OUAGA ET À BOBO' }),
         el('h1', null, 'De belles adresses,', el('br'), 'à portée de main.'),
-        el('p', { text: 'Explorez les restaurants autour de vous et retrouvez vos favoris.' }),
+        el('p', { text: 'Commandez chez les restaurants de votre quartier : livrés chez vous, ou à emporter.' }),
         el('span', { class: 'welcome-image-note', text: 'Image illustrative' }))),
     el('div', { class: 'welcome-actions' },
       el('button', { class: 'welcome-button', type: 'button', onclick: renderSignIn }, 'Commencer', el('span', { 'aria-hidden': 'true', text: '→' })),
       el('button', { class: 'welcome-guest-link', type: 'button', onclick: enterAsGuest }, 'Continuer sans compte'),
-      el('p', { class: 'welcome-hint', text: 'La commande sera disponible prochainement.' }))));
+      el('p', { class: 'welcome-hint', text: 'Livraison à domicile ou retrait sur place · paiement en espèces' }))));
 }
 
 function renderSignIn(mode = 'login') {
@@ -826,7 +861,7 @@ function filterPartners(list) {
   const out = list.filter((r) => (!homeState.category || catKeyOf(r) === homeState.category)
     && (!f.has('fast') || r.prep_minutes <= 20) && !f.has('rating'));
   const key = { distance: (a, b) => a.distance_km - b.distance_km, fee: (a, b) => a.delivery_fee - b.delivery_fee, name: (a, b) => displayName(a.name).localeCompare(displayName(b.name), 'fr') }[homeState.sort];
-  return out.sort((a, b) => (b.in_delivery_zone - a.in_delivery_zone) || (b.is_open - a.is_open) || key(a, b));
+  return out.sort((a, b) => (isOrderable(b) - isOrderable(a)) || (b.is_open - a.is_open) || key(a, b));
 }
 function filterPlaces(list) {
   const f = homeState.filters;
@@ -839,6 +874,8 @@ function homeView(list, origin, redraw) {
   const profile = store.get('we_profile', {});
   const firstName = (profile.name || '').trim().split(/\s+/)[0];
   const inZone = list.filter((r) => r.in_delivery_zone);
+  // Commandables à cette adresse : livrés ici, ou à emporter.
+  const orderable = list.filter(isOrderable);
   const browsing = Boolean(homeState.category) || homeState.filters.size > 0;
   const cats = googleOn() ? appConfig.categories.map((c) => c.key) : [...new Set(list.map(catKeyOf))];
   const minFee = inZone.length ? Math.min(...inZone.map((r) => r.delivery_fee)) : null;
@@ -852,7 +889,7 @@ function homeView(list, origin, redraw) {
   ], { label: 'Trier' });
 
   const popular = googleBlock({ title: `Populaires à ${city.short}`, sub: 'Restaurants réels · notes Google', load: () => gNearby(origin), transform: (l) => l.filter((p) => p.rating >= 4).sort((a, b) => b.rating - a.rating || b.rating_count - a.rating_count).slice(0, 10) });
-  const partnersHs = inZone.length ? el('div', { class: 'hs' }, [...inZone].sort((a, b) => a.distance_km - b.distance_km).slice(0, 6).map((r) => partnerCard(r))) : null;
+  const partnersHs = orderable.length ? el('div', { class: 'hs' }, [...orderable].sort((a, b) => (b.is_open - a.is_open) || a.distance_km - b.distance_km).slice(0, 6).map((r) => partnerCard(r))) : null;
 
   return [
     googleError ? el('div', { class: 'pad' }, alertBox(googleError === 'Connexion aux restaurants en cours…' ? googleError : `Restaurants Google indisponibles : ${googleError}`, true),
@@ -869,8 +906,8 @@ function homeView(list, origin, redraw) {
     !browsing ? el('div', { class: 'pad', style: 'margin-top:14px' }, el('div', { class: 'banner' },
       el('div', { class: 'banner-copy' },
         el('div', { class: 'banner-label', text: "Les saveurs d’ici ✦" }),
-        el('div', { class: 'bt', text: `Découvrez les restaurants de ${city.short}.` }),
-        el('div', { class: 'bs', text: 'Consultez les adresses et contactez les établissements.' }),
+        el('div', { class: 'bt', text: `Les restaurants de ${city.short}, chez vous ou à emporter.` }),
+        el('div', { class: 'bs', text: 'Faites-vous livrer à domicile, ou commandez et passez récupérer votre repas.' }),
         el('button', { class: 'chip', type: 'button', onclick: toPartners }, 'Je découvre', I('right'))),
       el('div', { class: 'banner-art', 'aria-hidden': 'true' }, useSvg('f-meal')))) : null,
     el('div', { class: 'chips', style: 'margin-top:12px' },
@@ -889,8 +926,8 @@ function homeView(list, origin, redraw) {
       el('button', { class: homeState.filters.has('rating') ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(homeState.filters.has('rating')), onclick: () => toggleFilter('rating') }, I('star'), '4,5 et +'),
       browsing ? el('button', { class: 'chip', type: 'button', onclick: reset }, I('x'), 'Réinitialiser') : null),
     !browsing ? popular : null,
-    !browsing && partnersHs ? [sec('Commander maintenant', `Livraison à ${origin.label}`, partnersHs), partnersHs] : null,
-    !browsing ? dishesBlock(inZone) : null,
+    !browsing && partnersHs ? [sec('Commander maintenant', `Livraison à ${origin.label} ou à emporter`, partnersHs), partnersHs] : null,
+    !browsing ? dishesBlock(orderable) : null,
     el('div', { id: 'partners', style: 'scroll-margin-top:10px' }),
     googleBlock({
       title: homeState.category ? `${catInfo(homeState.category).label} à ${city.short}` : `À découvrir à ${city.short}`,
@@ -946,7 +983,7 @@ async function showLiveOrder(alive) {
     if (TERMINAL.includes(o.status)) continue;
     const meta = store.get('we_order_meta', {})[id] || {};
     const node = el('div', { class: 'live' }, el('a', { href: `#/order/${id}` },
-      I('moto'), el('span', { class: 'grow' }, el('div', { class: 't', text: `${STATUS[o.status].label} · n°${id}` }), el('div', { class: 'm', text: meta.restaurant_name ? displayName(meta.restaurant_name) : 'Suivre la commande' })), I('right')));
+      I('moto'), el('span', { class: 'grow' }, el('div', { class: 't', text: `${statusOf(o).label} · n°${id}${isPickupOrder(o) ? ' · à emporter' : ''}` }), el('div', { class: 'm', text: meta.restaurant_name ? displayName(meta.restaurant_name) : 'Suivre la commande' })), I('right')));
     document.body.append(node);
     onCleanup(() => node.remove());
     return;
@@ -968,12 +1005,15 @@ async function renderOffres(alive) {
   const inZone = list.filter((r) => r.in_delivery_zone && r.is_open);
   const cheap = inZone.filter((r) => r.delivery_fee <= 500).sort((a, b) => a.delivery_fee - b.delivery_fee);
   const cheapHs = cheap.length ? el('div', { class: 'hs' }, cheap.map((r) => partnerCard(r))) : null;
+  const takeaway = list.filter((r) => r.pickup_available && r.is_open).sort((a, b) => a.distance_km - b.distance_km).slice(0, 8);
+  const takeawayHs = takeaway.length ? el('div', { class: 'hs' }, takeaway.map((r) => partnerCard(r))) : null;
   setView(
     topbar('', { back: '#/' }),
     el('div', { class: 'bigt', text: 'Offres' }),
     el('p', { class: 'm pad', style: 'margin-top:-4px', text: 'Les promotions des restaurants partenaires (1 acheté = 1 offert, livraison offerte…) apparaîtront ici dès leur lancement.' }),
     cheapHs ? [sec('Livraison à petit prix', `${fmtF(500)} ou moins`, cheapHs), cheapHs] : null,
-    dishesBlock(inZone),
+    takeawayHs ? [sec('À emporter près de vous', 'Sans frais de livraison : commandez, puis passez récupérer', takeawayHs), takeawayHs] : null,
+    dishesBlock(list.filter((r) => isOrderable(r) && r.is_open)),
     googleBlock({ title: 'Les mieux notés', sub: 'Note Google 4,5 et plus', load: () => gNearby(origin), transform: (l) => l.filter((p) => p.rating >= 4.5) }),
   );
 }
@@ -1086,15 +1126,18 @@ async function renderRestaurant(id, alive) {
       el('h1', { class: 'rname', style: 'margin-bottom:0' }, name, isDemo(menu.name) ? el('span', { class: 'soonp', style: 'font-size:12px', text: ' · Démo' }) : null),
       el('div', { class: 'm', text: [menu.category, menu.quartier, menu.address_hint].filter(Boolean).join(' · ') }),
       el('div', { class: 'kp2' },
-        el('div', null, el('b', { text: `${menu.prep_minutes}–${menu.prep_minutes + 10} min` }), el('span', { class: 'm', text: info ? `Livraison ${fmtF(info.delivery_fee)} · ${fmtKm(info.distance_km)}` : 'Livraison selon distance' })),
+        el('div', null, el('b', { text: `${menu.prep_minutes}–${menu.prep_minutes + 10} min` }), el('span', { class: 'm', text: info ? `${modesText(info)} · ${fmtKm(info.distance_km)}` : 'Livraison selon distance' })),
         el('div', null, el('b', { style: `color:${menu.is_open ? 'var(--green)' : 'var(--red2)'}`, text: menu.is_open ? 'Ouvert' : 'Fermé' }), el('span', { class: 'm', text: menu.opening_hours || 'Horaires non renseignés' }))),
       !menu.is_open ? alertBox('Restaurant fermé : vous pouvez consulter le menu, mais pas commander.') : null,
-      !info ? alertBox("La disponibilité pour cette adresse ne peut pas être vérifiée.") : !info.in_delivery_zone ? alertBox(`Hors zone de livraison (${fmtKm(info.distance_km)}). Changez d'adresse pour commander.`) : null),
+      !info ? alertBox("La disponibilité pour cette adresse ne peut pas être vérifiée.")
+        : !isOrderable(info) ? alertBox(`Trop loin (${fmtKm(info.distance_km)}) pour une livraison ou un retrait. Changez d'adresse pour commander.`)
+          : !info.in_delivery_zone ? el('div', { class: 'alert i' }, I('info'), el('span', null, el('b', { text: 'À emporter uniquement. ' }), info.delivery_enabled === false ? 'Ce restaurant ne livre pas : commandez et passez récupérer votre repas.' : `Vous êtes hors de la zone de livraison (${fmtKm(info.distance_km)}) : commandez et passez récupérer votre repas.`))
+            : null),
     el('div', { class: 'tabsw' }, el('div', { class: 'chips' }, tabs)),
     menu.categories.map((c) => el('section', { id: `c${c.id}`, class: 'msec' },
       el('h3', { text: c.name }),
       c.items.map((item) => {
-        const can = item.available && menu.is_open && info && info.in_delivery_zone;
+        const can = item.available && menu.is_open && isOrderable(info);
         return el('button', { class: 'mrow', type: 'button', disabled: !can, onclick: () => openItem(item, menu, () => paintCartBar(menu.id)) },
           el('div', { class: 'grow' },
             el('div', { class: 't', text: item.name }),
@@ -1132,8 +1175,8 @@ function mobileMoneyDemo(kind, amount, onCash) {
       el('div', { style: 'font:800 22px Inter,sans-serif;margin-top:14px', text: 'Confirmez le paiement' }),
       el('div', { style: 'font:800 32px Inter,sans-serif;color:#E0362A;margin:6px 0;letter-spacing:-.02em', text: fmtCFA(amount) })),
     el('div', { class: 'otp', 'aria-hidden': 'true' }, ['', '', '', ''].map(() => el('span'))),
-    el('div', { class: 'alert i' }, I('info'), el('span', null, el('b', { text: `${orange ? 'Orange Money' : 'Moov Money'} arrive bientôt. ` }), 'Le paiement mobile sera activé dès la signature avec l’opérateur. Pour l’instant, payez en espèces à la livraison.')),
-    el('button', { class: 'btn', type: 'button', onclick: () => { close(); onCash(); } }, 'Payer en espèces à la livraison'),
+    el('div', { class: 'alert i' }, I('info'), el('span', null, el('b', { text: `${orange ? 'Orange Money' : 'Moov Money'} arrive bientôt. ` }), 'Le paiement mobile sera activé dès la signature avec l’opérateur. Pour l’instant, payez en espèces à la livraison ou au retrait.')),
+    el('button', { class: 'btn', type: 'button', onclick: () => { close(); onCash(); } }, 'Payer en espèces'),
     el('button', { class: 'btn lt', type: 'button', style: 'margin-top:8px', onclick: close }, 'Fermer'),
   ], { label: 'Paiement mobile' });
 }
@@ -1146,24 +1189,72 @@ function renderCart(alive) {
       emptyState('riz', 'Votre panier est vide', "Ajoutez des plats d'un restaurant : ils apparaîtront ici.", el('a', { class: 'btn', href: '#/', style: 'width:auto;display:inline-flex' }, 'Découvrir les restaurants')));
   }
   const origin = store.get('we_origin', null);
-  if (!origin) return renderLogin('Choisissez une adresse de livraison avant de commander.');
+  if (!origin) return renderLogin('Choisissez votre adresse avant de commander.');
   chrome('nonav', 'cart');
   const save = () => store.set('we_cart', cart);
   const subtotal = () => cart.lines.reduce((s, l) => s + l.line_total, 0);
   const fb = restoKey({ name: cart.restaurant_name, category: cart.restaurant_category });
-  let fee = null;
+  // Restaurant vérifié pour cette adresse (frais, zone de livraison, retrait possible).
+  let resto = null;
   let blocked = null;
   let tip = 0;
   let submitting = false;
+  // Mode choisi : livraison à domicile ou retrait sur place ; mémorisé avec le panier.
+  let mode = cart.fulfillment === 'PICKUP' ? 'PICKUP' : 'DELIVERY';
+  const pickup = () => mode === 'PICKUP';
   const lines = el('div');
   const tot = el('div', { style: 'margin-top:12px' });
   const errorSlot = el('div');
+  const modeSlot = el('div');
+  const noticeSlot = el('div');
+  const where = el('div');
+  const tipSlot = el('div');
   const submit = el('button', { class: 'btn', type: 'submit' });
+  const repere = el('textarea', { id: 'repere', name: 'repere', rows: 2, maxlength: 200, placeholder: 'Ex. portail bleu, en face de la pharmacie' });
   const tipBtns = [0, 200, 500, 1000].map((v) => el('button', { type: 'button', class: v === 0 ? 'on' : '', onclick: (e) => { tip = v; tipBtns.forEach((b) => b.classList.toggle('on', b === e.currentTarget)); paint(); } }, v ? fmtF(v) : 'Non'));
-  const pmBtn = (key, badge, cls, title, sub) => el('button', { class: key === 'cash' ? 'pm on' : 'pm', type: 'button', 'data-pm': key }, el('span', { class: `om ${cls}` }, badge), el('span', null, el('b', { text: title }), el('br'), el('span', { class: 'm', text: sub })), el('span', { class: 'rd' }));
-  const pms = [pmBtn('cash', 'F', 'cash', 'Espèces à la livraison', 'Disponible'), pmBtn('o', mmLogo(true), 'o', 'Orange Money', 'Bientôt disponible'), pmBtn('mv', mmLogo(false), 'mv', 'Moov Money', 'Bientôt disponible')];
+  const cashSub = el('span', { class: 'm', text: 'À la livraison' });
+  const pmBtn = (key, badge, cls, title, sub) => el('button', { class: key === 'cash' ? 'pm on' : 'pm', type: 'button', 'data-pm': key }, el('span', { class: `om ${cls}` }, badge), el('span', null, el('b', { text: title }), el('br'), typeof sub === 'string' ? el('span', { class: 'm', text: sub }) : sub), el('span', { class: 'rd' }));
+  const pms = [pmBtn('cash', 'F', 'cash', 'Espèces', cashSub), pmBtn('o', mmLogo(true), 'o', 'Orange Money', 'Bientôt disponible'), pmBtn('mv', mmLogo(false), 'mv', 'Moov Money', 'Bientôt disponible')];
   const setCash = () => pms.forEach((b) => b.classList.toggle('on', b.dataset.pm === 'cash'));
-  pms.forEach((b) => { b.onclick = () => { if (b.dataset.pm === 'cash') setCash(); else mobileMoneyDemo(b.dataset.pm, subtotal() + (fee ? fee.delivery_fee : 0), setCash); }; });
+  const deliveryFeeNow = () => (pickup() ? 0 : resto ? resto.delivery_fee : null);
+  pms.forEach((b) => { b.onclick = () => { if (b.dataset.pm === 'cash') setCash(); else mobileMoneyDemo(b.dataset.pm, subtotal() + (deliveryFeeNow() || 0), setCash); }; });
+
+  // Sélecteur Livraison / À emporter, adresse et pourboire selon le mode.
+  function paintMode() {
+    const options = [['DELIVERY', 'Livraison', canDeliver(resto)], ['PICKUP', 'À emporter', canPickup(resto)]];
+    fill(modeSlot, el('div', { class: 'seg', role: 'group', 'aria-label': 'Mode de commande', style: 'grid-template-columns:1fr 1fr;margin:2px 0 10px' },
+      options.map(([key, label, ok]) => el('button', {
+        type: 'button', class: mode === key ? 'on' : '', 'aria-pressed': String(mode === key), disabled: resto ? !ok : false,
+        onclick: () => { mode = key; cart.fulfillment = key; save(); paintMode(); paint(); },
+      }, label))));
+    repere.required = !pickup();
+    cashSub.textContent = pickup() ? 'Au retrait, au comptoir' : 'À la livraison';
+    if (pickup()) {
+      tip = 0;
+      tipBtns.forEach((b, i) => b.classList.toggle('on', i === 0));
+      const located = hasPoint(resto);
+      fill(where,
+        el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
+          el('span', { class: 'circ' }, I('store')),
+          el('div', { style: 'flex:1' },
+            el('div', { class: 't', text: displayName(cart.restaurant_name) }),
+            el('div', { class: 'm', text: resto ? [resto.quartier, resto.address_hint, fmtKm(resto.distance_km)].filter(Boolean).join(' · ') : 'Adresse du restaurant' })),
+          located ? el('a', { class: 'chip', href: directionsUrl(resto.latitude, resto.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire') : null),
+        el('div', { class: 'hint', text: `Prêt en ${resto ? `${resto.prep_minutes}–${resto.prep_minutes + 10}` : '20–30'} min environ après acceptation. Vous recevrez un code à présenter au comptoir.` }));
+      fill(tipSlot);
+    } else {
+      fill(where,
+        el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
+          el('span', { class: 'circ' }, I('pin')),
+          el('div', { style: 'flex:1' }, el('div', { class: 't', text: `${origin.label}, ${cityOf(origin).name}` }), el('div', { class: 'm', text: 'Adresse de livraison' })),
+          el('button', { class: 'chip', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga') }, 'Changer')),
+        el('div', { class: 'field' }, el('label', { for: 'repere' }, 'Repère pour le livreur (obligatoire)'), repere));
+      fill(tipSlot,
+        el('div', { class: 't', style: 'margin:8px 0 6px' }, 'Pourboire pour le livreur'),
+        el('div', { class: 'tip' }, tipBtns),
+        el('div', { class: 'hint', text: 'Le pourboire se donne en espèces au livreur ; il n’est pas ajouté au paiement.' }));
+    }
+  }
 
   function paint() {
     if (!cart.lines.length) { store.remove('we_cart'); updateCartBadge(); route(); return; }
@@ -1172,26 +1263,31 @@ function renderCart(alive) {
       el('div', { style: 'flex:1' }, el('div', { style: 'font-weight:600', text: l.name }), el('div', { class: 'm' }, fmtF(l.unit_price), l.options_label ? el('span', { class: 'save', text: ` ${l.options_label}` }) : null)),
       qty(l.quantity, { trashAtMin: true, onChange: (v) => { if (v === 0) cart.lines.splice(i, 1); else { l.quantity = v; l.line_total = l.unit_price * v; } save(); updateCartBadge(); paint(); } }))));
     const s = subtotal();
-    const total = fee ? s + fee.delivery_fee : null;
+    const fee = deliveryFeeNow();
+    const total = resto && fee !== null ? s + fee : null;
     fill(tot,
       el('div', { class: 'lr' }, el('span', { text: 'Articles' }), el('span', { text: fmtF(s) })),
-      el('div', { class: 'lr' }, el('span', { text: 'Livraison estimée' }), el('span', { text: fee ? fmtF(fee.delivery_fee) : 'À vérifier' })),
+      pickup()
+        ? el('div', { class: 'lr' }, el('span', { text: 'Retrait sur place' }), el('span', { text: 'Gratuit' }))
+        : el('div', { class: 'lr' }, el('span', { text: 'Livraison estimée' }), el('span', { text: fee !== null ? fmtF(fee) : 'À vérifier' })),
       el('div', { class: 'lr', style: 'font-weight:800;font-size:15px' }, el('span', { text: 'Total de la commande' }), el('span', { text: total === null ? 'À vérifier' : fmtCFA(total) })),
-      tip ? el('div', { class: 'm', text: `Pourboire séparé : ${fmtF(tip)} en espèces au livreur` }) : null,
+      tip && !pickup() ? el('div', { class: 'm', text: `Pourboire séparé : ${fmtF(tip)} en espèces au livreur` }) : null,
       el('div', { class: 'hint', text: 'Les prix et les frais sont recalculés à la commande.' }));
-    submit.disabled = submitting || !fee || Boolean(blocked);
-    submit.textContent = submitting ? 'Envoi de la commande…' : blocked ? 'Commande indisponible' : total === null ? 'Vérification de la livraison…' : `Commander · ${fmtF(total)} en espèces`;
+    submit.disabled = submitting || total === null || Boolean(blocked);
+    submit.textContent = submitting ? 'Envoi de la commande…' : blocked ? 'Commande indisponible' : total === null ? 'Vérification…'
+      : pickup() ? `Commander à emporter · ${fmtF(total)}` : `Commander · ${fmtF(total)} en espèces`;
   }
 
   const profile = store.get('we_profile', {});
   const form = el('form', {
     onsubmit: async (e) => {
       e.preventDefault();
-      if (submitting || !fee || blocked) return;
+      if (submitting || !resto || blocked) return;
       const f = e.target.elements;
       const body = {
-        restaurant_id: cart.restaurant_id, customer_name: f.name.value, customer_phone: f.phone.value, repere: f.repere.value,
-        note: [f.note.value, tip ? `Pourboire prévu pour le livreur : ${tip} F` : ''].filter(Boolean).join(' · '),
+        restaurant_id: cart.restaurant_id, fulfillment: mode, customer_name: f.name.value, customer_phone: f.phone.value,
+        ...(pickup() ? {} : { repere: repere.value }),
+        note: [f.note.value, tip && !pickup() ? `Pourboire prévu pour le livreur : ${tip} F` : ''].filter(Boolean).join(' · '),
         latitude: origin.latitude, longitude: origin.longitude,
         items: cart.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, option_ids: l.option_ids })),
       };
@@ -1213,18 +1309,13 @@ function renderCart(alive) {
       }
     },
   },
-    el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
-      el('span', { class: 'circ' }, I('pin')),
-      el('div', { style: 'flex:1' }, el('div', { class: 't', text: `${origin.label}, ${cityOf(origin).name}` }), el('div', { class: 'm', text: 'Adresse de livraison' })),
-      el('button', { class: 'chip', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga') }, 'Changer')),
-    el('div', { class: 'field' }, el('label', { for: 'repere' }, 'Repère pour le livreur (obligatoire)'),
-      el('textarea', { id: 'repere', name: 'repere', required: true, rows: 2, maxlength: 200, placeholder: 'Ex. portail bleu, en face de la pharmacie' })),
+    modeSlot,
+    noticeSlot,
+    where,
     el('div', { class: 't', style: 'margin:14px 0 4px' }, `Votre commande · ${displayName(cart.restaurant_name)}`),
     lines,
     el('a', { class: 'm', href: `#/r/${cart.restaurant_id}`, style: 'display:inline-block;margin:2px 0 6px;color:var(--red);font-weight:700' }, '+ Ajouter des articles'),
-    el('div', { class: 't', style: 'margin:8px 0 6px' }, 'Pourboire pour le livreur'),
-    el('div', { class: 'tip' }, tipBtns),
-    el('div', { class: 'hint', text: 'Le pourboire se donne en espèces au livreur ; il n’est pas ajouté au paiement.' }),
+    tipSlot,
     el('div', { class: 't', style: 'margin:12px 0 6px' }, 'Payer avec'),
     el('div', { style: 'display:grid;gap:7px' }, pms),
     el('div', { class: 't', style: 'margin:14px 0 0' }, 'Vos coordonnées'),
@@ -1235,19 +1326,34 @@ function renderCart(alive) {
     errorSlot,
     el('div', { style: 'position:fixed;z-index:35;left:50%;transform:translateX(-50%);width:min(480px,100%);bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#fff0,#fff 30%)' }, submit));
   setView(topbar('Paiement', { back: `#/r/${cart.restaurant_id}` }), el('div', { class: 'pad' }, form));
+  paintMode();
   paint();
+  // Vérifie le restaurant pour cette adresse, puis choisit un mode possible si celui demandé ne l'est pas.
   const loadFee = () => {
     fill(errorSlot);
+    blocked = null;
     getRestaurants(origin).then((list) => {
       if (!alive()) return;
       const r = list.find((x) => x.id === cart.restaurant_id);
+      let notice = null;
       if (!r) blocked = "Ce restaurant n'est plus disponible.";
+      else if (!r.is_open) blocked = 'Ce restaurant est fermé. Commande impossible.';
+      else if (!canDeliver(r) && !canPickup(r)) blocked = `Trop loin (${fmtKm(r.distance_km)}) pour une livraison ou un retrait. Changez d'adresse.`;
       else {
-        if (!r.in_delivery_zone) blocked = `Hors zone de livraison (${fmtKm(r.distance_km)}). Changez d'adresse.`;
-        else if (!r.is_open) blocked = 'Ce restaurant est fermé. Commande impossible.';
-        else fee = r;
+        resto = r;
+        if (mode === 'DELIVERY' && !canDeliver(r)) {
+          mode = 'PICKUP';
+          notice = r.delivery_enabled === false ? 'Ce restaurant ne livre pas : votre commande est à emporter.' : `Hors zone de livraison (${fmtKm(r.distance_km)}) : votre commande est à emporter.`;
+        } else if (mode === 'PICKUP' && !canPickup(r)) {
+          mode = 'DELIVERY';
+          notice = 'Ce restaurant ne propose pas le retrait : votre commande sera livrée.';
+        }
+        cart.fulfillment = mode;
+        save();
       }
       if (blocked) fill(errorSlot, alertBox(blocked));
+      fill(noticeSlot, notice ? el('div', { class: 'alert i', style: 'margin-bottom:8px' }, I('info'), el('span', { text: notice })) : null);
+      paintMode();
       paint();
     }).catch((e) => {
       if (!alive()) return;
@@ -1278,18 +1384,27 @@ function planSvg(extra = '') {
 
 async function restaurantMeta(o) {
   const meta = store.get('we_order_meta', {})[o.id];
-  if (meta && meta.restaurant_name) return { name: meta.restaurant_name, category: meta.category };
-  try { const m = await getMenu(o.restaurant_id); return { name: m.name, category: m.category }; } catch { return { name: 'Restaurant', category: null }; }
+  // Retrait : il faut l'adresse et la position du restaurant ; sinon le nom suffit.
+  if (meta && meta.restaurant_name && !isPickupOrder(o)) return { name: meta.restaurant_name, category: meta.category };
+  try {
+    const m = await getMenu(o.restaurant_id);
+    return { name: m.name, category: m.category, quartier: m.quartier, address_hint: m.address_hint, latitude: m.latitude, longitude: m.longitude };
+  } catch { return { name: meta?.restaurant_name || 'Restaurant', category: meta?.category || null }; }
 }
 
+const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+const hasPoint = (p) => Boolean(p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+
 function trackView(o, r, onCancel) {
-  const s = STATUS[o.status];
+  const s = statusOf(o);
   const failed = s.step < 0;
   const k = restoKey(r);
+  const pick = isPickupOrder(o);
+  const where = [r.quartier, r.address_hint].filter(Boolean).join(', ');
   return [
     el('div', { class: 'trackw' },
-      el('div', { class: 'gmap', 'aria-label': 'Carte de la livraison' }),
-      el('div', { class: 'track-message m', text: 'Position du livreur en direct : bientôt disponible.' }),
+      el('div', { class: 'gmap', 'aria-label': pick ? 'Carte du restaurant' : 'Carte de la livraison' }),
+      el('div', { class: 'track-message m', text: pick ? `Retrait au restaurant${where ? ` : ${where}` : ''}` : 'Position du livreur en direct : bientôt disponible.' }),
       el('div', { style: 'position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;z-index:3' }, el('a', { class: 'circ w', href: '#/orders', 'aria-label': 'Mes commandes' }, I('back')))),
     el('div', { class: 'tsheet', 'aria-live': 'polite' },
       el('div', { class: 'grab' }),
@@ -1297,21 +1412,24 @@ function trackView(o, r, onCancel) {
         el('div', null, el('div', { style: 'font:800 22px Inter,sans-serif;letter-spacing:-.02em', text: s.title }), el('div', { class: 'm', text: s.text })),
         el('span', { class: 'chip', style: `background:${s.chip};cursor:default`, text: s.label })),
       !failed ? [
-        el('div', { class: 'steps' }, STEP_LABELS.map((_, i) => el('i', { class: i < s.step ? 'on' : '' }))),
-        el('div', { class: 'm fl sp', style: 'font-size:11px' }, STEP_LABELS.map((l) => el('span', { text: l }))),
+        el('div', { class: 'steps' }, stepLabels(o).map((_, i) => el('i', { class: i < s.step ? 'on' : '' }))),
+        el('div', { class: 'm fl sp', style: 'font-size:11px' }, stepLabels(o).map((l) => el('span', { text: l }))),
       ] : null,
       el('div', { class: 'fl', style: 'gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' },
         el('div', { class: 'av', text: initials(r.name) }),
-        el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: `Commande n°${o.id} · position du livreur en direct bientôt` }))),
-      !failed ? el('div', { class: 'code' }, 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
+        el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: pick ? `Commande n°${o.id} · à emporter` : `Commande n°${o.id} · position du livreur en direct bientôt` })),
+        pick && hasPoint(r) ? el('a', { class: 'chip', href: directionsUrl(r.latitude, r.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire') : null),
+      !failed ? el('div', { class: 'code' }, pick ? 'Code à présenter au comptoir : ' : 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
       el('div', { class: 't', style: 'margin:16px 0 4px' }, 'Détail'),
       o.items.map((it) => el('div', { class: 'fl', style: 'gap:10px;padding:6px 0' },
         el('div', { style: 'width:38px' }, F(dishKey(it.item_name, k), 38)),
         el('div', { style: 'flex:1' }, el('div', { style: 'font-weight:600', text: `${it.quantity} × ${it.item_name}` }), it.options_label ? el('div', { class: 'm', text: it.options_label }) : null),
         el('b', { text: fmtF(it.line_total) }))),
-      el('div', { class: 'lr' }, el('span', { class: 'm', text: 'Livraison' }), el('b', { text: fmtF(o.delivery_fee) })),
+      pick
+        ? el('div', { class: 'lr' }, el('span', { class: 'm', text: 'Retrait sur place' }), el('b', { text: 'Gratuit' }))
+        : el('div', { class: 'lr' }, el('span', { class: 'm', text: 'Livraison' }), el('b', { text: fmtF(o.delivery_fee) })),
       el('div', { class: 'lr', style: 'font-weight:800;font-size:15px' }, el('span', { text: 'Total' }), el('span', { text: fmtCFA(o.total) })),
-      el('div', { class: 'm', text: 'Paiement en espèces à la livraison' }),
+      el('div', { class: 'm', text: pick ? 'Paiement en espèces au retrait' : 'Paiement en espèces à la livraison' }),
       o.status === 'PENDING' ? el('button', { class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)', onclick: onCancel }, 'Annuler la commande') : null,
       el('a', { class: 'btn dk', href: '#/', style: 'margin-top:10px' }, "Retour à l'accueil")),
   ];
@@ -1353,16 +1471,20 @@ async function renderOrder(id, alive) {
         try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { phone } }); toast('Commande annulée'); draw(); } catch (err) { toast(err.message, 'info'); }
       }));
       const host = main.querySelector('.trackw .gmap');
-      if (Number.isFinite(o.latitude) && Number.isFinite(o.longitude)) {
-        WEMap.create(host, [o.longitude, o.latitude]).then(({ map, lib }) => {
+      // Livraison : le point choisi par le client. Retrait : le restaurant où passer.
+      const pick = isPickupOrder(o);
+      const point = pick ? (hasPoint(r) ? r : null) : (hasPoint(o) ? o : null);
+      if (point) {
+        WEMap.create(host, [point.longitude, point.latitude]).then(({ map, lib }) => {
           if (!alive() || version !== renderVersion) { map.remove(); return; }
           trackMap = map;
-          new lib.Marker({ color: '#d74331' }).setLngLat([o.longitude, o.latitude]).setPopup(new lib.Popup({ offset: 25 }).setText('Point de livraison choisi (quartier parfois approximatif)')).addTo(map);
+          const label = pick ? `${displayName(r.name)} : retrait ici` : 'Point de livraison choisi (quartier parfois approximatif)';
+          new lib.Marker({ color: '#d74331' }).setLngLat([point.longitude, point.latitude]).setPopup(new lib.Popup({ offset: 25 }).setText(label)).addTo(map);
         }).catch((error) => {
           if (alive() && version === renderVersion) host.replaceChildren(alertBox(error.message, true));
         });
       } else {
-        host.replaceChildren(alertBox("Adresse de livraison indisponible pour cette commande.", true));
+        host.replaceChildren(alertBox(pick ? 'Position du restaurant indisponible.' : 'Adresse de livraison indisponible pour cette commande.', true));
       }
       if (TERMINAL.includes(o.status)) stop();
     } catch (e) {
@@ -1414,7 +1536,7 @@ async function renderOrders(alive) {
         const r = names[orders.indexOf(o)];
         return el('a', { class: 'fl', href: `#/order/${o.id}`, style: 'gap:10px;background:#FFF4F2;border-radius:14px;padding:10px;margin-bottom:8px' },
           el('div', { style: 'width:52px' }, F(restoKey(r), 52)),
-          el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: `${plural(o.items.reduce((n, it) => n + it.quantity, 0), 'article')} · ${fmtF(o.total)} · ${STATUS[o.status].label}` })),
+          el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: `${plural(o.items.reduce((n, it) => n + it.quantity, 0), 'article')} · ${fmtF(o.total)} · ${isPickupOrder(o) ? 'À emporter · ' : ''}${statusOf(o).label}` })),
           I('right'));
       })] : null,
       el('div', { class: 't', style: 'margin:16px 0 4px' }, 'Passées'),
@@ -1422,7 +1544,7 @@ async function renderOrders(alive) {
         const r = names[orders.indexOf(o)];
         return el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
           el('a', { href: `#/order/${o.id}`, style: 'width:52px' }, F(restoKey(r), 52)),
-          el('a', { href: `#/order/${o.id}`, style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm ell', text: summary(o) }), el('div', { class: 'm', text: `${fmtF(o.total)} · ${when(o)} · ${STATUS[o.status].label}` })),
+          el('a', { href: `#/order/${o.id}`, style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm ell', text: summary(o) }), el('div', { class: 'm', text: `${fmtF(o.total)} · ${when(o)} · ${statusOf(o).label}` })),
           el('a', { class: 'circ', href: `#/r/${o.restaurant_id}`, style: 'color:var(--red)', 'aria-label': 'Recommander' }, I('redo')));
       }) : el('p', { class: 'm', text: 'Aucune commande terminée.' }));
   };
@@ -1584,9 +1706,9 @@ async function renderSearch(alive) {
     fill(body,
       !loaded ? el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:50px;margin-top:16px' })) : null,
       restos.length ? [el('div', { class: 't pad', style: 'margin:16px 0 2px' }, `Restaurants · ${restos.length}`),
-        el('div', { class: 'list' }, restos.map((r) => el('a', { href: r.in_delivery_zone ? `#/r/${r.id}` : null, onclick: () => rememberSearch(q) },
+        el('div', { class: 'list' }, restos.map((r) => el('a', { href: isOrderable(r) ? `#/r/${r.id}` : null, onclick: () => rememberSearch(q) },
           el('div', { style: 'width:40px' }, F(restoKey(r), 40)),
-          el('span', { class: 'grow' }, el('div', null, highlight(displayName(r.name), q)), el('div', { class: 'm', text: `${r.category} · ${fmtKm(r.distance_km)} · ${r.in_delivery_zone ? `Livraison ${fmtF(r.delivery_fee)}` : 'Hors zone'}` })),
+          el('span', { class: 'grow' }, el('div', null, highlight(displayName(r.name), q)), el('div', { class: 'm', text: `${r.category} · ${fmtKm(r.distance_km)} · ${modesText(r)}` })),
           I('right'))))] : null,
       dishes.length ? [el('div', { class: 't pad', style: 'margin:16px 0 2px' }, `Plats · ${dishes.length}`),
         el('div', { class: 'list' }, dishes.map(({ item, menu }) => el('button', { type: 'button', onclick: () => { rememberSearch(q); if (item.available && menu.is_open) openItem(item, menu, updateCartBadge); else location.hash = `#/r/${menu.id}`; } },
@@ -1608,7 +1730,7 @@ async function renderSearch(alive) {
     list = await getRestaurants(origin);
     if (!alive()) return;
     draw();
-    const settled = await Promise.allSettled(list.filter((r) => r.in_delivery_zone).slice(0, 12).map((r) => getMenu(r.id)));
+    const settled = await Promise.allSettled(list.filter(isOrderable).slice(0, 12).map((r) => getMenu(r.id)));
     if (!alive()) return;
     menus = settled.filter((x) => x.status === 'fulfilled').map((x) => x.value);
     loaded = true;
@@ -2085,9 +2207,9 @@ async function renderMap(alive, placeId = null) {
   try { list = await getRestaurants(origin); } catch (e) { if (alive()) { fill(sheet, alertBox(e.message)); wrap.append(sheet); } return; }
   if (!alive()) return;
   const all = list.filter((r) => Number.isFinite(r.latitude) && Number.isFinite(r.longitude)).map((r) => ({
-      id: `r${r.id}`, kind: 'partner', lat: r.latitude, lng: r.longitude, km: r.distance_km, name: displayName(r.name), open: r.is_open, available: r.is_open && r.in_delivery_zone, rating: null,
-      label: r.delivery_fee <= 400 ? fmtF(r.delivery_fee) : null, href: `#/r/${r.id}`, k: restoKey(r),
-      sub: `${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.in_delivery_zone ? `Livraison ${fmtF(r.delivery_fee)}` : 'Hors zone de livraison'}${isDemo(r.name) ? ' · Démo' : ''}`,
+      id: `r${r.id}`, kind: 'partner', lat: r.latitude, lng: r.longitude, km: r.distance_km, name: displayName(r.name), open: r.is_open, available: r.is_open && isOrderable(r), rating: null,
+      label: r.in_delivery_zone && r.delivery_fee <= 400 ? fmtF(r.delivery_fee) : null, href: `#/r/${r.id}`, k: restoKey(r),
+      sub: `${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${modesText(r)}${isDemo(r.name) ? ' · Démo' : ''}`,
     })).sort((a, b) => a.km - b.km);
   const visible = () => all.filter((it) => !filters.open || it.open);
   const pins = new Map();
@@ -2409,7 +2531,8 @@ function renderAccount() {
     el('p', { class: 'm', style: 'text-align:center', text: 'Ouagadougou · Bobo-Dioulasso · version MVP' }));
 }
 const HELP = [
-  ['Puis-je commander ?', 'Les commandes ne sont pas encore disponibles. Vous pouvez contacter les restaurants via leurs fiches.'],
+  ['Puis-je commander ?', 'Oui, chez les restaurants partenaires (badge « Livraison » ou « À emporter »). Les autres établissements, affichés depuis Google Maps, ne sont pas encore partenaires : vous pouvez les appeler depuis leur fiche.'],
+  ['Livraison ou à emporter ?', 'En livraison, un livreur vous apporte la commande (frais selon la distance, repère obligatoire). À emporter, vous passez la récupérer au restaurant, sans frais de livraison. Dans les deux cas, un code à 4 chiffres confirme la remise.'],
   ['Comment retrouver un restaurant ?', 'Utilisez la recherche, la carte ou vos favoris.'],
 ];
 const PRIVACY = [
@@ -2463,10 +2586,6 @@ function route() {
   closeAllSheets();
   window.scrollTo({ top: 0, behavior: 'instant' });
   const [a, b] = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
-  if (['r', 'cart', 'order', 'orders', 'livreur', 'abonnement'].includes(a)) {
-    chrome('nav', null);
-    return setView(topbar('Bientôt disponible'), el('div', { class: 'pad' }, alertBox('Les commandes et espaces partenaires ne sont pas encore disponibles.', true)));
-  }
   if (a === 'r' && b) return renderRestaurant(Number(b), alive);
   if (a === 'p' && b) return renderPlace(decodeURIComponent(b), alive);
   if (a === 'cart') return renderCart(alive);

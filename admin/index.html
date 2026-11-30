@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
   <title>Administration · Winged Eats</title>
-  <link rel="stylesheet" href="style.css?v=1">
-  <script src="app.js?v=1" defer></script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script src="app.js?v=3" defer></script>
 </head>
 <body>
   <header><div class="brand">Winged <span>Eats</span><small>ADMINISTRATION</small></div><button id="logout" class="secondary" hidden>Déconnexion</button></header>
@@ -14,33 +15,62 @@
     <section id="login" class="panel login">
       <p class="eyebrow">ESPACE PRIVÉ</p>
       <h1>Bienvenue</h1>
-      <p>Connectez-vous pour contrôler les restaurants affichés dans Winged Eats.</p>
+      <p>Connectez-vous pour trier les restaurants Google affichés dans Winged Eats.</p>
       <form id="login-form">
-        <label>Adresse e-mail<input id="email" type="email" autocomplete="username" required></label>
-        <label>Mot de passe<input id="password" type="password" autocomplete="current-password" required></label>
+        <label>Mot de passe administrateur<input id="password" type="password" autocomplete="current-password" required></label>
         <button type="submit">Se connecter</button>
       </form>
+      <p class="small">Le mot de passe est celui de la ligne <code>ADMIN_PASSWORD</code> du fichier <code>.env</code>. L’administration se fait sur votre ordinateur (<code>npm start</code>) ; vos décisions sont enregistrées dans <code>server/curation.json</code>, publié ensuite avec le code.</p>
     </section>
     <section id="dashboard" hidden>
-      <p class="eyebrow">QUALITÉ DU CATALOGUE</p>
-      <h1>Restaurants</h1>
-      <p>Recherchez un quartier, vérifiez les fiches Google et choisissez ce qui apparaît dans l’application.</p>
-      <div class="notice">Les photos et les fiches proviennent de Google. Vous pouvez masquer toutes les photos d’un restaurant, mais pas conserver le choix d’une photo précise. Les modifications ne changent pas Google Maps ni les données OpenStreetMap.</div>
+      <section class="panel partners">
+        <p class="eyebrow">RESTAURANTS PARTENAIRES</p>
+        <h2>Comptes des restaurateurs</h2>
+        <p>Créez le compte d’un restaurant qui rejoint Winged Eats : vous obtenez son code de connexion à l’espace restaurateur. Il y saisit lui-même ses plats, puis ouvre son restaurant pour recevoir les commandes.</p>
+        <div id="new-code" class="code-box" role="status" hidden></div>
+        <details id="partner-form-box">
+          <summary>Ajouter un restaurant partenaire</summary>
+          <form id="partner-form" class="partner-form" novalidate>
+            <label>Nom du restaurant<input name="name" maxlength="80" required placeholder="Ex. Maquis Wend Kuni"></label>
+            <label>Catégorie<select name="category" required></select></label>
+            <label>Quartier<input name="quartier" maxlength="60" required placeholder="Ex. Gounghin"></label>
+            <label>Repère (pour les clients et les livreurs)<input name="address_hint" maxlength="200" required placeholder="Ex. Face à la station, portail vert"></label>
+            <label>Position (latitude, longitude)<input name="position" required placeholder="Ex. 12.3657, -1.5340" inputmode="decimal">
+              <small>Dans Google Maps : clic droit sur le restaurant, puis cliquez sur les chiffres pour les copier.</small></label>
+            <label>Horaires (facultatif)<input name="opening_hours" maxlength="60" placeholder="Ex. 10h - 23h"></label>
+            <label>Temps de préparation (minutes)<input name="prep_minutes" type="number" min="5" max="120" value="20"></label>
+            <fieldset class="modes"><legend>Modes de commande</legend>
+              <label class="check"><input name="delivery_enabled" type="checkbox" checked> Livraison à domicile</label>
+              <label class="check"><input name="pickup_enabled" type="checkbox" checked> Retrait sur place</label>
+            </fieldset>
+            <button type="submit">Créer le compte et son code</button>
+            <p id="partner-error" class="form-error" role="alert"></p>
+          </form>
+        </details>
+        <div id="partners-list" class="partners-list"></div>
+      </section>
+
+      <p class="eyebrow" style="margin-top:34px">QUALITÉ DU CATALOGUE</p>
+      <h1>Trier les restaurants Google</h1>
+      <p>Le tri automatique écarte déjà ce qui n’est pas un restaurant (hôtels, discothèques, fiches fermées) et met de côté les fiches douteuses. Vous décidez pour le reste : <b>valider</b> une fiche fiable, <b>masquer</b> une fiche à éviter, corriger sa catégorie ou indiquer son quartier.</p>
+      <div id="summary" class="summary"></div>
       <form id="search-form" class="search panel">
-        <label>Quartier à examiner<input id="query" type="search" placeholder="Ex. Zogona, Gounghin…" minlength="2" maxlength="80" required></label>
+        <label>Quartier à examiner<input id="query" type="search" list="known-quartiers" placeholder="Ex. Zogona, Gounghin, Ouaga 2000…" minlength="2" maxlength="80" required></label>
         <button type="submit">Rechercher</button>
       </form>
+      <datalist id="known-quartiers"></datalist>
+      <div id="filters" class="filters" role="group" aria-label="Filtrer les fiches" hidden></div>
       <p id="count" aria-live="polite"></p>
       <div id="results" class="results"></div>
       <button id="more" class="secondary" hidden>Afficher plus de résultats</button>
       <section class="decisions panel">
         <h2>Décisions enregistrées</h2>
-        <p>Retrouvez les fiches masquées, même si elles n’apparaissent plus dans les résultats.</p>
+        <p>Toutes les fiches que vous avez validées ou masquées, même si elles n’apparaissent plus dans une recherche.</p>
         <button id="load-decisions" class="secondary">Afficher les décisions</button>
         <div id="decisions"></div>
         <button id="more-decisions" class="secondary" hidden>Afficher les décisions suivantes</button>
       </section>
-      <p class="credit">Données et photos : Google Maps. Résultats susceptibles d’inclure des adresses voisines.</p>
+      <p class="credit">Données et photos : Google Maps. Seuls l’identifiant Google et vos choix sont enregistrés. Les recherches et photos sont facturées par Google au-delà du quota gratuit.</p>
     </section>
     <p id="message" role="status" aria-live="polite"></p>
   </main>
