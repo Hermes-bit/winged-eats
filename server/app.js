@@ -7,15 +7,18 @@ const publicRoutes = require('./routes/public');
 const partnerRoutes = require('./routes/partner');
 const { createPlacesRouter } = require('./routes/places');
 const { createPlacesService } = require('./services/places');
-const { createModeration } = require('./services/moderation');
+const { createCuration } = require('./services/curation');
 const { createAdminRouter } = require('./routes/admin');
 const config = require('./config');
 
-// `options.places` permet aux tests d'injecter un service Google simulé.
+// Site publié sur GitHub Pages : il appelle ce serveur depuis un autre domaine.
+const PAGES_ORIGIN = 'https://hermes-bit.github.io';
+
+// `options.places` et `options.curation` permettent aux tests d'injecter des services simulés.
 function createApp(db, options = {}) {
   const app = express();
   const places = options.places || createPlacesService(config.GOOGLE);
-  const moderation = options.moderation || createModeration(config.MODERATION);
+  const curation = options.curation || createCuration({ file: config.CURATION_PATH, adminPassword: config.ADMIN_PASSWORD });
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
     req.db = db;
@@ -23,34 +26,31 @@ function createApp(db, options = {}) {
     next();
   });
 
+  // Toute l'API (restaurants, commandes, espace partenaire, fiches Google) est accessible au site
+  // GitHub Pages, et à lui seul. Aucun cookie n'est utilisé : les accès protégés passent par un jeton.
   app.use('/api', (req, res, next) => {
-    if (req.path.startsWith('/admin/')) {
-      res.vary('Origin');
-      if (req.get('Origin') === 'https://hermes-bit.github.io') {
-        res.set('Access-Control-Allow-Origin', 'https://hermes-bit.github.io');
-        res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
-        res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-        if (req.method === 'OPTIONS') return res.sendStatus(204);
-      }
+    res.vary('Origin');
+    if (req.get('Origin') === PAGES_ORIGIN) {
+      res.set('Access-Control-Allow-Origin', PAGES_ORIGIN);
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+      res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.set('Access-Control-Max-Age', '600');
+      if (req.method === 'OPTIONS') return res.sendStatus(204);
     }
-    if (req.method === 'GET' && (req.path === '/config' || req.path.startsWith('/places/'))) {
-      res.vary('Origin');
-      if (req.get('Origin') === 'https://hermes-bit.github.io') {
-        res.set('Access-Control-Allow-Origin', 'https://hermes-bit.github.io');
-      }
-    }
-    next();
+    return next();
   });
 
   app.use('/api/partner', partnerRoutes);
-  app.use('/api/admin', createAdminRouter(places, moderation));
-  app.use('/api', createPlacesRouter(places, options.google || config.GOOGLE, moderation));
+  app.use('/api/admin', createAdminRouter(places, curation));
+  app.use('/api', createPlacesRouter(places, options.google || config.GOOGLE, curation));
   app.use('/api', publicRoutes);
 
   const webRoot = path.join(__dirname, '..', 'web');
   app.get('/', (req, res) => res.redirect('/client/'));
   app.use('/client', express.static(path.join(webRoot, 'client')));
   app.use('/partner', express.static(path.join(webRoot, 'partner')));
+  app.use('/admin', express.static(path.join(webRoot, 'admin')));
+  app.use('/shared', express.static(path.join(webRoot, 'shared')));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Route introuvable' }));
 

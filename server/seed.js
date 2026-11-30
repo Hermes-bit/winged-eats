@@ -177,4 +177,4 @@ function seedDemoData(db) {
   return created;
 }
 
-module.exports = { seedDemoData, hashCode };
+module.exports = { seedDemoData, hashCode, randomCode };

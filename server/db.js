@@ -17,6 +17,12 @@ CREATE TABLE IF NOT EXISTS restaurants (
   prep_minutes INTEGER NOT NULL DEFAULT 20,
   commission_rate REAL NOT NULL DEFAULT 0.15,
   is_open INTEGER NOT NULL DEFAULT 1,
+  -- Modes proposés par le restaurant : livraison à domicile et/ou retrait sur place.
+  delivery_enabled INTEGER NOT NULL DEFAULT 1,
+  pickup_enabled INTEGER NOT NULL DEFAULT 1,
+  -- Dernière activité de l'espace restaurateur : un restaurant n'est « ouvert » pour les clients
+  -- que si quelqu'un y est connecté pour recevoir les commandes (voir PARTNER_PRESENCE_MINUTES).
+  last_seen_at TEXT,
   partner_code_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -25,7 +31,9 @@ CREATE TABLE IF NOT EXISTS menu_categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  position INTEGER NOT NULL DEFAULT 0
+  position INTEGER NOT NULL DEFAULT 0,
+  -- Rubrique retirée par le restaurateur : cachée, mais conservée pour l'historique.
+  archived INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS menu_items (
@@ -35,7 +43,9 @@ CREATE TABLE IF NOT EXISTS menu_items (
   name TEXT NOT NULL,
   description TEXT,
   price INTEGER NOT NULL CHECK (price >= 0),
-  available INTEGER NOT NULL DEFAULT 1
+  available INTEGER NOT NULL DEFAULT 1,
+  -- Plat retiré du menu : caché et non commandable, conservé car d'anciennes commandes le citent.
+  archived INTEGER NOT NULL DEFAULT 0
 );
 
 -- Variantes : un groupe (ex. "Accompagnement") contient des options (ex. "Frites", "Alloco +500").
@@ -57,8 +67,12 @@ CREATE TABLE IF NOT EXISTS options (
 CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   restaurant_id INTEGER NOT NULL REFERENCES restaurants(id),
+  -- DELIVERY : livré à domicile (repère obligatoire, frais de livraison).
+  -- PICKUP : le client vient chercher sa commande (pas de frais, repère vide).
+  fulfillment TEXT NOT NULL DEFAULT 'DELIVERY' CHECK (fulfillment IN ('DELIVERY', 'PICKUP')),
   customer_name TEXT NOT NULL,
   customer_phone TEXT NOT NULL,
+  -- Position du client au moment de la commande (adresse de livraison, ou point de départ pour le retrait).
   latitude REAL NOT NULL,
   longitude REAL NOT NULL,
   repere TEXT NOT NULL,
@@ -99,7 +113,22 @@ function openDatabase(dbPath) {
     db.exec('PRAGMA journal_mode = WAL;');
   }
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+// Bases créées avant l'ajout du retrait sur place : on ajoute les colonnes sans toucher aux données.
+function migrate(db) {
+  const columns = (table) => new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+  const restaurants = columns('restaurants');
+  if (!restaurants.has('delivery_enabled')) db.exec('ALTER TABLE restaurants ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1');
+  if (!restaurants.has('pickup_enabled')) db.exec('ALTER TABLE restaurants ADD COLUMN pickup_enabled INTEGER NOT NULL DEFAULT 1');
+  if (!restaurants.has('last_seen_at')) db.exec('ALTER TABLE restaurants ADD COLUMN last_seen_at TEXT');
+  if (!columns('menu_categories').has('archived')) db.exec('ALTER TABLE menu_categories ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+  if (!columns('menu_items').has('archived')) db.exec('ALTER TABLE menu_items ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+  if (!columns('orders').has('fulfillment')) {
+    db.exec("ALTER TABLE orders ADD COLUMN fulfillment TEXT NOT NULL DEFAULT 'DELIVERY' CHECK (fulfillment IN ('DELIVERY', 'PICKUP'))");
+  }
 }
 
 module.exports = { openDatabase };

@@ -1,9 +1,10 @@
 'use strict';
 
 const crypto = require('crypto');
-const { DELIVERY, DEFAULT_COMMISSION_RATE, PICKUP_CODE_DIGITS } = require('../config');
+const { DELIVERY, PICKUP, DEFAULT_COMMISSION_RATE, PICKUP_CODE_DIGITS } = require('../config');
 const { distanceKm, deliveryFee } = require('./geo');
 const { ApiError } = require('../errors');
+const { isReceiving } = require('./catalog');
 
 const TRANSITIONS = {
   PENDING: ['ACCEPTED', 'REFUSED', 'CANCELLED'],
@@ -12,6 +13,8 @@ const TRANSITIONS = {
   READY: ['DELIVERED'],
 };
 const ACTIVE_STATUSES = ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'];
+// READY → DELIVERED signifie « remise au client » : par le livreur (DELIVERY) ou au comptoir (PICKUP).
+const FULFILLMENTS = ['DELIVERY', 'PICKUP'];
 const MAX_QUANTITY = 20;
 const MAX_LINES = 30;
 
@@ -46,8 +49,11 @@ function formatOrder(db, row, { internal = false } = {}) {
   const order = {
     id: row.id,
     restaurant_id: row.restaurant_id,
+    fulfillment: row.fulfillment,
     status: row.status,
     customer_name: row.customer_name,
+    latitude: row.latitude,
+    longitude: row.longitude,
     repere: row.repere,
     note: row.note,
     distance_km: row.distance_km,
@@ -76,10 +82,16 @@ function createOrder(db, body) {
   const restaurantId = Number(body.restaurant_id);
   if (!Number.isInteger(restaurantId)) throw new ApiError(400, 'restaurant_id invalide');
 
+  // Livraison à domicile par défaut (compatibilité avec les anciennes versions de l'application).
+  const fulfillment = body.fulfillment === undefined ? 'DELIVERY' : body.fulfillment;
+  if (!FULFILLMENTS.includes(fulfillment)) throw new ApiError(400, 'Mode de commande invalide (DELIVERY ou PICKUP)');
+  const isPickup = fulfillment === 'PICKUP';
+
   const customerName = requireText(body.customer_name, 'customer_name', 80);
   const phone = normalizePhone(body.customer_phone);
   if (!phone) throw new ApiError(400, 'Numéro de téléphone invalide (8 chiffres, +226)');
-  const repere = requireText(body.repere, 'repere', 200);
+  // Le repère n'est utile qu'au livreur : il n'est pas demandé pour un retrait sur place.
+  const repere = isPickup ? '' : requireText(body.repere, 'repere', 200);
   const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 300) : null;
   const point = requireCoordinates(body);
 
@@ -89,11 +101,17 @@ function createOrder(db, body) {
 
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(restaurantId);
   if (!restaurant) throw new ApiError(404, 'Restaurant introuvable');
-  if (restaurant.is_open !== 1) throw new ApiError(409, 'Restaurant fermé pour le moment');
+  // Fermé = interrupteur sur « Fermé », ou personne de connecté pour recevoir la commande.
+  if (!isReceiving(restaurant)) throw new ApiError(409, 'Restaurant fermé pour le moment');
+  if (isPickup && restaurant.pickup_enabled !== 1) throw new ApiError(409, 'Ce restaurant ne propose pas le retrait sur place');
+  if (!isPickup && restaurant.delivery_enabled !== 1) throw new ApiError(409, 'Ce restaurant ne propose pas la livraison');
 
   const km = distanceKm(point.latitude, point.longitude, restaurant.latitude, restaurant.longitude);
-  if (km > DELIVERY.maxRadiusKm) {
-    throw new ApiError(422, `Hors zone de livraison (maximum ${DELIVERY.maxRadiusKm} km)`);
+  if (!isPickup && km > DELIVERY.maxRadiusKm) {
+    throw new ApiError(422, `Hors zone de livraison (maximum ${DELIVERY.maxRadiusKm} km). Le retrait sur place reste possible.`);
+  }
+  if (isPickup && km > PICKUP.maxRadiusKm) {
+    throw new ApiError(422, `Restaurant trop éloigné pour un retrait (plus de ${PICKUP.maxRadiusKm} km)`);
   }
 
   // Les prix sont toujours recalculés ici : le client ne transmet jamais de montant.
@@ -106,7 +124,7 @@ function createOrder(db, body) {
     }
     const selectedIds = [...new Set(Array.isArray(line.option_ids) ? line.option_ids.map(Number) : [])];
 
-    const item = db.prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ?').get(itemId, restaurantId);
+    const item = db.prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ? AND archived = 0').get(itemId, restaurantId);
     if (!item) throw new ApiError(400, `Article ${itemId} absent de ce restaurant`);
     if (item.available !== 1) throw new ApiError(409, `${item.name} est en rupture`);
 
@@ -138,7 +156,7 @@ function createOrder(db, body) {
   });
 
   const subtotal = lines.reduce((sum, l) => sum + l.line_total, 0);
-  const fee = deliveryFee(km, DELIVERY);
+  const fee = isPickup ? 0 : deliveryFee(km, DELIVERY);
   const rate = restaurant.commission_rate ?? DEFAULT_COMMISSION_RATE;
   const commission = Math.round(subtotal * rate);
   const pickupCode = String(crypto.randomInt(0, 10 ** PICKUP_CODE_DIGITS)).padStart(PICKUP_CODE_DIGITS, '0');
@@ -146,10 +164,10 @@ function createOrder(db, body) {
   db.exec('BEGIN');
   try {
     const orderId = Number(db.prepare(`INSERT INTO orders
-      (restaurant_id, customer_name, customer_phone, latitude, longitude, repere, note, distance_km,
+      (restaurant_id, fulfillment, customer_name, customer_phone, latitude, longitude, repere, note, distance_km,
        subtotal, delivery_fee, total, commission, pickup_code)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      restaurantId, customerName, phone, point.latitude, point.longitude, repere, note,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      restaurantId, fulfillment, customerName, phone, point.latitude, point.longitude, repere, note,
       Math.round(km * 100) / 100, subtotal, fee, subtotal + fee, commission, pickupCode,
     ).lastInsertRowid);
 

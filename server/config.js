@@ -22,14 +22,22 @@ module.exports = {
     roundTo: 50,
     maxRadiusKm: 6,
   },
+  // Retrait sur place : pas de frais ; distance maximale pour éviter les commandes passées par erreur
+  // dans un restaurant à l'autre bout du pays.
+  PICKUP: {
+    maxRadiusKm: 30,
+  },
+  // Un restaurant n'apparaît « Ouvert » que si son interrupteur est sur Ouvert ET que son espace
+  // restaurateur a été actif dans ce délai (minutes). Preuve que quelqu'un recevra la commande.
+  // 0 désactive cette vérification.
+  PARTNER_PRESENCE_MINUTES: process.env.PARTNER_PRESENCE_MINUTES === undefined ? 15 : Number(process.env.PARTNER_PRESENCE_MINUTES),
+  // Restaurants de démonstration (marqués « démo ») : SEED_DEMO=1 pour les créer et les afficher.
+  SEED_DEMO: process.env.SEED_DEMO === '1',
   DEFAULT_COMMISSION_RATE: 0.15,
   PICKUP_CODE_DIGITS: 4,
-  MODERATION: {
-    url: clean(process.env.SUPABASE_URL),
-    anonKey: clean(process.env.SUPABASE_ANON_KEY),
-    serviceKey: clean(process.env.SUPABASE_SERVICE_ROLE_KEY),
-    adminUserId: clean(process.env.WINGED_ADMIN_USER_ID),
-  },
+  // Tri des fiches Google : décisions dans un fichier versionné, administration en local seulement.
+  CURATION_PATH: process.env.CURATION_PATH || path.join(__dirname, 'curation.json'),
+  ADMIN_PASSWORD: clean(process.env.ADMIN_PASSWORD),
 
   // Google Maps Platform (facultatif : sans clé, l'application fonctionne avec ses seules données).
   GOOGLE: {

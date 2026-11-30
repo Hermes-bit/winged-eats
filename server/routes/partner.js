@@ -2,39 +2,53 @@
 
 const express = require('express');
 const { hashCode } = require('../seed');
-const { getRestaurantMenu } = require('../services/catalog');
+const { getRestaurantMenu, partnerPresent } = require('../services/catalog');
 const orders = require('../services/orders');
+const menu = require('../services/menu');
+const { PARTNER_PRESENCE_MINUTES } = require('../config');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
 const isDemo = (name) => /\(démo\)\s*$/i.test(name || '');
 
+function findByCode(req, code) {
+  const restaurant = code
+    ? req.db.prepare('SELECT id, name, last_seen_at FROM restaurants WHERE partner_code_hash = ?').get(hashCode(code))
+    : null;
+  if (!restaurant || (req.hideDemo && isDemo(restaurant.name))) return null;
+  return restaurant;
+}
+
+// Chaque requête du restaurateur prouve qu'il est connecté pour recevoir les commandes.
+// L'espace actualise les commandes toutes les 5 s ; on n'écrit qu'une fois toutes les 30 s.
+function markPresent(req, restaurant) {
+  if (!partnerPresent(restaurant.last_seen_at, 0.5)) {
+    req.db.prepare("UPDATE restaurants SET last_seen_at = datetime('now') WHERE id = ?").run(restaurant.id);
+  }
+}
+
 // Authentification partenaire MVP : code remis au restaurant, stocké haché.
-// À remplacer par des comptes utilisateurs avec mot de passe (phase 3).
 function requirePartner(req, res, next) {
   const header = req.headers.authorization || '';
-  const code = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  const restaurant = code
-    ? req.db.prepare('SELECT id, name FROM restaurants WHERE partner_code_hash = ?').get(hashCode(code))
-    : null;
-  if (!restaurant || (req.hideDemo && isDemo(restaurant.name))) return next(new ApiError(401, 'Code partenaire invalide'));
-  req.restaurant = restaurant;
+  const restaurant = findByCode(req, header.startsWith('Bearer ') ? header.slice(7).trim() : '');
+  if (!restaurant) return next(new ApiError(401, 'Code partenaire invalide'));
+  markPresent(req, restaurant);
+  req.restaurant = { id: restaurant.id, name: restaurant.name };
   return next();
 }
 
 router.post('/login', (req, res) => {
-  const code = typeof (req.body || {}).code === 'string' ? req.body.code.trim() : '';
-  const restaurant = code
-    ? req.db.prepare('SELECT id, name FROM restaurants WHERE partner_code_hash = ?').get(hashCode(code))
-    : null;
-  if (!restaurant || (req.hideDemo && isDemo(restaurant.name))) throw new ApiError(401, 'Code partenaire invalide');
-  res.json(restaurant);
+  const restaurant = findByCode(req, typeof (req.body || {}).code === 'string' ? req.body.code.trim() : '');
+  if (!restaurant) throw new ApiError(401, 'Code partenaire invalide');
+  markPresent(req, restaurant);
+  res.json({ id: restaurant.id, name: restaurant.name, presence_minutes: PARTNER_PRESENCE_MINUTES });
 });
 
 router.use(requirePartner);
 
+// Menu complet vu par le restaurateur (rubriques vides comprises, position de son interrupteur).
 router.get('/menu', (req, res) => {
-  res.json(getRestaurantMenu(req.db, req.restaurant.id));
+  res.json({ ...getRestaurantMenu(req.db, req.restaurant.id, { partner: true }), presence_minutes: PARTNER_PRESENCE_MINUTES });
 });
 
 router.get('/orders', (req, res) => {
@@ -46,20 +60,53 @@ router.post('/orders/:id/status', (req, res) => {
   res.json(orders.updatePartnerOrderStatus(req.db, req.restaurant.id, Number(req.params.id), status));
 });
 
-router.patch('/items/:id', (req, res) => {
-  const available = (req.body || {}).available;
-  if (typeof available !== 'boolean') throw new ApiError(400, 'available doit être un booléen');
-  const info = req.db.prepare('UPDATE menu_items SET available = ? WHERE id = ? AND restaurant_id = ?')
-    .run(available ? 1 : 0, Number(req.params.id), req.restaurant.id);
-  if (info.changes === 0) throw new ApiError(404, 'Article introuvable');
-  res.json({ id: Number(req.params.id), available });
+// Rubriques du menu.
+router.post('/categories', (req, res) => {
+  res.status(201).json(menu.createCategory(req.db, req.restaurant.id, req.body));
+});
+router.patch('/categories/:id', (req, res) => {
+  res.json(menu.renameCategory(req.db, req.restaurant.id, Number(req.params.id), req.body));
+});
+router.delete('/categories/:id', (req, res) => {
+  res.json(menu.archiveCategory(req.db, req.restaurant.id, Number(req.params.id)));
 });
 
+// Plats : création, modification complète (avec les choix), disponibilité, retrait.
+router.post('/items', (req, res) => {
+  res.status(201).json(menu.createItem(req.db, req.restaurant.id, req.body));
+});
+router.put('/items/:id', (req, res) => {
+  res.json(menu.updateItem(req.db, req.restaurant.id, Number(req.params.id), req.body));
+});
+router.patch('/items/:id', (req, res) => {
+  res.json(menu.setItemAvailability(req.db, req.restaurant.id, Number(req.params.id), (req.body || {}).available));
+});
+router.delete('/items/:id', (req, res) => {
+  res.json(menu.archiveItem(req.db, req.restaurant.id, Number(req.params.id)));
+});
+
+// Ouverture et modes de commande (livraison, retrait). Chaque champ est facultatif ;
+// au moins un mode doit rester actif pour que le restaurant soit commandable.
+const RESTAURANT_FLAGS = ['is_open', 'delivery_enabled', 'pickup_enabled'];
 router.patch('/restaurant', (req, res) => {
-  const isOpen = (req.body || {}).is_open;
-  if (typeof isOpen !== 'boolean') throw new ApiError(400, 'is_open doit être un booléen');
-  req.db.prepare('UPDATE restaurants SET is_open = ? WHERE id = ?').run(isOpen ? 1 : 0, req.restaurant.id);
-  res.json({ id: req.restaurant.id, is_open: isOpen });
+  const body = req.body || {};
+  const changes = RESTAURANT_FLAGS.filter((k) => body[k] !== undefined);
+  if (!changes.length) throw new ApiError(400, 'Aucune modification');
+  for (const k of changes) if (typeof body[k] !== 'boolean') throw new ApiError(400, `${k} doit être un booléen`);
+  const current = req.db.prepare('SELECT is_open, delivery_enabled, pickup_enabled FROM restaurants WHERE id = ?').get(req.restaurant.id);
+  const next = { ...current };
+  for (const k of changes) next[k] = body[k] ? 1 : 0;
+  if (!next.delivery_enabled && !next.pickup_enabled) {
+    throw new ApiError(409, 'Gardez au moins un mode actif : livraison ou retrait sur place');
+  }
+  req.db.prepare('UPDATE restaurants SET is_open = ?, delivery_enabled = ?, pickup_enabled = ? WHERE id = ?')
+    .run(next.is_open, next.delivery_enabled, next.pickup_enabled, req.restaurant.id);
+  res.json({
+    id: req.restaurant.id,
+    is_open: next.is_open === 1,
+    delivery_enabled: next.delivery_enabled === 1,
+    pickup_enabled: next.pickup_enabled === 1,
+  });
 });
 
 module.exports = router;

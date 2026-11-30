@@ -29,6 +29,8 @@ async function call(method, path, body, headers = {}) {
 before(async () => {
   db = openDatabase(':memory:');
   restaurants = seedDemoData(db);
+  // Les restaurateurs sont connectés (sinon leur restaurant apparaît fermé : voir le test de présence).
+  db.exec("UPDATE restaurants SET last_seen_at = datetime('now')");
   server = createApp(db).listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -252,4 +254,145 @@ test('partenaire : rupture et fermeture', async () => {
   });
   assert.equal(closed.status, 409, 'restaurant fermé : commande refusée');
   await call('PATCH', '/api/partner/restaurant', { is_open: true }, auth);
+});
+
+// ---------------------------------------------------------------------
+// Retrait sur place (PICKUP) à côté de la livraison à domicile (DELIVERY)
+// ---------------------------------------------------------------------
+
+// À 15 km du restaurant : hors zone de livraison (6 km) mais acceptable pour un retrait (30 km).
+const KOUBRI_POINT = { latitude: 12.2300, longitude: -1.5100 };
+
+test('livraison par défaut : mode, position et repère enregistrés', async () => {
+  const menu = await menuOf(rose().id);
+  const jus = findItem(menu, 'Jus de bissap 50 cl');
+  const { status, data } = await call('POST', '/api/orders', {
+    ...customer, restaurant_id: rose().id, items: [{ item_id: jus.id, quantity: 1, option_ids: [] }],
+  });
+  assert.equal(status, 201);
+  assert.equal(data.fulfillment, 'DELIVERY');
+  assert.equal(data.latitude, ROSE_POINT.latitude);
+  assert.equal(data.longitude, ROSE_POINT.longitude);
+  assert.equal(data.repere, 'Portail bleu');
+  assert.ok(data.delivery_fee > 0);
+
+  const missingRepere = await call('POST', '/api/orders', {
+    ...customer, repere: '', restaurant_id: rose().id, items: [{ item_id: jus.id, quantity: 1, option_ids: [] }],
+  });
+  assert.equal(missingRepere.status, 400, 'le repère reste obligatoire pour une livraison');
+});
+
+test('retrait sur place : sans frais ni repère, possible hors zone de livraison', async () => {
+  const menu = await menuOf(rose().id);
+  const jus = findItem(menu, 'Jus de bissap 50 cl');
+  const items = [{ item_id: jus.id, quantity: 2, option_ids: [] }];
+  const pickupCustomer = { customer_name: 'Ousmane', customer_phone: '76 11 22 33', ...KOUBRI_POINT };
+
+  const delivery = await call('POST', '/api/orders', { ...pickupCustomer, repere: 'Portail rouge', restaurant_id: rose().id, items });
+  assert.equal(delivery.status, 422, 'trop loin pour une livraison');
+  assert.match(delivery.data.error, /retrait sur place reste possible/);
+
+  const { status, data } = await call('POST', '/api/orders', { ...pickupCustomer, fulfillment: 'PICKUP', restaurant_id: rose().id, items });
+  assert.equal(status, 201);
+  assert.equal(data.fulfillment, 'PICKUP');
+  assert.equal(data.delivery_fee, 0);
+  assert.equal(data.total, data.subtotal);
+  assert.equal(data.subtotal, 1000);
+  assert.equal(data.repere, '');
+  assert.equal(data.pickup_code.length, 4);
+
+  const tooFar = await call('POST', '/api/orders', {
+    ...pickupCustomer, ...FAR_POINT, fulfillment: 'PICKUP', restaurant_id: rose().id, items,
+  });
+  assert.equal(tooFar.status, 422, 'Bobo-Dioulasso est trop loin, même pour un retrait');
+
+  const invalid = await call('POST', '/api/orders', { ...pickupCustomer, fulfillment: 'DRONE', restaurant_id: rose().id, items });
+  assert.equal(invalid.status, 400);
+});
+
+test('retrait : le restaurant suit le même cycle et voit le mode de la commande', async () => {
+  const auth = { Authorization: `Bearer ${rose().partner_code}` };
+  const menu = await menuOf(rose().id);
+  const jus = findItem(menu, 'Jus de bissap 50 cl');
+  const created = await call('POST', '/api/orders', {
+    customer_name: 'Awa', customer_phone: '70 00 00 01', ...ROSE_POINT, fulfillment: 'PICKUP',
+    restaurant_id: rose().id, items: [{ item_id: jus.id, quantity: 1, option_ids: [] }],
+  });
+  const id = created.data.id;
+  const list = await call('GET', '/api/partner/orders', undefined, auth);
+  assert.equal(list.data.find((o) => o.id === id).fulfillment, 'PICKUP');
+  for (const step of ['ACCEPTED', 'PREPARING', 'READY', 'DELIVERED']) {
+    const r = await call('POST', `/api/partner/orders/${id}/status`, { status: step }, auth);
+    assert.equal(r.status, 200);
+  }
+  const tracked = await call('GET', `/api/orders/${id}?phone=70000001`);
+  assert.equal(tracked.data.status, 'DELIVERED');
+  assert.equal(tracked.data.fulfillment, 'PICKUP');
+});
+
+test('partenaire : choix des modes livraison / retrait', async () => {
+  const auth = { Authorization: `Bearer ${baobab().partner_code}` };
+  const menu = await menuOf(baobab().id);
+  const to = findItem(menu, 'Tô et sauce gombo');
+  const items = [{ item_id: to.id, quantity: 1, option_ids: [] }];
+
+  const bothOff = await call('PATCH', '/api/partner/restaurant', { delivery_enabled: false, pickup_enabled: false }, auth);
+  assert.equal(bothOff.status, 409, 'au moins un mode doit rester actif');
+
+  const noPickup = await call('PATCH', '/api/partner/restaurant', { pickup_enabled: false }, auth);
+  assert.equal(noPickup.status, 200);
+  assert.deepEqual([noPickup.data.delivery_enabled, noPickup.data.pickup_enabled, noPickup.data.is_open], [true, false, true]);
+  const refused = await call('POST', '/api/orders', { ...customer, fulfillment: 'PICKUP', restaurant_id: baobab().id, items });
+  assert.equal(refused.status, 409);
+  const listed = await call('GET', `/api/restaurants?lat=${ROSE_POINT.latitude}&lon=${ROSE_POINT.longitude}`);
+  const b = listed.data.find((r) => r.id === baobab().id);
+  assert.equal(b.pickup_enabled, false);
+  assert.equal(b.pickup_available, false);
+  assert.equal(b.in_delivery_zone, true);
+
+  await call('PATCH', '/api/partner/restaurant', { delivery_enabled: false, pickup_enabled: true }, auth);
+  const noDelivery = await call('POST', '/api/orders', { ...customer, restaurant_id: baobab().id, items });
+  assert.equal(noDelivery.status, 409, 'livraison désactivée par le restaurant');
+  const menuNow = await menuOf(baobab().id);
+  assert.equal(menuNow.delivery_enabled, false);
+  assert.equal(menuNow.pickup_enabled, true);
+
+  const typed = await call('PATCH', '/api/partner/restaurant', { pickup_enabled: 'oui' }, auth);
+  assert.equal(typed.status, 400);
+  await call('PATCH', '/api/partner/restaurant', { delivery_enabled: true, pickup_enabled: true }, auth);
+});
+
+test('migration : une base existante reçoit les colonnes de retrait sans perte', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { DatabaseSync } = require('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'we-migration-'));
+  const file = path.join(dir, 'ancienne.db');
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE restaurants (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, category TEXT NOT NULL,
+      quartier TEXT NOT NULL, address_hint TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL, opening_hours TEXT,
+      prep_minutes INTEGER NOT NULL DEFAULT 20, commission_rate REAL NOT NULL DEFAULT 0.15, is_open INTEGER NOT NULL DEFAULT 1,
+      partner_code_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE orders (id INTEGER PRIMARY KEY AUTOINCREMENT, restaurant_id INTEGER NOT NULL, customer_name TEXT NOT NULL,
+      customer_phone TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL, repere TEXT NOT NULL, note TEXT,
+      distance_km REAL NOT NULL, subtotal INTEGER NOT NULL, delivery_fee INTEGER NOT NULL, total INTEGER NOT NULL,
+      commission INTEGER NOT NULL, payment_method TEXT NOT NULL DEFAULT 'CASH', status TEXT NOT NULL DEFAULT 'PENDING',
+      pickup_code TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+    INSERT INTO restaurants (name, category, quartier, address_hint, latitude, longitude, partner_code_hash)
+      VALUES ('Ancien', 'Maquis', 'Gounghin', 'Face au marché', 12.36, -1.53, 'x');
+    INSERT INTO orders (restaurant_id, customer_name, customer_phone, latitude, longitude, repere, distance_km,
+      subtotal, delivery_fee, total, commission, pickup_code)
+      VALUES (1, 'Ali', '+22670000000', 12.36, -1.53, 'Portail', 0.1, 1000, 300, 1300, 150, '1234');`);
+  old.close();
+  const migrated = openDatabase(file);
+  try {
+    assert.equal(migrated.prepare('SELECT fulfillment FROM orders WHERE id = 1').get().fulfillment, 'DELIVERY');
+    const r = migrated.prepare('SELECT delivery_enabled, pickup_enabled FROM restaurants WHERE id = 1').get();
+    assert.deepEqual([r.delivery_enabled, r.pickup_enabled], [1, 1]);
+    assert.equal(migrated.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);
+  } finally {
+    migrated.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

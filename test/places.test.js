@@ -99,20 +99,25 @@ test('configuration publique : catégories et clé navigateur, jamais la clé se
   assert.equal(data.google.places, true);
   assert.equal(data.google.maps_key, 'cle-navigateur');
   assert.ok(data.categories.some((c) => c.key === 'maquis'));
-  assert.deepEqual(data.moderation.excluded_osm_ids, require('../server/moderation.json').excluded_osm_ids);
+  assert.deepEqual(data.moderation.excluded_osm_ids, require('../server/curation.json').excluded_osm_ids);
   assert.ok(!JSON.stringify(data).includes('cle-de-test'));
 });
 
-test('GitHub Pages peut consulter Places mais pas les API de commande', async () => {
+test('GitHub Pages peut consulter les fiches et commander ; les autres sites non', async () => {
   const headers = { Origin: 'https://hermes-bit.github.io' };
   const config = await fetch(`${base}/api/config`, { headers });
   assert.equal(config.headers.get('access-control-allow-origin'), headers.Origin);
   const places = await fetch(`${base}/api/places/nearby?lat=${ORIGIN.latitude}&lon=${ORIGIN.longitude}`, { headers });
   assert.equal(places.headers.get('access-control-allow-origin'), headers.Origin);
+  const orders = await fetch(`${base}/api/orders/1`, { headers });
+  assert.equal(orders.headers.get('access-control-allow-origin'), headers.Origin);
+  const preflight = await fetch(`${base}/api/orders`, { method: 'OPTIONS', headers: { ...headers, 'Access-Control-Request-Method': 'POST' } });
+  assert.equal(preflight.status, 204);
+  assert.match(preflight.headers.get('access-control-allow-methods'), /POST/);
   const other = await fetch(`${base}/api/config`, { headers: { Origin: 'https://example.com' } });
   assert.equal(other.headers.get('access-control-allow-origin'), null);
-  const orders = await fetch(`${base}/api/orders/1`, { headers });
-  assert.equal(orders.headers.get('access-control-allow-origin'), null);
+  const otherOrders = await fetch(`${base}/api/orders/1`, { headers: { Origin: 'https://example.com' } });
+  assert.equal(otherOrders.headers.get('access-control-allow-origin'), null);
 });
 
 test('restaurants à proximité : normalisés, catégorisés, fermés définitivement exclus', async () => {
@@ -128,28 +133,23 @@ test('restaurants à proximité : normalisés, catégorisés, fermés définitiv
   assert.ok(sent.init.headers['X-Goog-FieldMask'].includes('places.photos'));
 });
 
-test('recherche par catégorie : établissements trop éloignés écartés', async () => {
-  const res = await fetch(`${base}/api/places/search?lat=${ORIGIN.latitude}&lon=${ORIGIN.longitude}&cat=pizza`);
+test('recherche par catégorie : trop loin écarté, et un maquis ne sort pas dans « Pizza »', async () => {
+  const res = await fetch(`${base}/api/places/search?lat=${ORIGIN.latitude}&lon=${ORIGIN.longitude}&cat=maquis`);
   const data = await res.json();
   assert.equal(data.length, 1);
-  assert.equal(data[0].category, 'pizza');
+  assert.equal(data[0].category, 'maquis');
+  const pizza = await (await fetch(`${base}/api/places/search?lat=${ORIGIN.latitude}&lon=${ORIGIN.longitude}&cat=pizza`)).json();
+  assert.deepEqual(pizza, [], 'le maquis du rond-point n’est pas une pizzeria');
   const bad = await fetch(`${base}/api/places/search?lat=${ORIGIN.latitude}&lon=${ORIGIN.longitude}&cat=inconnue`);
   assert.equal(bad.status, 400);
 });
 
-test('modération : seules les fiches validées comme exclues sont masquées', async () => {
-  const requests = [];
-  const service = createPlacesService(GOOGLE, { fetchImpl: fakeFetch(requests), excludedPlaceIds: [PLACE_ID] });
-  assert.deepEqual(await service.nearby(ORIGIN), []);
-  const search = await service.search(ORIGIN, { text: 'restaurant' });
-  assert.deepEqual(search, []);
-  const neighborhood = await service.neighborhood(ORIGIN, { name: 'Zogona' });
-  assert.ok(!neighborhood.places.some((p) => p.id === PLACE_ID));
-  const calls = requests.length;
-  await assert.rejects(service.details(PLACE_ID, ORIGIN), (err) => err.status === 404);
-  await assert.rejects(service.photoUri(PHOTO, 400), (err) => err.status === 404);
-  assert.equal(requests.length, calls);
-  assert.throws(() => createPlacesService(GOOGLE, { excludedPlaceIds: ['../incorrect'] }), /modération/);
+test('réponses publiques : ni diagnostic interne ni nom brut', async () => {
+  const data = await (await fetch(`${base}/api/places/nearby?lat=${ORIGIN.latitude}&lon=${ORIGIN.longitude}`)).json();
+  assert.equal(data[0].quality, undefined);
+  assert.equal(data[0].raw, undefined);
+  const detail = await (await fetch(`${base}/api/places/${PLACE_ID}`)).json();
+  assert.equal(detail.quality, undefined);
 });
 
 test('recherche par quartier : pagination et validation avant appel Google', async () => {
@@ -165,7 +165,9 @@ test('recherche par quartier : pagination et validation avant appel Google', asy
     },
   });
   const first = await service.neighborhood(ORIGIN, { name: 'Zogona' });
-  assert.equal(first.places.length, 1);
+  // Le service garde la fiche fermée avec son diagnostic (pour l'admin) ; la route publique l'écarte.
+  assert.deepEqual(first.places.map((p) => p.quality.status), ['ok', 'reject']);
+  assert.equal(first.places[1].quality.reasons[0].code, 'closed');
   assert.equal(first.nextPageToken, 'page-suivante');
   assert.match(requests[0].textQuery, /Zogona, Ouagadougou/);
   assert.equal(requests[0].includedType, 'restaurant');

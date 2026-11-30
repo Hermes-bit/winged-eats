@@ -3,46 +3,83 @@
 const express = require('express');
 const { ApiError } = require('../errors');
 const { isValidPlaceId } = require('../services/places');
-const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+const { publicCategories } = require('../services/categories');
+const { isPublic } = require('./places');
+const partners = require('../services/partners');
 
-function createAdminRouter(places, moderation) {
+const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+const EMPTY_DECISION = { status: null, category: null, quartier: null, photos_hidden: false, note: null };
+
+// Fiche vue par l'administrateur : diagnostic complet, décision enregistrée et visibilité finale.
+function forAdmin(place, decision) {
+  return {
+    ...place,
+    decision: decision || EMPTY_DECISION,
+    visible: isPublic(place, decision),
+  };
+}
+
+function createAdminRouter(places, curation) {
   const router = express.Router();
   let loginAttempts = [];
   router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
   router.post('/login', wrap(async (req, res) => {
     const now = Date.now();
     loginAttempts = loginAttempts.filter((time) => now - time < 60000);
     if (loginAttempts.length >= 10) throw new ApiError(429, 'Trop de tentatives de connexion. Réessayez dans une minute.');
     loginAttempts.push(now);
-    res.json(await moderation.login(req.body?.email, req.body?.password));
+    res.json(await curation.login(req.body?.password));
   }));
+
   router.use(wrap(async (req, res, next) => {
     const match = /^Bearer ([^\s]+)$/.exec(req.get('Authorization') || '');
-    await moderation.authenticate(match?.[1]);
+    await curation.authenticate(match?.[1]);
     next();
   }));
+
+  router.get('/summary', (req, res) => {
+    res.json({ categories: publicCategories(), decisions: curation.stats() });
+  });
+
+  // Toutes les fiches d'un quartier, y compris celles écartées automatiquement, avec leur diagnostic.
   router.get('/restaurants', wrap(async (req, res) => {
     const data = await places.neighborhood(null, { name: req.query.name, pageToken: req.query.pageToken });
-    const decisions = await moderation.decisions(data.places.map((p) => p.id));
-    res.json({ ...data, places: data.places.map((p) => ({ ...p, moderation: decisions.get(p.id) || { hidden: false, photos_hidden: false } })) });
+    const decisions = await curation.decisions(data.places.map((p) => p.id));
+    res.json({ ...data, places: data.places.map((p) => forAdmin(p, decisions.get(p.id))) });
   }));
+
   router.get('/decisions', wrap(async (req, res) => {
     const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
-    const rows = await moderation.list(offset);
+    const rows = await curation.list(offset);
     res.json({ rows, nextOffset: rows.length === 100 ? offset + 100 : null });
   }));
+
   router.get('/restaurants/:id', wrap(async (req, res) => {
+    if (!isValidPlaceId(req.params.id)) throw new ApiError(400, 'Identifiant Google invalide.');
     const place = await places.details(req.params.id, null);
-    const decisions = await moderation.decisions([place.id]);
-    res.json({ ...place, moderation: decisions.get(place.id) || { hidden: false, photos_hidden: false } });
+    const decisions = await curation.decisions([place.id]);
+    res.json(forAdmin(place, decisions.get(place.id)));
   }));
+
+  // Décision : { status: 'verified' | 'hidden' | null, category, quartier, photos_hidden, note }.
   router.put('/restaurants/:id', wrap(async (req, res) => {
     if (!isValidPlaceId(req.params.id)) throw new ApiError(400, 'Identifiant Google invalide.');
-    const { hidden, photos_hidden: photosHidden } = req.body || {};
-    if (typeof hidden !== 'boolean' || typeof photosHidden !== 'boolean') throw new ApiError(400, 'Décision de modération invalide.');
-    await moderation.save(req.params.id, hidden, photosHidden);
-    res.json({ saved: true });
+    const decision = await curation.save(req.params.id, req.body || {});
+    res.json({ saved: true, decision: decision || EMPTY_DECISION });
   }));
+
+  // Restaurants partenaires : comptes créés par l'administrateur, code de connexion montré une fois.
+  router.get('/partners', (req, res) => {
+    res.json({ partners: partners.listPartners(req.db), categories: partners.PARTNER_CATEGORIES });
+  });
+  router.post('/partners', (req, res) => {
+    res.status(201).json(partners.createPartner(req.db, req.body));
+  });
+  router.post('/partners/:id/code', (req, res) => {
+    res.json(partners.resetPartnerCode(req.db, Number(req.params.id)));
+  });
+
   return router;
 }
 

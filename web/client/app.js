@@ -7,16 +7,69 @@
 // Fonctions en démonstration (signalées) : paiement mobile, SMS, livreur, abonnements.
 // =====================================================================
 
-// Centres approximatifs des quartiers (à remplacer par les données SIG).
+// Points indicatifs ; les limites et l'exhaustivité des quartiers ne sont pas garanties.
+// Pour Ouagadougou, données GeoNames adaptées (CC BY 4.0), sauf Zone du Bois.
 const CITIES = {
   ouaga: {
     name: 'Ouagadougou', short: 'Ouaga',
     zones: [
-      { name: 'Ouaga 2000', latitude: 12.3650, longitude: -1.5100 },
+      { name: 'Ouaga 2000', latitude: 12.31538, longitude: -1.50888 },
       { name: 'Zone du Bois', latitude: 12.3580, longitude: -1.5040 },
-      { name: "Patte d'Oie", latitude: 12.3450, longitude: -1.5500 },
-      { name: 'Zogona', latitude: 12.3760, longitude: -1.4980 },
-      { name: 'Gounghin', latitude: 12.3640, longitude: -1.5450 },
+      { name: "Patte d'Oie", latitude: 12.32495, longitude: -1.51638 },
+      { name: 'Zogona', latitude: 12.37829, longitude: -1.49058 },
+      { name: 'Gounghin', latitude: 12.35895, longitude: -1.54442 },
+      { name: '1200 Logements', latitude: 12.36888, longitude: -1.4975 },
+      { name: 'Balkuy', latitude: 12.29979, longitude: -1.45207 },
+      { name: 'Bendogo', latitude: 12.39508, longitude: -1.45425 },
+      { name: 'Bilbalogho', latitude: 12.3626, longitude: -1.5311, aliases: ['Bilbalogo'] },
+      { name: 'Bissighin', latitude: 12.39354, longitude: -1.60484 },
+      { name: 'Boassa', latitude: 12.2921, longitude: -1.61694 },
+      { name: 'Cissin', latitude: 12.32472, longitude: -1.53489 },
+      { name: 'Cité An III', latitude: 12.3757, longitude: -1.53289, aliases: ['Cité An 3'] },
+      { name: 'Cité An II', latitude: 12.34488, longitude: -1.52421 },
+      { name: 'Cité An IV B', latitude: 12.39009, longitude: -1.56922 },
+      { name: 'Cité Azimo', latitude: 12.40413, longitude: -1.55898 },
+      { name: 'Cité Socogib', latitude: 12.38382, longitude: -1.4844, aliases: ['SOCOGIB'] },
+      { name: 'Cité de la Caisse', latitude: 12.31054, longitude: -1.51716 },
+      { name: 'Cité de l’Avenir', latitude: 12.39398, longitude: -1.45727 },
+      { name: 'Dapoya', latitude: 12.38145, longitude: -1.52389 },
+      { name: 'Dassasgho', latitude: 12.38719, longitude: -1.46896, aliases: ['Dassasgo'] },
+      { name: 'Gounghin Nord', latitude: 12.3612, longitude: -1.55055 },
+      { name: 'Gounghin Sud', latitude: 12.35298, longitude: -1.54342 },
+      { name: 'Hamdalaye', latitude: 12.37666, longitude: -1.55029 },
+      { name: 'Kalgondin', latitude: 12.35058, longitude: -1.49918, aliases: ['Kalghondin'] },
+      { name: 'Kamboinsé', latitude: 12.4486, longitude: -1.56279 },
+      { name: 'Kamsonghin', latitude: 12.35418, longitude: -1.52177 },
+      { name: 'Kilwin', latitude: 12.39546, longitude: -1.58819 },
+      { name: 'Kologh-Naba', latitude: 12.3833, longitude: -1.54276, aliases: ['Kologh Naba'] },
+      { name: 'Kossodo', latitude: 12.41498, longitude: -1.47193 },
+      { name: 'Koulouba', latitude: 12.36702, longitude: -1.51111 },
+      { name: 'Kouritenga', latitude: 12.3197, longitude: -1.54269 },
+      { name: 'Larlé', latitude: 12.37422, longitude: -1.54187 },
+      { name: 'Nampougou', latitude: 12.34275, longitude: -1.58532 },
+      { name: 'Nemnin', latitude: 12.3813, longitude: -1.53076 },
+      { name: 'Nioko 1', latitude: 12.39501, longitude: -1.43861 },
+      { name: 'Nioko 2', latitude: 12.43026, longitude: -1.45562 },
+      { name: 'Nonsin', latitude: 12.37386, longitude: -1.56559 },
+      { name: 'Ouidi', latitude: 12.37933, longitude: -1.54027 },
+      { name: 'Paspanga', latitude: 12.37991, longitude: -1.51733 },
+      { name: 'Pissy', latitude: 12.33815, longitude: -1.56503 },
+      { name: 'Quartiers Saints', latitude: 12.35964, longitude: -1.52342 },
+      { name: 'Samandin', latitude: 12.34977, longitude: -1.53241 },
+      { name: 'Sandogo', latitude: 12.31785, longitude: -1.59374 },
+      { name: 'Sanyiri', latitude: 12.34629, longitude: -1.48007 },
+      { name: 'Silmiougou', latitude: 12.37149, longitude: -1.65651 },
+      { name: 'Somgandé', latitude: 12.40927, longitude: -1.50267 },
+      { name: 'Tabtenga', latitude: 12.37245, longitude: -1.4518, aliases: ['Taabtenga'] },
+      { name: 'Tampouy', latitude: 12.39995, longitude: -1.57086 },
+      { name: 'Tanghin', latitude: 12.39896, longitude: -1.53289 },
+      { name: 'Toukin', latitude: 12.39678, longitude: -1.50234 },
+      { name: 'Wayalghin', latitude: 12.3996, longitude: -1.47502 },
+      { name: 'Wemtenga', latitude: 12.37056, longitude: -1.48919 },
+      { name: 'Yamtenga', latitude: 12.34849, longitude: -1.44766 },
+      { name: 'Zagtouli', latitude: 12.32924, longitude: -1.62566 },
+      { name: 'Zone pilote de Cissin', latitude: 12.33359, longitude: -1.52965 },
+      { name: 'Zongo', latitude: 12.34595, longitude: -1.59856 },
     ],
   },
   bobo: {
@@ -41,20 +94,40 @@ const STATUS = {
   CANCELLED: { label: 'Annulée', title: 'Commande annulée', text: 'Cette commande a été annulée.', step: -1, chip: '#FFE3DF' },
 };
 const STEP_LABELS = ['Acceptée', 'En préparation', 'Prête', 'Livrée'];
+// Retrait sur place : mêmes étapes, mais le client vient chercher sa commande.
+const PICKUP_STATUS = {
+  PENDING: { text: 'En attente de confirmation du restaurant. Ne vous déplacez pas encore.' },
+  READY: { title: 'Commande prête', text: 'Elle vous attend au restaurant. Présentez votre code au comptoir.' },
+  DELIVERED: { label: 'Retirée', title: 'Bon appétit !', text: 'Commande retirée. Merci pour votre confiance.' },
+};
+const isPickupOrder = (o) => Boolean(o && o.fulfillment === 'PICKUP');
+const statusOf = (o) => ({ ...STATUS[o.status], ...(isPickupOrder(o) ? PICKUP_STATUS[o.status] : null) });
+const stepLabels = (o) => (isPickupOrder(o) ? ['Acceptée', 'En préparation', 'Prête', 'Retirée'] : STEP_LABELS);
 
-// Plats illustrés de la maquette : riz gras, brochettes, poulet, tô, pizza, burger, bissap, poisson.
+// Plats et boissons illustrés de la maquette.
 const DISH_KEYS = [
   [/brochette|grill|kebab|dibi/i, 'bro'], [/poulet|ailes|chicken|bicyclette|choukouya/i, 'pou'],
   [/poisson|capitaine|tilapia|attiéké|attieke/i, 'poi'], [/pizza/i, 'piz'],
   [/burger|sandwich|frite|tacos|chawarma|shawarma|fast/i, 'bur'],
-  [/bissap|jus|bière|biere|boisson|zoom|gingembre|\beau\b|soda|café|cafe|thé|glace|dêguê|degue/i, 'bis'],
+  [/bière|biere/i, 'beer'],
+  [/bissap|jus|boisson|zoom|gingembre|\beau\b|soda|café|cafe|thé|glace|dêguê|degue/i, 'bis'],
   [/\btô\b|gombo|sauce|soupe|feuille|babenda/i, 'to'], [/riz/i, 'riz'],
 ];
 const CAT_FOOD = {
   maquis: 'pou', grillades: 'bro', africaine: 'to', fastfood: 'bur', pizza: 'piz', chawarma: 'bur',
   asiatique: 'riz', europeenne: 'piz', cafe: 'bis', boulangerie: 'bur', desserts: 'bis', restaurant: 'riz',
 };
-const PARTNER_CAT_KEY = { 'Grillades': 'grillades', 'Cuisine africaine': 'africaine', 'Maquis': 'maquis', 'Plats du jour': 'africaine', 'Boissons': 'cafe' };
+// Catégorie d'un restaurant partenaire (libellés proposés à sa création dans l'admin) → illustration et filtre.
+const PARTNER_CAT_KEY = {
+  'Grillades': 'grillades', 'Cuisine africaine': 'africaine', 'Maquis': 'maquis', 'Plats du jour': 'africaine', 'Boissons': 'cafe',
+  'Fast-food': 'fastfood', 'Pizza': 'pizza', 'Chawarma': 'chawarma', 'Asiatique': 'asiatique', 'Européenne': 'europeenne',
+  'Café': 'cafe', 'Boulangerie': 'boulangerie', 'Desserts': 'desserts',
+};
+// Indicateur Ouvert / Fermé. Restaurant partenaire : ouvert = il reçoit les commandes maintenant
+// (interrupteur sur Ouvert et restaurateur connecté). Fiche Google : horaires déclarés sur Google.
+const openPill = (open) => (open === true || open === false
+  ? el('span', { class: open ? 'st-pill on' : 'st-pill off', text: open ? 'Ouvert' : 'Fermé' })
+  : null);
 const RECENT_IDEAS = ['Poulet bicyclette', 'Riz gras', 'Attiéké poisson', 'Dêguê', 'Pizza'];
 const BEST_CATS = [
   ['riz', 'Riz gras et riz sauce', 'africaine'], ['bro', 'Brochettes et grillades', 'grillades'],
@@ -62,6 +135,19 @@ const BEST_CATS = [
   ['poi', 'Poisson braisé, attiéké', 'africaine'], ['bur', 'Burgers et sandwichs', 'fastfood'],
   ['bis', 'Bissap, gingembre, zoom-koom', 'cafe'],
 ];
+const SEARCH_IDEAS = [
+  ['Poulet', 'blackened-chicken-with'],
+  ['Poisson', 'grilled-swordfish-with'],
+  ['Pâtes', 'saffron-melon-linguine'],
+  ['Frites', 'french-fries-day-truff'],
+  ['Crevettes', 'cumin-lime-shrimp-with'],
+  ['Riz', 'raspberry-glazed-salmo'],
+  ['Salade', 'kale-nectarine--soba-s'],
+  ['Tartines', 'jammy-egg-toasts-with-'],
+  ['Pain', 'charred-corn-lemon--di'],
+  ['Légumes', 'blistered-sweet-pepper'],
+];
+const SEARCH_CAT_ICONS = { riz: '🍚', bro: '🍢', pou: '🍗', to: '🥣', poi: '🐟', bur: '🍔', bis: '🥤' };
 
 // ---------------------------------------------------------------------
 // Utilitaires
@@ -92,7 +178,6 @@ const orderDate = (s) => new Date(String(s).replace(' ', 'T') + 'Z');
 const dishKey = (name, fallback = 'riz') => (DISH_KEYS.find(([re]) => re.test(name)) || [null, fallback])[1];
 const catKeyOf = (r) => PARTNER_CAT_KEY[r.category] || 'restaurant';
 const restoKey = (r) => dishKey(displayName(r.name), CAT_FOOD[catKeyOf(r)]);
-const placeKey = (p) => dishKey(p.name, CAT_FOOD[p.category] || 'riz');
 function initials(name) {
   const stop = ['chez', 'maquis', 'restaurant', 'resto'];
   const words = displayName(name).split(/[\s'’-]+/).filter((w) => w && !stop.includes(w.toLowerCase()));
@@ -136,24 +221,85 @@ const I = (name) => useSvg(`i-${name}`, 'ic');
 const S = () => useSvg('i-star', 'ic star');
 const logo = (size = 40) => { const s = useSvg('logo'); s.style.width = `${size}px`; s.style.height = `${size}px`; return s; };
 
-// Vignette illustrée (plat) ; une photo Google la recouvre si elle est disponible.
+// Vignette illustrée pour les contenus sans photo réelle.
 function F(k, h, ...children) {
   const d = el('div', { class: `ft k-${k}`, style: h ? `height:${h}px` : null });
   d.append(...children.flat().filter(Boolean), useSvg(`f-${k}`));
   return d;
 }
-function photoImg(photo, w) {
-  if (!photo) return null;
-  const img = el('img', { class: 'ph', src: `/api/places/photo?name=${encodeURIComponent(photo.name)}&w=${w}`, alt: '', loading: 'lazy', decoding: 'async' });
-  const credit = photo.author ? el('span', { class: 'credit', text: `© ${photo.author}` }) : null;
-  img.addEventListener('error', () => { img.remove(); if (credit) credit.remove(); });
-  return [img, credit];
+// Serveur Winged Eats : le même site quand l'application est servie par `npm start` (local ou Render),
+// le serveur Render quand elle est publiée sur GitHub Pages (site statique, sans serveur).
+const API_SERVER = location.hostname.endsWith('github.io') ? 'https://winged-eats-1.onrender.com' : '';
+function photoFrame(h, ...children) {
+  const status = el('span', { class: 'photo-status', text: 'Photo indisponible' });
+  const frame = el('div', { class: 'ft place-photo', style: h ? `height:${h}px` : null }, status, ...children);
+  return {
+    frame,
+    loading: () => { status.textContent = 'Chargement de la photo…'; },
+    unavailable: () => { status.textContent = 'Photo indisponible'; },
+    show(url, onLoad, priority = false) {
+      status.textContent = 'Chargement de la photo…';
+      let settled = false;
+      let timeout;
+      let observer;
+      const img = el('img', { class: 'ph', alt: '', loading: priority ? 'eager' : 'lazy', decoding: 'async' });
+      img.fetchPriority = priority ? 'high' : 'auto';
+      const startTimeout = () => {
+        if (settled || timeout) return;
+        timeout = setTimeout(() => {
+          timeout = null;
+          if (!settled && frame.isConnected) {
+            status.textContent = 'Photo lente à charger';
+            status.hidden = false;
+          }
+        }, 20000);
+      };
+      img.addEventListener('load', () => {
+        settled = true;
+        clearTimeout(timeout);
+        observer?.disconnect();
+        status.hidden = true;
+        if (onLoad) onLoad();
+      });
+      img.addEventListener('error', () => {
+        settled = true;
+        clearTimeout(timeout);
+        observer?.disconnect();
+        img.remove();
+        status.textContent = 'Photo indisponible';
+        status.hidden = false;
+      });
+      frame.append(img);
+      img.src = url;
+      if (priority || !('IntersectionObserver' in window)) startTimeout();
+      else {
+        observer = new IntersectionObserver((entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            observer.disconnect();
+            startTimeout();
+          }
+        }, { rootMargin: '200px' });
+        observer.observe(frame);
+      }
+      onCleanup(() => { clearTimeout(timeout); observer?.disconnect(); });
+    },
+  };
+}
+function placePhoto(photo, w, h, priority = false, ...children) {
+  const view = photoFrame(h, ...children);
+  if (photo) view.show(`${API_SERVER}/api/places/photo?name=${encodeURIComponent(photo.name)}&w=${w}`, () => {
+    const authors = photo.authors?.length ? photo.authors : photo.author ? [{ name: photo.author, uri: photo.author_uri }] : [];
+    if (authors.length) view.frame.append(el('span', { class: 'credit' }, '© ', authors.map((author, i) => [
+      i ? ', ' : '', author.uri ? el('a', { href: author.uri, target: '_blank', rel: 'noopener noreferrer', text: author.name }) : author.name,
+    ])));
+  }, priority);
+  return view.frame;
 }
 
 async function api(path, options = {}) {
   let res;
   try {
-    res = await fetch(`/api${path}`, { ...options, headers: { 'Content-Type': 'application/json' }, body: options.body ? JSON.stringify(options.body) : undefined });
+    res = await fetch(`${API_SERVER}/api${path}`, { ...options, headers: options.body ? { 'Content-Type': 'application/json' } : undefined, body: options.body ? JSON.stringify(options.body) : undefined });
   } catch {
     throw new Error('Connexion impossible. Vérifiez votre réseau puis réessayez.');
   }
@@ -172,14 +318,47 @@ function cached(key, ttl, loader) {
 }
 const okey = (o) => `${o.latitude.toFixed(4)},${o.longitude.toFixed(4)}`;
 const qs = (o) => `lat=${o.latitude}&lon=${o.longitude}`;
+// Restaurants partenaires (commandables), avec distance, frais de livraison et retrait possible.
 const getRestaurants = (o) => cached(`list:${okey(o)}`, 30000, () => api(`/restaurants?${qs(o)}`));
+// Modes de commande proposés à cette adresse.
+const canDeliver = (r) => Boolean(r && r.is_open && r.in_delivery_zone);
+const canPickup = (r) => Boolean(r && r.is_open && r.pickup_available);
+const isOrderable = (r) => Boolean(r && (r.in_delivery_zone || r.pickup_available));
 const getMenu = (id) => cached(`menu:${id}`, 60000, () => api(`/restaurants/${id}`));
 const putMenu = (m) => cache.set(`menu:${m.id}`, { at: Date.now(), promise: Promise.resolve(m) });
 
 // Restaurants réels (Google Places) : chargés en direct, jamais enregistrés ; mémoire de 5 minutes.
 let appConfig = { google: { places: false, maps_key: null, map_id: 'DEMO_MAP_ID' }, categories: [] };
+let googleError = null;
+let configRequest = null;
+async function loadGoogleConfig() {
+  if (configRequest) return configRequest;
+  googleError = 'Connexion aux restaurants en cours…';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  configRequest = (async () => {
+    try {
+      appConfig = await api('/config', { signal: controller.signal });
+      googleError = appConfig.google?.places ? null : 'Google Places n’est pas configuré sur le serveur.';
+    } catch (e) {
+      googleError = controller.signal.aborted
+        ? 'Le serveur met trop de temps à répondre. Réessayez dans un instant.'
+        : e.message;
+    } finally {
+      clearTimeout(timer);
+      configRequest = null;
+    }
+  })();
+  return configRequest;
+}
+async function retryGoogleConfig() {
+  const request = loadGoogleConfig();
+  route();
+  await request;
+  if (!introActive && !passwordRecovery && configReady && ['', '#/', '#/offres'].includes(location.hash)) route();
+}
 const googleOn = () => Boolean(appConfig.google && appConfig.google.places);
-const catInfo = (key) => appConfig.categories.find((c) => c.key === key) || { key, label: 'Restaurant', emoji: '' };
+const catInfo = (key) => appConfig.categories.find((c) => c.key === key) || { key, label: ({ grillades: 'Grillades', africaine: 'Africaine', maquis: 'Maquis', cafe: 'Boissons' })[key] || 'Restaurant', emoji: '' };
 const PT = 5 * 60000;
 const gNearby = (o) => cached(`gn:${okey(o)}`, PT, () => api(`/places/nearby?${qs(o)}`));
 const gCategory = (o, c) => cached(`gc:${c}:${okey(o)}`, PT, () => api(`/places/search?${qs(o)}&cat=${encodeURIComponent(c)}`));
@@ -198,7 +377,7 @@ function toast(message, ic = 'check') {
 const alertBox = (msg, info = false) => el('div', { class: info ? 'alert i' : 'alert', role: info ? 'status' : 'alert' }, I('info'), el('span', { text: msg }));
 const demoNote = (text) => el('div', { class: 'demo' }, I('info'), el('span', null, el('b', { text: 'Démonstration · ' }), text));
 
-function openSheet(build, { flush = false, label = '', onClose = null } = {}) {
+function openSheet(build, { flush = false, label = '', onClose = null, swipeDown = false } = {}) {
   const prev = document.activeElement;
   const bg = el('div', { class: 'sheet-bg' });
   const sheet = el('div', { class: flush ? 'bsheet flush' : 'bsheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
@@ -217,6 +396,49 @@ function openSheet(build, { flush = false, label = '', onClose = null } = {}) {
   bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
   document.addEventListener('keydown', onKey);
   sheet.append(...[build(close)].flat(Infinity).filter(Boolean));
+  if (swipeDown) {
+    let gesture = null;
+    sheet.addEventListener('touchstart', (e) => {
+      if (gesture) finishDrag(true);
+      if (e.touches.length !== 1 || sheet.scrollTop > 0 || e.target.closest('input, textarea, a')) return;
+      const touch = e.touches[0];
+      gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, distance: 0, dragging: false };
+    }, { passive: true });
+    sheet.addEventListener('touchmove', (e) => {
+      if (!gesture) return;
+      if (e.touches.length !== 1) { finishDrag(true); return; }
+      const touch = [...e.touches].find((t) => t.identifier === gesture.id);
+      if (!touch) { finishDrag(true); return; }
+      const dy = touch.clientY - gesture.y;
+      const dx = touch.clientX - gesture.x;
+      if (!gesture.dragging) {
+        if (dy < -8 || Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) || sheet.scrollTop > 0) { gesture = null; return; }
+        if (dy < 8) return;
+        gesture.dragging = true;
+        sheet.classList.remove('zone-drag-return');
+        sheet.classList.add('zone-dragging');
+      }
+      if (e.cancelable) e.preventDefault();
+      gesture.distance = Math.max(0, dy);
+      sheet.style.transform = `translateY(${gesture.distance}px)`;
+    }, { passive: false });
+    function finishDrag(cancelled) {
+      if (!gesture || !gesture.dragging) { gesture = null; return; }
+      const dismiss = !cancelled && gesture.distance >= 90;
+      gesture = null;
+      sheet.classList.remove('zone-dragging');
+      if (dismiss) {
+        sheet.classList.add('zone-drag-dismiss');
+        sheet.style.transform = 'translateY(100%)';
+        close();
+      } else {
+        sheet.classList.add('zone-drag-return');
+        sheet.style.transform = 'translateY(0)';
+      }
+    }
+    sheet.addEventListener('touchend', () => finishDrag(false));
+    sheet.addEventListener('touchcancel', () => finishDrag(true));
+  }
   bg.append(sheet);
   document.body.append(bg);
   document.body.style.overflow = 'hidden';
@@ -294,8 +516,7 @@ const cartTotal = () => { const c = store.get('we_cart', null); return c ? c.lin
 function updateCartBadge() {
   const n = cartCount();
   const b = $('#cart-count');
-  b.textContent = String(n);
-  b.hidden = n === 0;
+  if (b) { b.textContent = String(n); b.hidden = n === 0; }
 }
 const favs = () => store.get('we_favs', []);
 const isFav = (id) => favs().includes(id);
@@ -326,27 +547,38 @@ function rememberSearch(q) {
 // Cartes de restaurants
 // ---------------------------------------------------------------------
 
+// Modes proposés par un restaurant partenaire, pour l'adresse choisie.
+function modesText(r) {
+  const parts = [];
+  if (r.in_delivery_zone) parts.push(`Livraison ${fmtF(r.delivery_fee)}`);
+  if (r.pickup_available) parts.push('À emporter');
+  return parts.length ? parts.join(' · ') : r.delivery_enabled === false ? 'À emporter (trop loin)' : 'Hors zone de livraison';
+}
+
 function partnerCard(r, onFavoriteChange = null) {
   const closed = !r.is_open;
-  const out = r.in_delivery_zone === false;
-  const tag = closed ? ['Fermé', 'd'] : out ? ['Hors zone', 'd'] : r.delivery_fee <= 400 ? [`Livraison ${fmtF(r.delivery_fee)}`, 'g'] : null;
+  const out = !isOrderable(r);
+  const pickupOnly = !out && !r.in_delivery_zone;
+  const tag = closed ? ['Fermé', 'd'] : out ? ['Hors zone', 'd'] : pickupOnly ? ['À emporter', 'g']
+    : r.delivery_fee <= 400 ? [`Livraison ${fmtF(r.delivery_fee)}`, 'g'] : null;
   const name = displayName(r.name);
   return el('article', { class: out ? 'rc dim' : 'rc' },
     F(restoKey(r), null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange)),
     el('div', { class: 't ell', text: name }),
-    el('div', { class: 'm ell', text: `${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}` }),
-    el('div', { class: 'm' }, `Livraison ${fmtF(r.delivery_fee)}`, isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
+    el('div', { class: 'm ell' }, openPill(r.is_open), ` ${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}`),
+    el('div', { class: 'm ell' }, modesText(r), isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
     out ? null : el('a', { class: 'stretch', href: `#/r/${r.id}`, 'aria-label': `${name}, ${r.category}` }));
 }
 
-function placeCard(p, onFavoriteChange = null) {
+function placeCard(p, onFavoriteChange = null, priority = false) {
   const label = p.category !== 'restaurant' ? catInfo(p.category).label : (p.type_label || 'Restaurant');
   return el('article', { class: 'rc' },
-    F(placeKey(p), null, el('span', { class: 'tag g', text: 'Bientôt' }), photoImg(p.photo, 480), favBtn(p.id, 'heart', onFavoriteChange)),
+    placePhoto(p.photo, 480, null, priority, el('span', { class: 'tag g', text: p.verified ? 'Vérifié' : 'Bientôt' }), favBtn(p.id, 'heart', onFavoriteChange)),
     el('div', { class: 't ell', text: p.name }),
-    el('div', { class: 'm ell' }, p.rating ? [S(), el('b', { style: 'color:#22150F', text: ` ${fmtRating(p.rating)}` }), ` (${num(p.rating_count)})`] : 'Pas encore noté',
+    // Note masquée par le serveur quand elle repose sur trop peu d'avis.
+    el('div', { class: 'm ell' }, p.rating ? [S(), el('b', { style: 'color:#22150F', text: ` ${fmtRating(p.rating)}` }), ` (${num(p.rating_count)})`] : p.rating_count ? `${num(p.rating_count)} avis · nouveau` : 'Pas encore noté',
       p.distance_km !== null ? ` · ${fmtKm(p.distance_km)}` : ''),
-    el('div', { class: 'm ell', text: [label, p.open_now === true ? 'Ouvert' : p.open_now === false ? 'Fermé' : null].filter(Boolean).join(' · ') }),
+    el('div', { class: 'm ell' }, openPill(p.open_now), openPill(p.open_now) ? ` ${label}` : label),
     el('a', { class: 'stretch', href: `#/p/${encodeURIComponent(p.id)}`, 'aria-label': `${p.name}, ${label}` }));
 }
 const googleCredit = () => el('p', { class: 'gattr' }, 'Données et photos : ', el('b', { text: 'Google Maps' }), ' · établissements pas encore partenaires');
@@ -359,7 +591,7 @@ function googleBlock({ title, sub, layout = 'hs', load, transform = (l) => l, em
   load().then((list) => {
     const items = transform(list);
     if (!items.length) { if (empty) fill(box, el('p', { class: 'm', style: 'padding:0 0 4px', text: empty })); else wrap.remove(); return; }
-    fill(box, items.map((p) => placeCard(p)));
+    fill(box, items.map((p, index) => placeCard(p, null, index < 2)));
     wrap.append(googleCredit());
   }).catch((e) => fill(box, el('div', { style: 'grid-column:1/-1' }, alertBox(e.message, true))));
   return wrap;
@@ -368,6 +600,181 @@ function googleBlock({ title, sub, layout = 'hs', load, transform = (l) => l, em
 // ---------------------------------------------------------------------
 // Connexion et adresse
 // ---------------------------------------------------------------------
+
+let introActive = false;
+let configReady = false;
+let currentUser = null;
+let passwordRecovery = !!window.WEAuthRecovery;
+let authError = null;
+
+if (window.WEAuth) {
+  window.WEAuth.onAuthStateChange((event, session) => {
+    currentUser = session?.user || null;
+    if (event === 'PASSWORD_RECOVERY') passwordRecovery = true;
+    if (configReady && event === 'PASSWORD_RECOVERY') {
+      introActive = false;
+      renderNewPassword();
+      return;
+    }
+    if (configReady && location.hash === '#/account') renderAccount();
+  });
+}
+
+function authMessage(error) {
+  if (error?.code === 'invalid_credentials') return 'Adresse e-mail ou mot de passe incorrect.';
+  if (error?.code === 'email_not_confirmed') return 'Confirmez votre adresse avec le lien reçu par e-mail.';
+  if (error?.status === 429) return 'Trop de tentatives. Veuillez réessayer plus tard.';
+  return 'Impossible de terminer cette action. Vérifiez votre connexion ou réessayez plus tard.';
+}
+
+function authRedirect() {
+  return `${location.origin}${location.pathname}`;
+}
+
+function showBootLoading() {
+  chrome('bare');
+  setView(el('div', { class: 'pad', style: 'padding-top:calc(30px + env(safe-area-inset-top))', role: 'status', text: 'Chargement de Winged Eats…' }));
+}
+
+function enterAsGuest() {
+  const saved = store.set('we_intro_seen', true);
+  introActive = false;
+  if (!saved) toast("Ce choix ne peut pas être enregistré sur cet appareil.", 'info');
+  if (location.hash === '#/connexion') {
+    location.hash = '#/';
+  } else if (configReady) {
+    route();
+  } else {
+    showBootLoading();
+  }
+}
+
+function renderWelcome(first = false) {
+  chrome('bare');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  setView(el('div', { class: first ? 'welcome-screen intro-first' : 'welcome-screen' },
+    el('div', { class: 'welcome-hero' },
+      el('div', { class: 'welcome-brand' }, logo(39), el('span', { text: 'Winged Eats' })),
+      el('div', { class: 'welcome-copy' },
+        el('span', { class: 'welcome-badge', text: 'À OUAGA ET À BOBO' }),
+        el('h1', null, 'De belles adresses,', el('br'), 'à portée de main.'),
+        el('p', { text: 'Commandez chez les restaurants de votre quartier : livrés chez vous, ou à emporter.' }),
+        el('span', { class: 'welcome-image-note', text: 'Image illustrative' }))),
+    el('div', { class: 'welcome-actions' },
+      el('button', { class: 'welcome-button', type: 'button', onclick: renderSignIn }, 'Commencer', el('span', { 'aria-hidden': 'true', text: '→' })),
+      el('button', { class: 'welcome-guest-link', type: 'button', onclick: enterAsGuest }, 'Continuer sans compte'),
+      el('p', { class: 'welcome-hint', text: 'Livraison à domicile ou retrait sur place · paiement en espèces' }))));
+}
+
+function renderSignIn(mode = 'login') {
+  chrome('bare');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  const signup = mode === 'signup';
+  const email = el('input', { id: 'signin-email', type: 'email', autocomplete: 'email', required: true, placeholder: 'vous@exemple.com' });
+  const password = el('input', { id: 'signin-password', type: 'password', autocomplete: signup ? 'new-password' : 'current-password', required: true, minlength: signup ? 8 : null, placeholder: signup ? '8 caractères minimum' : 'Mot de passe' });
+  const feedback = el('div', { role: 'status', 'aria-live': 'polite' }, authError ? alertBox(authError) : null);
+  authError = null;
+  const submit = el('button', { class: 'welcome-button', type: 'submit', disabled: !window.WEAuth }, signup ? 'Créer mon compte' : 'Se connecter');
+  const form = el('form', { onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    fill(feedback);
+    try {
+      const credentials = { email: email.value.trim(), password: password.value };
+      const result = signup
+        ? await window.WEAuth.signUp({ ...credentials, options: { emailRedirectTo: authRedirect() } })
+        : await window.WEAuth.signInWithPassword(credentials);
+      if (!form.isConnected) return;
+      if (result.error) { fill(feedback, alertBox(authMessage(result.error))); return; }
+      if (signup && !result.data.session) {
+        password.value = '';
+        fill(feedback, el('p', { class: 'signin-small', text: 'Si cette adresse peut être inscrite, consultez votre e-mail et confirmez votre compte avant de vous connecter.' }));
+        return;
+      }
+      currentUser = result.data.session?.user || null;
+      enterAsGuest();
+    } catch {
+      if (form.isConnected) fill(feedback, alertBox('Connexion impossible. Vérifiez votre réseau puis réessayez.'));
+    } finally { if (form.isConnected) submit.disabled = false; }
+  } },
+    el('label', { class: 'signin-label', for: 'signin-email' }, 'Adresse e-mail'),
+    el('div', { class: 'signin-phone' }, email),
+    el('label', { class: 'signin-label', for: 'signin-password' }, 'Mot de passe'),
+    el('div', { class: 'signin-phone' }, password),
+    feedback, submit);
+  setView(el('div', { class: 'signin-screen' },
+    el('button', { class: 'signin-back', type: 'button', 'aria-label': 'Retour', onclick: () => { if (introActive) renderWelcome(); else goBack('#/account'); } }, I('back')),
+    el('div', { class: 'signin-icon', 'aria-hidden': 'true' }, I('user')),
+    el('h1', null, 'On fait', el('br'), 'connaissance ?'),
+    el('p', { class: 'signin-description', text: signup ? 'Créez votre compte avec votre adresse e-mail.' : 'Connectez-vous avec votre adresse e-mail.' }),
+    window.WEAuth ? form : alertBox('La connexion est indisponible. Actualisez la page puis réessayez.'),
+    el('button', { class: 'signin-preview', type: 'button', onclick: () => renderSignIn(signup ? 'login' : 'signup') }, signup ? 'Déjà inscrit ? Se connecter' : 'Créer un compte'),
+    signup ? null : el('button', { class: 'signin-preview', type: 'button', onclick: renderPasswordReset }, 'Mot de passe oublié ?'),
+    el('div', { class: 'signin-separator', text: 'ou' }),
+    el('button', { class: 'welcome-button signin-guest', type: 'button', onclick: enterAsGuest }, 'Explorer sans compte'),
+    el('p', { class: 'signin-bottom', text: 'Vos favoris restent enregistrés sur cet appareil.' })));
+}
+
+function renderPasswordReset() {
+  chrome('bare');
+  const email = el('input', { id: 'reset-email', type: 'email', autocomplete: 'email', required: true, placeholder: 'vous@exemple.com' });
+  const feedback = el('div', { role: 'status', 'aria-live': 'polite' });
+  const submit = el('button', { class: 'welcome-button', type: 'submit' }, 'Envoyer le lien');
+  const form = el('form', { onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const { error } = await window.WEAuth.resetPasswordForEmail(email.value.trim(), { redirectTo: authRedirect() });
+      if (!form.isConnected) return;
+      fill(feedback, error ? alertBox(authMessage(error)) : el('p', { class: 'signin-small', text: 'Si cette adresse possède un compte, un lien de réinitialisation lui sera envoyé.' }));
+    } catch {
+      if (form.isConnected) fill(feedback, alertBox('Connexion impossible. Vérifiez votre réseau puis réessayez.'));
+    } finally { if (form.isConnected) submit.disabled = false; }
+  } }, el('label', { class: 'signin-label', for: 'reset-email' }, 'Adresse e-mail'), el('div', { class: 'signin-phone' }, email), feedback, submit);
+  setView(el('div', { class: 'signin-screen' },
+    el('button', { class: 'signin-back', type: 'button', 'aria-label': 'Retour', onclick: () => renderSignIn() }, I('back')),
+    el('h1', { text: 'Mot de passe oublié ?' }), el('p', { class: 'signin-description', text: 'Nous vous enverrons un lien de réinitialisation.' }), form));
+}
+
+function renderNewPassword() {
+  chrome('bare');
+  const password = el('input', { id: 'new-password', type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
+  const feedback = el('div', { role: 'status', 'aria-live': 'polite' });
+  const submit = el('button', { class: 'welcome-button', type: 'submit' }, 'Enregistrer');
+  const form = el('form', { onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const { error } = await window.WEAuth.updateUser({ password: password.value });
+      if (!form.isConnected) return;
+      if (error) { fill(feedback, alertBox(authMessage(error))); return; }
+      passwordRecovery = false;
+      password.value = '';
+      toast('Mot de passe mis à jour.', 'info');
+      enterAsGuest();
+    } catch {
+      if (form.isConnected) fill(feedback, alertBox('Connexion impossible. Vérifiez votre réseau puis réessayez.'));
+    } finally { if (form.isConnected) submit.disabled = false; }
+  } }, el('label', { class: 'signin-label', for: 'new-password' }, 'Nouveau mot de passe (8 caractères minimum)'), el('div', { class: 'signin-phone' }, password), feedback, submit);
+  setView(el('div', { class: 'signin-screen' }, el('h1', { text: 'Nouveau mot de passe' }), form));
+}
+
+function renderVerificationPreview() {
+  chrome('bare');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  setView(el('div', { class: 'signin-screen' },
+    el('button', { class: 'signin-back', type: 'button', 'aria-label': 'Retour', onclick: renderSignIn }, I('back')),
+    el('div', { class: 'signin-icon', 'aria-hidden': 'true', text: '✦' }),
+    el('h1', null, 'Un petit code,', el('br'), "et c'est parti."),
+    el('p', { class: 'signin-description', text: 'La vérification par SMS sera disponible après sa configuration.' }),
+    el('div', { class: 'signin-label', text: 'Code de vérification' }),
+    el('div', { class: 'signin-code', 'aria-label': 'Aperçu du code de vérification' },
+      [0, 1, 2, 3].map(() => el('span', { 'aria-hidden': 'true', text: '•' }))),
+    el('button', { class: 'welcome-button', type: 'button', disabled: true }, 'Valider mon code', el('span', { 'aria-hidden': 'true', text: '→' })),
+    el('button', { class: 'signin-resend', type: 'button', disabled: true }, 'Renvoyer le code'),
+    el('p', { class: 'signin-small', text: 'Aucun SMS n’a été envoyé : cet écran est un aperçu.' }),
+    el('p', { class: 'signin-bottom', text: 'La connexion sera activée après la mise en place du service SMS.' })));
+}
 
 function chooseOrigin(origin, close) {
   store.set('we_origin', origin);
@@ -391,49 +798,51 @@ function zoneSheet(cityKey, message) {
         () => { gps.disabled = false; fill(err, alertBox('Position refusée. Choisissez un quartier.')); },
         { timeout: 10000 });
     };
+    const list = el('div', { class: 'list', style: 'margin:0 -16px' });
+    const status = el('p', { class: 'm', 'aria-live': 'polite' });
+    const filter = el('input', { type: 'search', placeholder: 'Rechercher un quartier', 'aria-label': 'Rechercher un quartier', maxlength: 80, class: 'zone-filter' });
+    function showZones() {
+      const query = fold(filter.value.trim());
+      const zones = city.zones.filter((z) => [z.name, ...(z.aliases || [])].some((name) => fold(name).includes(query)));
+      fill(list, zones.map((z) => el('button', {
+        type: 'button', onclick: () => chooseOrigin({ label: z.name, city: cityKey, latitude: z.latitude, longitude: z.longitude }, close),
+      }, el('span', { class: 'circ' }, I(current && current.city === cityKey && current.label === z.name ? 'check' : 'pin')), el('span', { class: 'grow', text: z.name }), I('right'))));
+      status.textContent = zones.length ? `${zones.length} quartier${zones.length > 1 ? 's' : ''}` : 'Aucun quartier trouvé. Vous pouvez utiliser votre position.';
+    }
+    filter.addEventListener('input', showZones);
+    showZones();
     return [
-      el('div', { class: 'grab' }),
+      el('button', { class: 'zone-drag-handle', type: 'button', 'aria-label': 'Fermer la fenêtre', onclick: close }, el('span', { class: 'grab' })),
       el('h2', { text: `Où livrer à ${city.name} ?` }),
       el('p', { class: 'sub', text: 'Choisissez votre quartier ou utilisez votre position.' }),
       el('div', { class: 'seg', style: 'grid-template-columns:1fr 1fr;margin-bottom:12px' },
         Object.entries(CITIES).map(([k, c]) => el('button', { type: 'button', class: k === cityKey ? 'on' : '', onclick: () => { close(); setTimeout(() => zoneSheet(k), 220); } }, c.name))),
-      gps,
+      gps, err,
       el('div', { class: 'divi', text: 'ou un quartier' }),
-      el('div', { class: 'list', style: 'margin:0 -16px' }, city.zones.map((z) => el('button', {
-        type: 'button', onclick: () => chooseOrigin({ label: z.name, city: cityKey, latitude: z.latitude, longitude: z.longitude }, close),
-      }, el('span', { class: 'circ' }, I(current && current.label === z.name ? 'check' : 'pin')), el('span', { class: 'grow', text: z.name }), I('right')))),
-      err,
+      filter, status,
+      cityKey === 'ouaga' ? el('p', { class: 'm zone-source' }, 'Liste non exhaustive ; positions indicatives. Données complémentaires : ',
+        el('a', { href: 'https://www.geonames.org/', target: '_blank', rel: 'noopener noreferrer' }, 'GeoNames'),
+        ' (', el('a', { href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener noreferrer' }, 'CC BY 4.0'), ').') : null,
+      list,
     ];
-  }, { label: 'Adresse de livraison' });
+  }, { label: 'Adresse de livraison', swipeDown: true });
 }
 
 function renderLogin(message) {
   chrome('bare');
-  const profile = store.get('we_profile', {});
   let cityKey = (store.get('we_origin', null) || {}).city || 'ouaga';
-  const input = el('input', {
-    type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '70 12 34 56', 'aria-label': 'Numéro de téléphone',
-    value: (profile.phone || '').replace(/^\+?226\s?/, ''),
-  });
   const err = el('div', null, message ? alertBox(message) : null);
   const segBtns = Object.entries(CITIES).map(([k, c]) => el('button', {
     type: 'button', class: k === cityKey ? 'on' : '',
     onclick: (e) => { cityKey = k; segBtns.forEach((b) => b.classList.toggle('on', b === e.currentTarget)); },
   }, c.name));
-  const go = () => {
-    const digits = input.value.replace(/\D/g, '').replace(/^226/, '');
-    if (digits && digits.length !== 8) { fill(err, alertBox('Le numéro doit comporter 8 chiffres.')); return; }
-    if (digits) store.set('we_profile', { ...store.get('we_profile', {}), phone: `+226 ${digits.match(/\d{2}/g).join(' ')}` });
-    zoneSheet(cityKey);
-  };
+  const go = () => zoneSheet(cityKey);
   setView(el('div', { class: 'login' },
     el('div', { class: 'grid9', 'aria-hidden': 'true' }, ['riz', 'bro', 'pou', 'to', 'piz', 'bis', 'poi', 'bur', 'riz'].map((k) => F(k, 84))),
     el('div', { class: 'sheetw' },
       el('div', { class: 'brand' }, logo(40), el('div', { class: 'wm' }, 'Winged ', el('span', { text: 'Eats' }))),
-      el('p', { style: 'margin:10px 0 14px;font-size:14px;color:#5A463E', text: 'Vos plats préférés de Ouaga et de Bobo, livrés à moto.' }),
+      el('p', { style: 'margin:10px 0 14px;font-size:14px;color:#5A463E', text: 'Découvrez les restaurants de Ouaga et de Bobo.' }),
       el('form', { onsubmit: (e) => { e.preventDefault(); go(); } },
-        el('div', { class: 'phoneinp' }, el('div', { class: 'cc' }, el('span', { class: 'flag' }, el('i')), '+226'), input),
-        el('div', { class: 'm', style: 'margin:8px 0 12px', text: 'Votre numéro sert au suivi de vos commandes. La vérification par SMS arrive bientôt.' }),
         err,
         el('button', { class: 'btn', type: 'submit' }, 'Continuer')),
       el('div', { class: 'divi', text: 'Ville de livraison' }),
@@ -452,7 +861,7 @@ function filterPartners(list) {
   const out = list.filter((r) => (!homeState.category || catKeyOf(r) === homeState.category)
     && (!f.has('fast') || r.prep_minutes <= 20) && !f.has('rating'));
   const key = { distance: (a, b) => a.distance_km - b.distance_km, fee: (a, b) => a.delivery_fee - b.delivery_fee, name: (a, b) => displayName(a.name).localeCompare(displayName(b.name), 'fr') }[homeState.sort];
-  return out.sort((a, b) => (b.in_delivery_zone - a.in_delivery_zone) || (b.is_open - a.is_open) || key(a, b));
+  return out.sort((a, b) => (isOrderable(b) - isOrderable(a)) || (b.is_open - a.is_open) || key(a, b));
 }
 function filterPlaces(list) {
   const f = homeState.filters;
@@ -462,11 +871,14 @@ function filterPlaces(list) {
 
 function homeView(list, origin, redraw) {
   const city = cityOf(origin);
+  const profile = store.get('we_profile', {});
+  const firstName = (profile.name || '').trim().split(/\s+/)[0];
   const inZone = list.filter((r) => r.in_delivery_zone);
+  // Commandables à cette adresse : livrés ici, ou à emporter.
+  const orderable = list.filter(isOrderable);
   const browsing = Boolean(homeState.category) || homeState.filters.size > 0;
   const cats = googleOn() ? appConfig.categories.map((c) => c.key) : [...new Set(list.map(catKeyOf))];
   const minFee = inZone.length ? Math.min(...inZone.map((r) => r.delivery_fee)) : null;
-  const hasOrders = Object.keys(store.get('we_orders', {})).length > 0;
   const shown = filterPartners(list);
   const reset = () => { homeState.category = null; homeState.filters.clear(); redraw(); };
   const toggleFilter = (k) => { if (homeState.filters.has(k)) homeState.filters.delete(k); else homeState.filters.add(k); redraw(); };
@@ -477,18 +889,27 @@ function homeView(list, origin, redraw) {
   ], { label: 'Trier' });
 
   const popular = googleBlock({ title: `Populaires à ${city.short}`, sub: 'Restaurants réels · notes Google', load: () => gNearby(origin), transform: (l) => l.filter((p) => p.rating >= 4).sort((a, b) => b.rating - a.rating || b.rating_count - a.rating_count).slice(0, 10) });
-  const partnersHs = inZone.length ? el('div', { class: 'hs' }, [...inZone].sort((a, b) => a.distance_km - b.distance_km).slice(0, 6).map((r) => partnerCard(r))) : null;
+  const partnersHs = orderable.length ? el('div', { class: 'hs' }, [...orderable].sort((a, b) => (b.is_open - a.is_open) || a.distance_km - b.distance_km).slice(0, 6).map((r) => partnerCard(r))) : null;
 
   return [
+    googleError ? el('div', { class: 'pad' }, alertBox(googleError === 'Connexion aux restaurants en cours…' ? googleError : `Restaurants Google indisponibles : ${googleError}`, true),
+      configRequest ? null : el('button', { class: 'chip', type: 'button', onclick: retryGoogleConfig }, 'Réessayer')) : null,
+    el('header', { class: 'home-header' },
     el('div', { class: 'pad fl sp', style: 'padding-top:calc(14px + env(safe-area-inset-top))' },
       el('button', { class: 'addr', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga'), 'aria-label': `Adresse : ${origin.label}. Modifier` },
         el('div', { class: 'm', text: 'Livrer à' }), el('div', { class: 't' }, `${origin.label}, ${city.name}`, I('down'))),
-      el('a', { class: 'circ', href: '#/orders', 'aria-label': 'Mes commandes' }, I('bell'), hasOrders ? el('i', { class: 'dot' }) : null)),
-    el('div', { class: 'pad', style: 'margin-top:14px' },
-      el('div', { class: 'home-heading' },
-        el('h1', { text: 'Une envie, un bon repas.' }),
-        el('p', { text: 'Les saveurs de votre quartier, à portée de main.' })),
-      el('a', { class: 'home-search', href: '#/search' }, I('search'), el('span', { text: 'Rechercher un plat ou un restaurant' }))),
+      el('a', { class: 'circ', href: '#/favorites', 'aria-label': 'Mes favoris' }, I('heart'))),
+    el('div', { class: 'pad home-intro' },
+      el('h1', null, firstName ? `Bonjour ${firstName},` : 'Bonjour,', el('br'), el('em', { text: 'on se régale ?' })),
+      el('p', { class: 'm', text: 'Les bonnes adresses de votre quartier, ici.' }),
+      el('a', { class: 'home-search', href: '#/search' }, I('search'), 'Un plat, un restaurant, une envie…'))),
+    !browsing ? el('div', { class: 'pad', style: 'margin-top:14px' }, el('div', { class: 'banner' },
+      el('div', { class: 'banner-copy' },
+        el('div', { class: 'banner-label', text: "Les saveurs d’ici ✦" }),
+        el('div', { class: 'bt', text: `Les restaurants de ${city.short}, chez vous ou à emporter.` }),
+        el('div', { class: 'bs', text: 'Faites-vous livrer à domicile, ou commandez et passez récupérer votre repas.' }),
+        el('button', { class: 'chip', type: 'button', onclick: toPartners }, 'Je découvre', I('right'))),
+      el('div', { class: 'banner-art', 'aria-hidden': 'true' }, useSvg('f-meal')))) : null,
     el('div', { class: 'chips', style: 'margin-top:12px' },
       el('button', { class: !homeState.category ? 'chip on' : 'chip', type: 'button', onclick: reset }, 'Tout'),
       el('button', { class: 'chip', type: 'button', onclick: toPartners }, 'Restaurants'),
@@ -496,29 +917,18 @@ function homeView(list, origin, redraw) {
       el('button', { class: 'chip', type: 'button', onclick: () => toast('Courses : bientôt disponible', 'info') }, 'Courses', el('span', { class: 'soon', text: 'bientôt' })),
       el('button', { class: 'chip', type: 'button', onclick: () => toast('Pharmacies de garde : bientôt disponible', 'info') }, 'Pharmacie', el('span', { class: 'soon', text: 'bientôt' })),
       el('button', { class: homeState.category === 'cafe' ? 'chip on' : 'chip', type: 'button', onclick: () => { homeState.category = homeState.category === 'cafe' ? null : 'cafe'; redraw(); } }, 'Boissons')),
+    sec('Une envie particulière ?'),
     el('div', { class: 'cats', role: 'group', 'aria-label': 'Catégories' }, cats.map((k) => el('button', {
       class: homeState.category === k ? 'cat on' : 'cat', type: 'button', 'aria-pressed': String(homeState.category === k),
       onclick: () => { homeState.category = homeState.category === k ? null : k; redraw(); },
     }, F(CAT_FOOD[k] || 'riz', 52), catInfo(k).label))),
-    !browsing ? el('div', { class: 'pad', style: 'margin-top:8px' }, el('div', { class: 'banner' },
-      el('div', { style: 'flex:1' },
-        el('div', { class: 'bt', text: 'Découvrez les restaurants' }),
-        el('div', { class: 'bs', text: minFee !== null ? `Livraison dès ${fmtF(minFee)} à ${origin.label}. Paiement en espèces à la livraison.` : 'Les restaurants partenaires de votre quartier arrivent bientôt.' }),
-        el('button', { class: 'chip', type: 'button', onclick: toPartners }, "J'en profite")),
-      el('div', { style: 'width:92px;height:80px' }, F('bro', 80)))) : null,
     el('div', { class: 'chips', style: 'margin-top:12px' },
-      el('a', { class: 'chip', href: '#/offres' }, I('tag'), 'Offres'),
-      el('button', { class: homeState.filters.has('rating') ? 'chip on' : 'chip', type: 'button', onclick: () => toggleFilter('rating') }, I('star'), '4,5 et +'),
-      el('button', { class: homeState.filters.has('fast') ? 'chip on' : 'chip', type: 'button', onclick: () => toggleFilter('fast') }, 'Moins de 30 min'),
-      el('button', { class: homeState.sort !== 'distance' ? 'chip on' : 'chip', type: 'button', onclick: sortSheet }, 'Prix', I('down'))),
+      el('button', { class: homeState.filters.has('rating') ? 'chip on' : 'chip', type: 'button', 'aria-pressed': String(homeState.filters.has('rating')), onclick: () => toggleFilter('rating') }, I('star'), '4,5 et +'),
+      browsing ? el('button', { class: 'chip', type: 'button', onclick: reset }, I('x'), 'Réinitialiser') : null),
     !browsing ? popular : null,
-    !browsing && partnersHs ? [sec('Commander maintenant', `Livraison à ${origin.label}`, partnersHs), partnersHs] : null,
-    !browsing ? dishesBlock(inZone) : null,
-    el('div', { id: 'partners', style: 'scroll-margin-top:10px' },
-      sec(browsing ? (homeState.category ? catInfo(homeState.category).label : 'Résultats') : 'Restaurants partenaires', `${plural(shown.length, 'restaurant')} où commander`),
-      browsing ? el('div', { class: 'pad', style: 'margin:-4px 0 10px' }, el('button', { class: 'chip', type: 'button', onclick: reset }, I('x'), 'Réinitialiser')) : null),
-    shown.length ? el('div', { class: 'vlist' }, shown.map((r) => partnerCard(r)))
-      : el('div', { class: 'pad' }, alertBox(googleOn() ? 'Aucun restaurant partenaire ici pour l’instant. Découvrez ci-dessous les établissements de la ville.' : 'Aucun restaurant ne correspond.', true)),
+    !browsing && partnersHs ? [sec('Commander maintenant', `Livraison à ${origin.label} ou à emporter`, partnersHs), partnersHs] : null,
+    !browsing ? dishesBlock(orderable) : null,
+    el('div', { id: 'partners', style: 'scroll-margin-top:10px' }),
     googleBlock({
       title: homeState.category ? `${catInfo(homeState.category).label} à ${city.short}` : `À découvrir à ${city.short}`,
       sub: 'Pas encore disponibles à la commande', layout: 'v',
@@ -562,7 +972,6 @@ async function renderHome(alive) {
   const redraw = () => fill(body, homeView(list, origin, redraw));
   redraw();
   setView(body);
-  showLiveOrder(alive);
 }
 
 async function showLiveOrder(alive) {
@@ -574,7 +983,7 @@ async function showLiveOrder(alive) {
     if (TERMINAL.includes(o.status)) continue;
     const meta = store.get('we_order_meta', {})[id] || {};
     const node = el('div', { class: 'live' }, el('a', { href: `#/order/${id}` },
-      I('moto'), el('span', { class: 'grow' }, el('div', { class: 't', text: `${STATUS[o.status].label} · n°${id}` }), el('div', { class: 'm', text: meta.restaurant_name ? displayName(meta.restaurant_name) : 'Suivre la commande' })), I('right')));
+      I('moto'), el('span', { class: 'grow' }, el('div', { class: 't', text: `${statusOf(o).label} · n°${id}${isPickupOrder(o) ? ' · à emporter' : ''}` }), el('div', { class: 'm', text: meta.restaurant_name ? displayName(meta.restaurant_name) : 'Suivre la commande' })), I('right')));
     document.body.append(node);
     onCleanup(() => node.remove());
     return;
@@ -596,12 +1005,15 @@ async function renderOffres(alive) {
   const inZone = list.filter((r) => r.in_delivery_zone && r.is_open);
   const cheap = inZone.filter((r) => r.delivery_fee <= 500).sort((a, b) => a.delivery_fee - b.delivery_fee);
   const cheapHs = cheap.length ? el('div', { class: 'hs' }, cheap.map((r) => partnerCard(r))) : null;
+  const takeaway = list.filter((r) => r.pickup_available && r.is_open).sort((a, b) => a.distance_km - b.distance_km).slice(0, 8);
+  const takeawayHs = takeaway.length ? el('div', { class: 'hs' }, takeaway.map((r) => partnerCard(r))) : null;
   setView(
     topbar('', { back: '#/' }),
     el('div', { class: 'bigt', text: 'Offres' }),
     el('p', { class: 'm pad', style: 'margin-top:-4px', text: 'Les promotions des restaurants partenaires (1 acheté = 1 offert, livraison offerte…) apparaîtront ici dès leur lancement.' }),
     cheapHs ? [sec('Livraison à petit prix', `${fmtF(500)} ou moins`, cheapHs), cheapHs] : null,
-    dishesBlock(inZone),
+    takeawayHs ? [sec('À emporter près de vous', 'Sans frais de livraison : commandez, puis passez récupérer', takeawayHs), takeawayHs] : null,
+    dishesBlock(list.filter((r) => isOrderable(r) && r.is_open)),
     googleBlock({ title: 'Les mieux notés', sub: 'Note Google 4,5 et plus', load: () => gNearby(origin), transform: (l) => l.filter((p) => p.rating >= 4.5) }),
   );
 }
@@ -708,22 +1120,24 @@ async function renderRestaurant(id, alive) {
   const tabs = menu.categories.map((c, i) => el('button', { class: i === 0 ? 'chip on' : 'chip', type: 'button', 'data-t': `c${c.id}`, onclick: () => document.getElementById(`c${c.id}`).scrollIntoView({ behavior: scrollBehavior() }) }, c.name));
   cartBarSlot = el('div');
   setView(
-    el('div', { class: 'hero' }, F(restoKey(menu), 190),
+    el('div', { class: 'hero' }, F(restoKey(menu), 220),
       el('div', { class: 'acts' }, el('button', { class: 'circ w', type: 'button', 'aria-label': 'Retour', onclick: () => goBack('#/') }, I('back')), favBtn(id, 'circ w'))),
-    el('div', { class: 'pad', style: 'margin-top:-28px;position:relative' },
-      el('div', { class: 'logo-sq', 'aria-hidden': 'true', text: initials(menu.name) }),
+    el('div', { class: 'pad restaurant-intro' },
       el('h1', { class: 'rname', style: 'margin-bottom:0' }, name, isDemo(menu.name) ? el('span', { class: 'soonp', style: 'font-size:12px', text: ' · Démo' }) : null),
       el('div', { class: 'm', text: [menu.category, menu.quartier, menu.address_hint].filter(Boolean).join(' · ') }),
       el('div', { class: 'kp2' },
-        el('div', null, el('b', { text: `${menu.prep_minutes}–${menu.prep_minutes + 10} min` }), el('span', { class: 'm', text: info ? `Livraison ${fmtF(info.delivery_fee)} · ${fmtKm(info.distance_km)}` : 'Livraison selon distance' })),
+        el('div', null, el('b', { text: `${menu.prep_minutes}–${menu.prep_minutes + 10} min` }), el('span', { class: 'm', text: info ? `${modesText(info)} · ${fmtKm(info.distance_km)}` : 'Livraison selon distance' })),
         el('div', null, el('b', { style: `color:${menu.is_open ? 'var(--green)' : 'var(--red2)'}`, text: menu.is_open ? 'Ouvert' : 'Fermé' }), el('span', { class: 'm', text: menu.opening_hours || 'Horaires non renseignés' }))),
       !menu.is_open ? alertBox('Restaurant fermé : vous pouvez consulter le menu, mais pas commander.') : null,
-      !info ? alertBox("La disponibilité pour cette adresse ne peut pas être vérifiée.") : !info.in_delivery_zone ? alertBox(`Hors zone de livraison (${fmtKm(info.distance_km)}). Changez d'adresse pour commander.`) : null),
+      !info ? alertBox("La disponibilité pour cette adresse ne peut pas être vérifiée.")
+        : !isOrderable(info) ? alertBox(`Trop loin (${fmtKm(info.distance_km)}) pour une livraison ou un retrait. Changez d'adresse pour commander.`)
+          : !info.in_delivery_zone ? el('div', { class: 'alert i' }, I('info'), el('span', null, el('b', { text: 'À emporter uniquement. ' }), info.delivery_enabled === false ? 'Ce restaurant ne livre pas : commandez et passez récupérer votre repas.' : `Vous êtes hors de la zone de livraison (${fmtKm(info.distance_km)}) : commandez et passez récupérer votre repas.`))
+            : null),
     el('div', { class: 'tabsw' }, el('div', { class: 'chips' }, tabs)),
     menu.categories.map((c) => el('section', { id: `c${c.id}`, class: 'msec' },
       el('h3', { text: c.name }),
       c.items.map((item) => {
-        const can = item.available && menu.is_open && info && info.in_delivery_zone;
+        const can = item.available && menu.is_open && isOrderable(info);
         return el('button', { class: 'mrow', type: 'button', disabled: !can, onclick: () => openItem(item, menu, () => paintCartBar(menu.id)) },
           el('div', { class: 'grow' },
             el('div', { class: 't', text: item.name }),
@@ -748,17 +1162,21 @@ async function renderRestaurant(id, alive) {
 // Panier et paiement
 // ---------------------------------------------------------------------
 
+function mmLogo(orange) {
+  return el('img', { src: orange ? '../shared/logos/orange-money.png' : '../shared/logos/moov-money.png', alt: orange ? 'Orange Money' : 'Moov Money' });
+}
+
 function mobileMoneyDemo(kind, amount, onCash) {
   const orange = kind === 'o';
   openSheet((close) => [
     el('div', { class: 'grab' }),
     el('div', { style: 'text-align:center;padding-top:8px' },
-      el('div', { class: `om ${orange ? 'o' : 'mv'}`, style: 'width:64px;height:64px;border-radius:18px;margin:0 auto;font-size:15px', text: orange ? 'OM' : 'MOOV' }),
+      el('div', { class: `om ${orange ? 'o' : 'mv'}`, style: 'width:64px;height:64px;border-radius:18px;margin:0 auto' }, mmLogo(orange)),
       el('div', { style: 'font:800 22px Inter,sans-serif;margin-top:14px', text: 'Confirmez le paiement' }),
       el('div', { style: 'font:800 32px Inter,sans-serif;color:#E0362A;margin:6px 0;letter-spacing:-.02em', text: fmtCFA(amount) })),
     el('div', { class: 'otp', 'aria-hidden': 'true' }, ['', '', '', ''].map(() => el('span'))),
-    el('div', { class: 'alert i' }, I('info'), el('span', null, el('b', { text: `${orange ? 'Orange Money' : 'Moov Money'} arrive bientôt. ` }), 'Le paiement mobile sera activé dès la signature avec l’opérateur. Pour l’instant, payez en espèces à la livraison.')),
-    el('button', { class: 'btn', type: 'button', onclick: () => { close(); onCash(); } }, 'Payer en espèces à la livraison'),
+    el('div', { class: 'alert i' }, I('info'), el('span', null, el('b', { text: `${orange ? 'Orange Money' : 'Moov Money'} arrive bientôt. ` }), 'Le paiement mobile sera activé dès la signature avec l’opérateur. Pour l’instant, payez en espèces à la livraison ou au retrait.')),
+    el('button', { class: 'btn', type: 'button', onclick: () => { close(); onCash(); } }, 'Payer en espèces'),
     el('button', { class: 'btn lt', type: 'button', style: 'margin-top:8px', onclick: close }, 'Fermer'),
   ], { label: 'Paiement mobile' });
 }
@@ -771,24 +1189,72 @@ function renderCart(alive) {
       emptyState('riz', 'Votre panier est vide', "Ajoutez des plats d'un restaurant : ils apparaîtront ici.", el('a', { class: 'btn', href: '#/', style: 'width:auto;display:inline-flex' }, 'Découvrir les restaurants')));
   }
   const origin = store.get('we_origin', null);
-  if (!origin) return renderLogin('Choisissez une adresse de livraison avant de commander.');
+  if (!origin) return renderLogin('Choisissez votre adresse avant de commander.');
   chrome('nonav', 'cart');
   const save = () => store.set('we_cart', cart);
   const subtotal = () => cart.lines.reduce((s, l) => s + l.line_total, 0);
   const fb = restoKey({ name: cart.restaurant_name, category: cart.restaurant_category });
-  let fee = null;
+  // Restaurant vérifié pour cette adresse (frais, zone de livraison, retrait possible).
+  let resto = null;
   let blocked = null;
   let tip = 0;
   let submitting = false;
+  // Mode choisi : livraison à domicile ou retrait sur place ; mémorisé avec le panier.
+  let mode = cart.fulfillment === 'PICKUP' ? 'PICKUP' : 'DELIVERY';
+  const pickup = () => mode === 'PICKUP';
   const lines = el('div');
   const tot = el('div', { style: 'margin-top:12px' });
   const errorSlot = el('div');
+  const modeSlot = el('div');
+  const noticeSlot = el('div');
+  const where = el('div');
+  const tipSlot = el('div');
   const submit = el('button', { class: 'btn', type: 'submit' });
+  const repere = el('textarea', { id: 'repere', name: 'repere', rows: 2, maxlength: 200, placeholder: 'Ex. portail bleu, en face de la pharmacie' });
   const tipBtns = [0, 200, 500, 1000].map((v) => el('button', { type: 'button', class: v === 0 ? 'on' : '', onclick: (e) => { tip = v; tipBtns.forEach((b) => b.classList.toggle('on', b === e.currentTarget)); paint(); } }, v ? fmtF(v) : 'Non'));
-  const pmBtn = (key, badge, cls, title, sub) => el('button', { class: key === 'cash' ? 'pm on' : 'pm', type: 'button', 'data-pm': key }, el('span', { class: `om ${cls}`, text: badge }), el('span', null, el('b', { text: title }), el('br'), el('span', { class: 'm', text: sub })), el('span', { class: 'rd' }));
-  const pms = [pmBtn('cash', 'F', 'cash', 'Espèces à la livraison', 'Disponible'), pmBtn('o', 'OM', 'o', 'Orange Money', 'Bientôt disponible'), pmBtn('mv', 'MOOV', 'mv', 'Moov Money', 'Bientôt disponible')];
+  const cashSub = el('span', { class: 'm', text: 'À la livraison' });
+  const pmBtn = (key, badge, cls, title, sub) => el('button', { class: key === 'cash' ? 'pm on' : 'pm', type: 'button', 'data-pm': key }, el('span', { class: `om ${cls}` }, badge), el('span', null, el('b', { text: title }), el('br'), typeof sub === 'string' ? el('span', { class: 'm', text: sub }) : sub), el('span', { class: 'rd' }));
+  const pms = [pmBtn('cash', 'F', 'cash', 'Espèces', cashSub), pmBtn('o', mmLogo(true), 'o', 'Orange Money', 'Bientôt disponible'), pmBtn('mv', mmLogo(false), 'mv', 'Moov Money', 'Bientôt disponible')];
   const setCash = () => pms.forEach((b) => b.classList.toggle('on', b.dataset.pm === 'cash'));
-  pms.forEach((b) => { b.onclick = () => { if (b.dataset.pm === 'cash') setCash(); else mobileMoneyDemo(b.dataset.pm, subtotal() + (fee ? fee.delivery_fee : 0), setCash); }; });
+  const deliveryFeeNow = () => (pickup() ? 0 : resto ? resto.delivery_fee : null);
+  pms.forEach((b) => { b.onclick = () => { if (b.dataset.pm === 'cash') setCash(); else mobileMoneyDemo(b.dataset.pm, subtotal() + (deliveryFeeNow() || 0), setCash); }; });
+
+  // Sélecteur Livraison / À emporter, adresse et pourboire selon le mode.
+  function paintMode() {
+    const options = [['DELIVERY', 'Livraison', canDeliver(resto)], ['PICKUP', 'À emporter', canPickup(resto)]];
+    fill(modeSlot, el('div', { class: 'seg', role: 'group', 'aria-label': 'Mode de commande', style: 'grid-template-columns:1fr 1fr;margin:2px 0 10px' },
+      options.map(([key, label, ok]) => el('button', {
+        type: 'button', class: mode === key ? 'on' : '', 'aria-pressed': String(mode === key), disabled: resto ? !ok : false,
+        onclick: () => { mode = key; cart.fulfillment = key; save(); paintMode(); paint(); },
+      }, label))));
+    repere.required = !pickup();
+    cashSub.textContent = pickup() ? 'Au retrait, au comptoir' : 'À la livraison';
+    if (pickup()) {
+      tip = 0;
+      tipBtns.forEach((b, i) => b.classList.toggle('on', i === 0));
+      const located = hasPoint(resto);
+      fill(where,
+        el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
+          el('span', { class: 'circ' }, I('store')),
+          el('div', { style: 'flex:1' },
+            el('div', { class: 't', text: displayName(cart.restaurant_name) }),
+            el('div', { class: 'm', text: resto ? [resto.quartier, resto.address_hint, fmtKm(resto.distance_km)].filter(Boolean).join(' · ') : 'Adresse du restaurant' })),
+          located ? el('a', { class: 'chip', href: directionsUrl(resto.latitude, resto.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire') : null),
+        el('div', { class: 'hint', text: `Prêt en ${resto ? `${resto.prep_minutes}–${resto.prep_minutes + 10}` : '20–30'} min environ après acceptation. Vous recevrez un code à présenter au comptoir.` }));
+      fill(tipSlot);
+    } else {
+      fill(where,
+        el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
+          el('span', { class: 'circ' }, I('pin')),
+          el('div', { style: 'flex:1' }, el('div', { class: 't', text: `${origin.label}, ${cityOf(origin).name}` }), el('div', { class: 'm', text: 'Adresse de livraison' })),
+          el('button', { class: 'chip', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga') }, 'Changer')),
+        el('div', { class: 'field' }, el('label', { for: 'repere' }, 'Repère pour le livreur (obligatoire)'), repere));
+      fill(tipSlot,
+        el('div', { class: 't', style: 'margin:8px 0 6px' }, 'Pourboire pour le livreur'),
+        el('div', { class: 'tip' }, tipBtns),
+        el('div', { class: 'hint', text: 'Le pourboire se donne en espèces au livreur ; il n’est pas ajouté au paiement.' }));
+    }
+  }
 
   function paint() {
     if (!cart.lines.length) { store.remove('we_cart'); updateCartBadge(); route(); return; }
@@ -797,26 +1263,31 @@ function renderCart(alive) {
       el('div', { style: 'flex:1' }, el('div', { style: 'font-weight:600', text: l.name }), el('div', { class: 'm' }, fmtF(l.unit_price), l.options_label ? el('span', { class: 'save', text: ` ${l.options_label}` }) : null)),
       qty(l.quantity, { trashAtMin: true, onChange: (v) => { if (v === 0) cart.lines.splice(i, 1); else { l.quantity = v; l.line_total = l.unit_price * v; } save(); updateCartBadge(); paint(); } }))));
     const s = subtotal();
-    const total = fee ? s + fee.delivery_fee : null;
+    const fee = deliveryFeeNow();
+    const total = resto && fee !== null ? s + fee : null;
     fill(tot,
       el('div', { class: 'lr' }, el('span', { text: 'Articles' }), el('span', { text: fmtF(s) })),
-      el('div', { class: 'lr' }, el('span', { text: 'Livraison estimée' }), el('span', { text: fee ? fmtF(fee.delivery_fee) : 'À vérifier' })),
+      pickup()
+        ? el('div', { class: 'lr' }, el('span', { text: 'Retrait sur place' }), el('span', { text: 'Gratuit' }))
+        : el('div', { class: 'lr' }, el('span', { text: 'Livraison estimée' }), el('span', { text: fee !== null ? fmtF(fee) : 'À vérifier' })),
       el('div', { class: 'lr', style: 'font-weight:800;font-size:15px' }, el('span', { text: 'Total de la commande' }), el('span', { text: total === null ? 'À vérifier' : fmtCFA(total) })),
-      tip ? el('div', { class: 'm', text: `Pourboire séparé : ${fmtF(tip)} en espèces au livreur` }) : null,
+      tip && !pickup() ? el('div', { class: 'm', text: `Pourboire séparé : ${fmtF(tip)} en espèces au livreur` }) : null,
       el('div', { class: 'hint', text: 'Les prix et les frais sont recalculés à la commande.' }));
-    submit.disabled = submitting || !fee || Boolean(blocked);
-    submit.textContent = submitting ? 'Envoi de la commande…' : blocked ? 'Commande indisponible' : total === null ? 'Vérification de la livraison…' : `Commander · ${fmtF(total)} en espèces`;
+    submit.disabled = submitting || total === null || Boolean(blocked);
+    submit.textContent = submitting ? 'Envoi de la commande…' : blocked ? 'Commande indisponible' : total === null ? 'Vérification…'
+      : pickup() ? `Commander à emporter · ${fmtF(total)}` : `Commander · ${fmtF(total)} en espèces`;
   }
 
   const profile = store.get('we_profile', {});
   const form = el('form', {
     onsubmit: async (e) => {
       e.preventDefault();
-      if (submitting || !fee || blocked) return;
+      if (submitting || !resto || blocked) return;
       const f = e.target.elements;
       const body = {
-        restaurant_id: cart.restaurant_id, customer_name: f.name.value, customer_phone: f.phone.value, repere: f.repere.value,
-        note: [f.note.value, tip ? `Pourboire prévu pour le livreur : ${tip} F` : ''].filter(Boolean).join(' · '),
+        restaurant_id: cart.restaurant_id, fulfillment: mode, customer_name: f.name.value, customer_phone: f.phone.value,
+        ...(pickup() ? {} : { repere: repere.value }),
+        note: [f.note.value, tip && !pickup() ? `Pourboire prévu pour le livreur : ${tip} F` : ''].filter(Boolean).join(' · '),
         latitude: origin.latitude, longitude: origin.longitude,
         items: cart.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, option_ids: l.option_ids })),
       };
@@ -838,18 +1309,13 @@ function renderCart(alive) {
       }
     },
   },
-    el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
-      el('span', { class: 'circ' }, I('pin')),
-      el('div', { style: 'flex:1' }, el('div', { class: 't', text: `${origin.label}, ${cityOf(origin).name}` }), el('div', { class: 'm', text: 'Adresse de livraison' })),
-      el('button', { class: 'chip', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga') }, 'Changer')),
-    el('div', { class: 'field' }, el('label', { for: 'repere' }, 'Repère pour le livreur (obligatoire)'),
-      el('textarea', { id: 'repere', name: 'repere', required: true, rows: 2, maxlength: 200, placeholder: 'Ex. portail bleu, en face de la pharmacie' })),
+    modeSlot,
+    noticeSlot,
+    where,
     el('div', { class: 't', style: 'margin:14px 0 4px' }, `Votre commande · ${displayName(cart.restaurant_name)}`),
     lines,
     el('a', { class: 'm', href: `#/r/${cart.restaurant_id}`, style: 'display:inline-block;margin:2px 0 6px;color:var(--red);font-weight:700' }, '+ Ajouter des articles'),
-    el('div', { class: 't', style: 'margin:8px 0 6px' }, 'Pourboire pour le livreur'),
-    el('div', { class: 'tip' }, tipBtns),
-    el('div', { class: 'hint', text: 'Le pourboire se donne en espèces au livreur ; il n’est pas ajouté au paiement.' }),
+    tipSlot,
     el('div', { class: 't', style: 'margin:12px 0 6px' }, 'Payer avec'),
     el('div', { style: 'display:grid;gap:7px' }, pms),
     el('div', { class: 't', style: 'margin:14px 0 0' }, 'Vos coordonnées'),
@@ -860,19 +1326,34 @@ function renderCart(alive) {
     errorSlot,
     el('div', { style: 'position:fixed;z-index:35;left:50%;transform:translateX(-50%);width:min(480px,100%);bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(#fff0,#fff 30%)' }, submit));
   setView(topbar('Paiement', { back: `#/r/${cart.restaurant_id}` }), el('div', { class: 'pad' }, form));
+  paintMode();
   paint();
+  // Vérifie le restaurant pour cette adresse, puis choisit un mode possible si celui demandé ne l'est pas.
   const loadFee = () => {
     fill(errorSlot);
+    blocked = null;
     getRestaurants(origin).then((list) => {
       if (!alive()) return;
       const r = list.find((x) => x.id === cart.restaurant_id);
+      let notice = null;
       if (!r) blocked = "Ce restaurant n'est plus disponible.";
+      else if (!r.is_open) blocked = 'Ce restaurant est fermé. Commande impossible.';
+      else if (!canDeliver(r) && !canPickup(r)) blocked = `Trop loin (${fmtKm(r.distance_km)}) pour une livraison ou un retrait. Changez d'adresse.`;
       else {
-        if (!r.in_delivery_zone) blocked = `Hors zone de livraison (${fmtKm(r.distance_km)}). Changez d'adresse.`;
-        else if (!r.is_open) blocked = 'Ce restaurant est fermé. Commande impossible.';
-        else fee = r;
+        resto = r;
+        if (mode === 'DELIVERY' && !canDeliver(r)) {
+          mode = 'PICKUP';
+          notice = r.delivery_enabled === false ? 'Ce restaurant ne livre pas : votre commande est à emporter.' : `Hors zone de livraison (${fmtKm(r.distance_km)}) : votre commande est à emporter.`;
+        } else if (mode === 'PICKUP' && !canPickup(r)) {
+          mode = 'DELIVERY';
+          notice = 'Ce restaurant ne propose pas le retrait : votre commande sera livrée.';
+        }
+        cart.fulfillment = mode;
+        save();
       }
       if (blocked) fill(errorSlot, alertBox(blocked));
+      fill(noticeSlot, notice ? el('div', { class: 'alert i', style: 'margin-bottom:8px' }, I('info'), el('span', { text: notice })) : null);
+      paintMode();
       paint();
     }).catch((e) => {
       if (!alive()) return;
@@ -903,18 +1384,27 @@ function planSvg(extra = '') {
 
 async function restaurantMeta(o) {
   const meta = store.get('we_order_meta', {})[o.id];
-  if (meta && meta.restaurant_name) return { name: meta.restaurant_name, category: meta.category };
-  try { const m = await getMenu(o.restaurant_id); return { name: m.name, category: m.category }; } catch { return { name: 'Restaurant', category: null }; }
+  // Retrait : il faut l'adresse et la position du restaurant ; sinon le nom suffit.
+  if (meta && meta.restaurant_name && !isPickupOrder(o)) return { name: meta.restaurant_name, category: meta.category };
+  try {
+    const m = await getMenu(o.restaurant_id);
+    return { name: m.name, category: m.category, quartier: m.quartier, address_hint: m.address_hint, latitude: m.latitude, longitude: m.longitude };
+  } catch { return { name: meta?.restaurant_name || 'Restaurant', category: meta?.category || null }; }
 }
 
+const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+const hasPoint = (p) => Boolean(p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+
 function trackView(o, r, onCancel) {
-  const s = STATUS[o.status];
+  const s = statusOf(o);
   const failed = s.step < 0;
   const k = restoKey(r);
-  const atClient = o.status === 'DELIVERED';
+  const pick = isPickupOrder(o);
+  const where = [r.quartier, r.address_hint].filter(Boolean).join(', ');
   return [
     el('div', { class: 'trackw' },
-      planSvg(`<path d="M60 190L150 210L160 330L250 360" stroke="${failed ? '#CDBDB2' : '#E0362A'}" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="${atClient ? '0' : '10 8'}"/><circle cx="60" cy="190" r="9" fill="#22150F"/><circle cx="250" cy="360" r="10" fill="#E0362A" stroke="#fff" stroke-width="3"/>`),
+      el('div', { class: 'gmap', 'aria-label': pick ? 'Carte du restaurant' : 'Carte de la livraison' }),
+      el('div', { class: 'track-message m', text: pick ? `Retrait au restaurant${where ? ` : ${where}` : ''}` : 'Position du livreur en direct : bientôt disponible.' }),
       el('div', { style: 'position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;z-index:3' }, el('a', { class: 'circ w', href: '#/orders', 'aria-label': 'Mes commandes' }, I('back')))),
     el('div', { class: 'tsheet', 'aria-live': 'polite' },
       el('div', { class: 'grab' }),
@@ -922,21 +1412,24 @@ function trackView(o, r, onCancel) {
         el('div', null, el('div', { style: 'font:800 22px Inter,sans-serif;letter-spacing:-.02em', text: s.title }), el('div', { class: 'm', text: s.text })),
         el('span', { class: 'chip', style: `background:${s.chip};cursor:default`, text: s.label })),
       !failed ? [
-        el('div', { class: 'steps' }, STEP_LABELS.map((_, i) => el('i', { class: i < s.step ? 'on' : '' }))),
-        el('div', { class: 'm fl sp', style: 'font-size:11px' }, STEP_LABELS.map((l) => el('span', { text: l }))),
+        el('div', { class: 'steps' }, stepLabels(o).map((_, i) => el('i', { class: i < s.step ? 'on' : '' }))),
+        el('div', { class: 'm fl sp', style: 'font-size:11px' }, stepLabels(o).map((l) => el('span', { text: l }))),
       ] : null,
       el('div', { class: 'fl', style: 'gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' },
         el('div', { class: 'av', text: initials(r.name) }),
-        el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: `Commande n°${o.id} · position du livreur en direct bientôt` }))),
-      !failed ? el('div', { class: 'code' }, 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
+        el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: pick ? `Commande n°${o.id} · à emporter` : `Commande n°${o.id} · position du livreur en direct bientôt` })),
+        pick && hasPoint(r) ? el('a', { class: 'chip', href: directionsUrl(r.latitude, r.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire') : null),
+      !failed ? el('div', { class: 'code' }, pick ? 'Code à présenter au comptoir : ' : 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
       el('div', { class: 't', style: 'margin:16px 0 4px' }, 'Détail'),
       o.items.map((it) => el('div', { class: 'fl', style: 'gap:10px;padding:6px 0' },
         el('div', { style: 'width:38px' }, F(dishKey(it.item_name, k), 38)),
         el('div', { style: 'flex:1' }, el('div', { style: 'font-weight:600', text: `${it.quantity} × ${it.item_name}` }), it.options_label ? el('div', { class: 'm', text: it.options_label }) : null),
         el('b', { text: fmtF(it.line_total) }))),
-      el('div', { class: 'lr' }, el('span', { class: 'm', text: 'Livraison' }), el('b', { text: fmtF(o.delivery_fee) })),
+      pick
+        ? el('div', { class: 'lr' }, el('span', { class: 'm', text: 'Retrait sur place' }), el('b', { text: 'Gratuit' }))
+        : el('div', { class: 'lr' }, el('span', { class: 'm', text: 'Livraison' }), el('b', { text: fmtF(o.delivery_fee) })),
       el('div', { class: 'lr', style: 'font-weight:800;font-size:15px' }, el('span', { text: 'Total' }), el('span', { text: fmtCFA(o.total) })),
-      el('div', { class: 'm', text: 'Paiement en espèces à la livraison' }),
+      el('div', { class: 'm', text: pick ? 'Paiement en espèces au retrait' : 'Paiement en espèces à la livraison' }),
       o.status === 'PENDING' ? el('button', { class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)', onclick: onCancel }, 'Annuler la commande') : null,
       el('a', { class: 'btn dk', href: '#/', style: 'margin-top:10px' }, "Retour à l'accueil")),
   ];
@@ -956,22 +1449,48 @@ async function renderOrder(id, alive) {
   setView(el('div', { class: 'skel', style: 'height:330px;border-radius:0' }), el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:160px;margin-top:16px' })));
   let r = null;
   let timer = null;
+  let trackMap = null;
+  let renderVersion = 0;
+  let lastOrder = '';
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
-  onCleanup(stop);
+  onCleanup(() => { stop(); renderVersion++; if (trackMap) trackMap.remove(); });
   const draw = async () => {
     try {
       const o = await api(`/orders/${id}?phone=${encodeURIComponent(phone)}`);
       if (!alive()) return stop();
       if (!r) r = await restaurantMeta(o);
       if (!alive()) return stop();
+      const signature = JSON.stringify(o);
+      if (signature === lastOrder) { if (TERMINAL.includes(o.status)) stop(); return; }
+      lastOrder = signature;
+      const version = ++renderVersion;
+      if (trackMap) { trackMap.remove(); trackMap = null; }
       setView(trackView(o, r, async () => {
         const ok = await confirmSheet({ title: 'Annuler la commande ?', text: "L'annulation est possible tant que le restaurant n'a pas accepté.", ok: 'Oui, annuler', cancel: 'Non, garder' });
         if (!ok) return;
         try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { phone } }); toast('Commande annulée'); draw(); } catch (err) { toast(err.message, 'info'); }
       }));
+      const host = main.querySelector('.trackw .gmap');
+      // Livraison : le point choisi par le client. Retrait : le restaurant où passer.
+      const pick = isPickupOrder(o);
+      const point = pick ? (hasPoint(r) ? r : null) : (hasPoint(o) ? o : null);
+      if (point) {
+        WEMap.create(host, [point.longitude, point.latitude]).then(({ map, lib }) => {
+          if (!alive() || version !== renderVersion) { map.remove(); return; }
+          trackMap = map;
+          const label = pick ? `${displayName(r.name)} : retrait ici` : 'Point de livraison choisi (quartier parfois approximatif)';
+          new lib.Marker({ color: '#d74331' }).setLngLat([point.longitude, point.latitude]).setPopup(new lib.Popup({ offset: 25 }).setText(label)).addTo(map);
+        }).catch((error) => {
+          if (alive() && version === renderVersion) host.replaceChildren(alertBox(error.message, true));
+        });
+      } else {
+        host.replaceChildren(alertBox(pick ? 'Position du restaurant indisponible.' : 'Adresse de livraison indisponible pour cette commande.', true));
+      }
       if (TERMINAL.includes(o.status)) stop();
     } catch (e) {
       if (!alive()) return stop();
+      renderVersion++;
+      if (trackMap) { trackMap.remove(); trackMap = null; }
       setView(topbar(`Commande n°${id}`, { back: '#/orders' }), el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn', type: 'button', onclick: () => route() }, 'Réessayer')));
       stop();
     }
@@ -1017,7 +1536,7 @@ async function renderOrders(alive) {
         const r = names[orders.indexOf(o)];
         return el('a', { class: 'fl', href: `#/order/${o.id}`, style: 'gap:10px;background:#FFF4F2;border-radius:14px;padding:10px;margin-bottom:8px' },
           el('div', { style: 'width:52px' }, F(restoKey(r), 52)),
-          el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: `${plural(o.items.reduce((n, it) => n + it.quantity, 0), 'article')} · ${fmtF(o.total)} · ${STATUS[o.status].label}` })),
+          el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: `${plural(o.items.reduce((n, it) => n + it.quantity, 0), 'article')} · ${fmtF(o.total)} · ${isPickupOrder(o) ? 'À emporter · ' : ''}${statusOf(o).label}` })),
           I('right'));
       })] : null,
       el('div', { class: 't', style: 'margin:16px 0 4px' }, 'Passées'),
@@ -1025,7 +1544,7 @@ async function renderOrders(alive) {
         const r = names[orders.indexOf(o)];
         return el('div', { class: 'fl', style: 'gap:10px;padding:10px 0;border-bottom:1px solid var(--line)' },
           el('a', { href: `#/order/${o.id}`, style: 'width:52px' }, F(restoKey(r), 52)),
-          el('a', { href: `#/order/${o.id}`, style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm ell', text: summary(o) }), el('div', { class: 'm', text: `${fmtF(o.total)} · ${when(o)} · ${STATUS[o.status].label}` })),
+          el('a', { href: `#/order/${o.id}`, style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm ell', text: summary(o) }), el('div', { class: 'm', text: `${fmtF(o.total)} · ${when(o)} · ${statusOf(o).label}` })),
           el('a', { class: 'circ', href: `#/r/${o.restaurant_id}`, style: 'color:var(--red)', 'aria-label': 'Recommander' }, I('redo')));
       }) : el('p', { class: 'm', text: 'Aucune commande terminée.' }));
   };
@@ -1043,6 +1562,7 @@ function renderNeighborhoods(alive) {
   const results = el('div', { class: 'vlist', 'aria-live': 'polite' });
   const status = el('div', { class: 'pad', 'aria-live': 'polite' });
   const more = el('div', { class: 'pad' });
+  const suggestions = el('div', { class: 'neighborhood-suggestions', 'aria-label': 'Quartiers disponibles' });
   let sequence = 0;
   let nextPageToken = null;
   let currentName = '';
@@ -1058,7 +1578,11 @@ function renderNeighborhoods(alive) {
       const data = await api(`/places/neighborhood?${params}`);
       if (!alive() || request !== sequence) return;
       for (const p of data.places) {
-        if (!seen.has(p.id)) { seen.add(p.id); results.append(placeCard(p)); }
+        if (!seen.has(p.id)) {
+          const priority = seen.size < 2;
+          seen.add(p.id);
+          results.append(placeCard(p, null, priority));
+        }
       }
       nextPageToken = data.nextPageToken;
       fill(status, el('p', { class: 'm', text: seen.size ? `${seen.size} résultat(s) pour « ${currentName} »` : 'Aucun restaurant trouvé pour cette recherche.' }));
@@ -1079,17 +1603,28 @@ function renderNeighborhoods(alive) {
     }
     currentName = value;
     input.value = value;
+    showSuggestions();
     nextPageToken = null;
     seen.clear();
     fill(results);
     load();
   }
+  function showSuggestions() {
+    const query = fold(input.value.trim());
+    const zones = CITIES.ouaga.zones.filter((zone) =>
+      [zone.name, ...(zone.aliases || [])].some((name) => fold(name).includes(query)));
+    fill(suggestions, zones.length
+      ? zones.map((zone) => el('button', { class: 'chip', type: 'button', onclick: () => { input.blur(); search(zone.name); } }, zone.name))
+      : el('p', { class: 'm', text: 'Quartier absent de la liste ? Saisissez son nom et appuyez sur Chercher.' }));
+  }
+  input.addEventListener('input', showSuggestions);
+  showSuggestions();
   setView(topbar('Restaurants par quartier', { back: '#/' }),
     el('div', { class: 'pad' },
       el('p', { class: 'm', text: 'Recherchez un quartier de Ouagadougou. Google peut inclure des adresses voisines et ne garantit pas une liste exhaustive.' }),
       googleOn()
         ? [el('form', { class: 'fl search-form', role: 'search', onsubmit: (e) => { e.preventDefault(); search(input.value); input.blur(); } }, I('search'), input, el('button', { class: 'chip', type: 'submit' }, 'Chercher')),
-          el('div', { class: 'chips', style: 'margin-top:12px' }, CITIES.ouaga.zones.map((zone) => el('button', { class: 'chip', type: 'button', onclick: () => search(zone.name) }, zone.name)))]
+          suggestions]
         : alertBox('La recherche Google est indisponible. Réessayez plus tard.')),
     status, results, more, googleCredit());
 }
@@ -1105,11 +1640,12 @@ async function renderSearch(alive) {
   const origin = store.get('we_origin', null);
   if (!origin) return renderLogin();
   chrome('nav', 'search');
-  const input = el('input', { type: 'search', placeholder: 'Plats, restaurants, courses…', 'aria-label': 'Rechercher', value: searchQuery, autocomplete: 'off', enterkeyhint: 'search', style: 'flex:1;border:0;background:none;font-size:14px;outline:none' });
+  const input = el('input', { type: 'search', placeholder: 'Rechercher dans Winged Eats', 'aria-label': 'Rechercher', value: searchQuery, autocomplete: 'off', enterkeyhint: 'search', style: 'flex:1;border:0;background:none;outline:none' });
   const clear = el('button', { class: 'circ', type: 'button', style: 'width:30px;height:30px;background:#fff', 'aria-label': 'Effacer', hidden: !searchQuery }, I('x'));
   const body = el('div', { 'aria-live': 'polite' });
-  setView(el('div', { class: 'pad', style: 'padding-top:calc(14px + env(safe-area-inset-top))' },
-    el('form', { class: 'fl', role: 'search', style: 'background:#F4ECE4;border-radius:12px;height:44px;padding:0 8px 0 12px', onsubmit: (e) => { e.preventDefault(); rememberSearch(input.value); input.blur(); } }, I('search'), input, clear)), body);
+  setView(el('div', { class: 'pad search-header' },
+    el('form', { class: 'fl search-form', role: 'search', 'aria-label': 'Recherche Winged Eats', onsubmit: (e) => { e.preventDefault(); rememberSearch(input.value); input.blur(); } },
+      el('button', { class: 'search-back', type: 'button', 'aria-label': 'Retour', onclick: () => goBack('#/') }, I('back')), input, clear)), body);
   let list = [];
   let menus = [];
   let loaded = false;
@@ -1129,7 +1665,7 @@ async function renderSearch(alive) {
         if (!alive() || gQuery !== q || input.value.trim() !== q) return;
         fill(gSlot, el('div', { class: 't pad', style: 'margin:16px 0 2px' }, `Sur Google Maps · ${places.length}`),
           el('div', { class: 'list' }, places.map((p) => el('a', { href: `#/p/${encodeURIComponent(p.id)}`, onclick: () => rememberSearch(q) },
-            el('div', { style: 'width:40px' }, F(placeKey(p), 40, photoImg(p.photo, 120))),
+            el('div', { style: 'width:40px' }, placePhoto(p.photo, 120, 40, false)),
             el('span', { class: 'grow' }, el('div', null, highlight(p.name, q)), el('div', { class: 'm', text: [p.category !== 'restaurant' ? catInfo(p.category).label : (p.type_label || 'Restaurant'), fmtKm(p.distance_km), 'Bientôt sur Winged Eats'].filter(Boolean).join(' · ') })),
             I('right')))),
           places.length ? googleCredit() : el('p', { class: 'm pad', text: 'Aucun établissement trouvé.' }));
@@ -1146,13 +1682,20 @@ async function renderSearch(alive) {
       const recent = store.get('we_recent', []);
       const chips = recent.length ? recent : RECENT_IDEAS;
       fill(body,
-        el('div', { class: 'pad' },
-          el('div', { class: 'fl sp', style: 'margin:16px 0 8px' }, el('span', { class: 't', text: recent.length ? 'Recherches récentes' : 'Idées de recherche' }),
-            recent.length ? el('button', { class: 'chip', type: 'button', style: 'background:none', onclick: () => { store.remove('we_recent'); draw(); } }, 'Effacer') : null),
-          el('div', { style: 'display:flex;flex-wrap:wrap;gap:7px' }, chips.map((x) => el('button', { class: 'chip', type: 'button', onclick: () => { input.value = x; draw(); } }, I('clock'), x))),
-          el('div', { class: 't', style: 'margin:18px 0 4px' }, 'Meilleures catégories')),
-        el('div', { class: 'list' }, BEST_CATS.map(([k, l, cat]) => el('button', { type: 'button', style: 'padding:8px 16px', onclick: () => { homeState.category = cat; homeState.filters.clear(); location.hash = '#/'; } },
-          el('div', { style: 'width:40px' }, F(k, 40)), el('span', { class: 'grow', text: l }), I('right')))));
+        el('div', { class: 'search-recent-heading pad' },
+          el('span', { text: recent.length ? 'Recherches récentes' : 'Idées de recherche' }),
+          recent.length ? el('button', { class: 'search-clear-recent', type: 'button', onclick: () => { store.remove('we_recent'); draw(); } }, 'Effacer') : null),
+        el('div', { class: 'search-recents' }, chips.map((x) => el('button', { class: 'search-recent', type: 'button', onclick: () => { input.value = x; rememberSearch(x); draw(); } }, I('clock'), x))),
+        el('section', { class: 'search-discover pad' },
+          el('h2', { class: 'search-section-title', text: 'Des idées pour vous' }),
+          el('div', { class: 'search-ideas' }, SEARCH_IDEAS.map(([name, image]) => el('button', { class: 'search-idea', type: 'button', onclick: () => { input.value = name; rememberSearch(name); draw(); } },
+            el('span', { class: 'search-idea-image' }, el('img', { src: `search-images/${image}.webp`, alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() })),
+            el('span', { text: name })))),
+          el('p', { class: 'search-illustration-note', text: 'Images d’illustration créées avec l’aide de l’IA · disponibilité non garantie.' })),
+        el('section', { class: 'search-categories pad' },
+          el('h2', { class: 'search-section-title', text: 'Meilleures catégories' }),
+          el('div', { class: 'search-category-list' }, BEST_CATS.map(([k, l, cat]) => el('button', { type: 'button', onclick: () => { homeState.category = cat; homeState.filters.clear(); location.hash = '#/'; } },
+            el('span', { class: 'search-category-icon', 'aria-hidden': 'true', text: SEARCH_CAT_ICONS[k] }), el('span', { class: 'search-category-label', text: l }))))));
       return;
     }
     const fq = fold(q);
@@ -1163,16 +1706,19 @@ async function renderSearch(alive) {
     fill(body,
       !loaded ? el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:50px;margin-top:16px' })) : null,
       restos.length ? [el('div', { class: 't pad', style: 'margin:16px 0 2px' }, `Restaurants · ${restos.length}`),
-        el('div', { class: 'list' }, restos.map((r) => el('a', { href: r.in_delivery_zone ? `#/r/${r.id}` : null, onclick: () => rememberSearch(q) },
+        el('div', { class: 'list' }, restos.map((r) => el('a', { href: isOrderable(r) ? `#/r/${r.id}` : null, onclick: () => rememberSearch(q) },
           el('div', { style: 'width:40px' }, F(restoKey(r), 40)),
-          el('span', { class: 'grow' }, el('div', null, highlight(displayName(r.name), q)), el('div', { class: 'm', text: `${r.category} · ${fmtKm(r.distance_km)} · ${r.in_delivery_zone ? `Livraison ${fmtF(r.delivery_fee)}` : 'Hors zone'}` })),
+          el('span', { class: 'grow' }, el('div', null, highlight(displayName(r.name), q)), el('div', { class: 'm', text: `${r.category} · ${fmtKm(r.distance_km)} · ${modesText(r)}` })),
           I('right'))))] : null,
       dishes.length ? [el('div', { class: 't pad', style: 'margin:16px 0 2px' }, `Plats · ${dishes.length}`),
         el('div', { class: 'list' }, dishes.map(({ item, menu }) => el('button', { type: 'button', onclick: () => { rememberSearch(q); if (item.available && menu.is_open) openItem(item, menu, updateCartBadge); else location.hash = `#/r/${menu.id}`; } },
           el('div', { style: 'width:40px' }, F(dishKey(item.name, restoKey(menu)), 40)),
           el('span', { class: 'grow' }, el('div', null, highlight(item.name, q)), el('div', { class: 'm', text: `${displayName(menu.name)}${!item.available ? ' · Rupture' : ''}` })),
           el('b', { text: fmtF(item.price) }))))] : null,
-      loaded && !restos.length && !dishes.length && !(googleOn() && q.length >= 3) ? emptyState('riz', 'Aucun résultat', `Rien ne correspond à « ${q} ».`) : null,
+      loaded && !restos.length && !dishes.length && !googleOn()
+        ? el('div', { class: 'pad', style: 'margin-top:16px' }, alertBox(googleError || 'La recherche Google est indisponible. Réessayez plus tard.', true))
+        : loaded && !restos.length && !dishes.length && q.length < 3
+          ? el('p', { class: 'm pad', text: 'Saisissez au moins 3 caractères pour rechercher sur Google Maps.' }) : null,
       googleOn() ? gSlot : null);
   };
   let deb = null;
@@ -1180,12 +1726,11 @@ async function renderSearch(alive) {
   input.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(draw, 120); });
   clear.addEventListener('click', () => { input.value = ''; draw(); input.focus(); });
   draw();
-  setTimeout(() => { if (alive()) input.focus({ preventScroll: true }); }, 60);
   try {
     list = await getRestaurants(origin);
     if (!alive()) return;
     draw();
-    const settled = await Promise.allSettled(list.filter((r) => r.in_delivery_zone).slice(0, 12).map((r) => getMenu(r.id)));
+    const settled = await Promise.allSettled(list.filter(isOrderable).slice(0, 12).map((r) => getMenu(r.id)));
     if (!alive()) return;
     menus = settled.filter((x) => x.status === 'fulfilled').map((x) => x.value);
     loaded = true;
@@ -1197,80 +1742,508 @@ async function renderSearch(alive) {
 // Carte « À emporter » : Google Maps si la clé navigateur est configurée, sinon plan stylisé
 // ---------------------------------------------------------------------
 
+function pinEl(it) {
+  const rated = Number.isFinite(it.rating) && it.rating > 0 && it.rating <= 5;
+  const details = [it.name, rated ? `note ${fmtRating(it.rating)} sur 5` : null, fmtKm(it.km), it.label].filter(Boolean).join(', ');
+  return el('button', { class: `mpin${it.kind === 'osm' || it.kind === 'google' ? ' g' : ''}`, type: 'button', 'aria-label': details, 'aria-pressed': 'false' },
+    el('span', { class: 'pi' }, I('cutlery'), rated ? el('span', { class: 'pin-rating', text: fmtRating(it.rating) }) : null),
+    it.label ? el('span', { class: 'pl', text: it.label }) : null);
+}
+
+function mapDistance(a, b) {
+  const rad = Math.PI / 180;
+  const dlat = (b.lat - a.latitude) * rad;
+  const dlon = (b.lon - a.longitude) * rad;
+  const h = Math.sin(dlat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.lat * rad) * Math.sin(dlon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+
 let mapsLoading = null;
 let mapsAuthFailed = false;
+let mapsErrorCode = null;
+let mapsErrorCaptureInstalled = false;
+function captureMapsError() {
+  if (mapsErrorCaptureInstalled) return;
+  mapsErrorCaptureInstalled = true;
+  const originalError = console.error;
+  const captureError = function (...args) {
+    const message = args.filter((arg) => typeof arg === 'string').join(' ');
+    if (message.includes('Google Maps JavaScript API error')) {
+      const code = message.match(/\b[A-Za-z]+MapError\b/)?.[0];
+      if (code) {
+        mapsErrorCode = code;
+        const diagnostic = document.getElementById('maps-error-code');
+        if (diagnostic) diagnostic.textContent = `Code Google Maps : ${code}`;
+      }
+    }
+    originalError.apply(console, args);
+  };
+  console.error = captureError;
+  setTimeout(() => {
+    if (console.error === captureError) console.error = originalError;
+    mapsErrorCaptureInstalled = false;
+  }, 30000);
+}
 function loadGoogleMaps(key) {
-  if (window.google && window.google.maps && window.google.maps.importLibrary) return Promise.resolve();
+  if (window.google?.maps?.importLibrary) return Promise.resolve();
   if (mapsLoading) return mapsLoading;
   mapsLoading = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { mapsLoading = null; reject(new Error('Google Maps ne répond pas : plan simplifié affiché.')); }, 15000);
+    captureMapsError();
+    const timer = setTimeout(() => reject(new Error('Google Maps ne répond pas.')), 15000);
     window.__weMapsReady = () => { clearTimeout(timer); resolve(); };
-    window.gm_authFailure = () => { mapsAuthFailed = true; toast('Clé Google Maps refusée : plan simplifié affiché.', 'info'); if (location.hash.startsWith('#/map')) route(); };
-    const s = document.createElement('script');
-    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&language=fr&region=BF&callback=__weMapsReady`;
-    s.async = true;
-    s.onerror = () => { clearTimeout(timer); mapsLoading = null; reject(new Error('Chargement de Google Maps impossible : plan simplifié affiché.')); };
-    document.head.append(s);
-  });
+    window.gm_authFailure = () => {
+      clearTimeout(timer);
+      mapsAuthFailed = true;
+      reject(new Error('La clé Google Maps a été refusée.'));
+      if (location.hash.startsWith('#/map')) route();
+    };
+    const script = document.createElement('script');
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&loading=async&language=fr&region=BF&callback=__weMapsReady`;
+    script.async = true;
+    script.onerror = () => { clearTimeout(timer); reject(new Error('Chargement de Google Maps impossible.')); };
+    document.head.append(script);
+  }).catch((error) => { mapsLoading = null; throw error; });
   return mapsLoading;
 }
 
-function pinEl(it) {
-  return el('button', { class: `mpin${it.kind === 'google' ? ' g' : ''}`, type: 'button', 'aria-label': `${it.name}, ${fmtKm(it.km)}` },
-    el('span', { class: 'pi' }, I('store')), it.label ? el('span', { class: 'pl', text: it.label }) : null);
+let mapReturn = null;
+let mapReturnTimer = null;
+function clearMapReturn() {
+  clearTimeout(mapReturnTimer);
+  mapReturn = null;
+}
+function expireMapReturnData() {
+  if (!mapReturn) return;
+  mapReturn.items = null;
+  mapReturn.pagination = null;
+  mapReturn.error = null;
 }
 
-async function renderMap(alive) {
-  const origin = store.get('we_origin', null);
-  if (!origin) return renderLogin();
+function mapCard(item, alive, onOpen) {
+  const isGoogle = item.kind === 'google';
+  const isOsm = item.kind === 'osm';
+  const href = isGoogle ? `#/p/${encodeURIComponent(item.id)}` : isOsm ? `https://www.openstreetmap.org/${item.osmId}` : item.href;
+  const linkProps = isOsm ? { target: '_blank', rel: 'noopener noreferrer' } : {};
+  const picture = el('div', { class: 'map-card-picture' }, photoFrame(null).frame);
+  const remember = (event) => {
+    if (isGoogle && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onOpen(item);
+  };
+  const media = el('div', { class: 'map-card-media' }, picture,
+    el('a', { class: 'map-card-media-link', href, ...linkProps, onclick: remember, 'aria-label': `Voir ${item.name}` }));
+  const meta = isGoogle
+    ? [item.rating ? `★ ${fmtRating(item.rating)}${item.rating_count ? ` (${num(item.rating_count)})` : ''}` : null,
+      item.address, item.open_now === true ? 'Ouvert' : item.open_now === false ? 'Fermé' : null].filter(Boolean).join(' · ')
+    : isOsm ? [item.cuisine, fmtKm(item.km), item.address, item.hours ? `Horaires déclarés : ${item.hours}` : null].filter(Boolean).join(' · ') : item.sub;
+  const title = el('a', { class: 'map-card-title', href, ...linkProps, onclick: remember, text: item.name });
+  const favorite = isGoogle ? favBtn(item.id, 'map-card-fav') : null;
+  const card = el('article', { class: 'map-card', 'aria-label': item.name },
+    media,
+    el('div', { class: 'map-card-body' },
+      el('div', { class: 'map-card-heading' }, title, favorite),
+      el('div', { class: 'map-card-meta', text: meta || (isOsm ? 'Informations non renseignées' : 'Informations indisponibles') }),
+      el('div', { class: 'map-card-note', text: isGoogle ? 'Fiche Google · commande indisponible' : isOsm ? 'Fiche OpenStreetMap · commande indisponible' : 'Voir le restaurant' })));
+  function loadPhoto() {
+    if (isGoogle) {
+      fill(picture, placePhoto(item.photo, 600, null, true));
+    } else if (isOsm) {
+      const view = photoFrame(null);
+      fill(picture, view.frame);
+      if (!item.commons) return;
+      view.loading();
+      WEOSM.photo(item.commons).then((photo) => {
+        if (!alive() || !view.frame.isConnected) return;
+        if (!photo) return view.unavailable();
+        view.show(photo.imageUrl, () => {
+          view.frame.append(el('span', { class: 'credit' }, 'Photo : ',
+            el('a', { href: photo.fileUrl, target: '_blank', rel: 'noopener noreferrer', text: photo.author }), ' · ',
+            el('a', { href: photo.licenseUrl, target: '_blank', rel: 'noopener noreferrer', text: photo.license })));
+        });
+      }).catch(() => { if (alive() && view.frame.isConnected) view.unavailable(); });
+    } else {
+      fill(picture, F(item.k, null));
+    }
+  }
+  return { card, loadPhoto };
+}
+
+function nearbyMapItems(items, selectedId) {
+  const selected = items.find((item) => item.id === selectedId);
+  if (!selected) return items;
+  const origin = { latitude: selected.latitude ?? selected.lat, longitude: selected.longitude ?? selected.lng };
+  return [...items].sort((a, b) => {
+    if (a.id === b.id) return 0;
+    if (a.id === selectedId) return -1;
+    if (b.id === selectedId) return 1;
+    const distance = (item) => mapDistance(origin, { lat: item.latitude ?? item.lat, lon: item.longitude ?? item.lng });
+    return distance(a) - distance(b);
+  });
+}
+
+function mapCarousel(sheet, alive, onSelect, onOpen = () => {}) {
+  const track = el('div', { class: 'map-carousel', role: 'region', 'aria-label': 'Restaurants à proximité, faites défiler horizontalement', tabindex: '0' });
+  const info = el('div', { class: 'map-carousel-info', 'aria-live': 'polite' });
+  const entries = new Map();
+  let selectedId = null;
+  let suppressScroll = false;
+  let timer = null;
+  const observer = 'IntersectionObserver' in window ? new IntersectionObserver((changes) => {
+    for (const change of changes) if (change.isIntersecting) {
+      const entry = entries.get(change.target.dataset.placeId);
+      if (entry && !entry.loaded) { entry.loaded = true; entry.loadPhoto(); }
+      observer.unobserve(change.target);
+    }
+  }, { root: track, rootMargin: '0px 120px' }) : null;
+  sheet.classList.add('map-carousel-shell');
+  fill(sheet, track, info);
+  onCleanup(() => { clearTimeout(timer); if (observer) observer.disconnect(); });
+  function loadNearby() {
+    if (observer) return;
+    const children = [...track.children];
+    const index = children.findIndex((child) => child.dataset.placeId === selectedId);
+    for (const child of children.slice(Math.max(0, index - 1), index + 2)) {
+      const entry = entries.get(child.dataset.placeId);
+      if (entry && !entry.loaded) { entry.loaded = true; entry.loadPhoto(); }
+    }
+  }
+  function selectVisible() {
+    if (suppressScroll || !track.children.length) return;
+    const center = track.getBoundingClientRect().left + track.clientWidth / 2;
+    const cardCenter = (child) => { const rect = child.getBoundingClientRect(); return rect.left + rect.width / 2; };
+    const card = [...track.children].reduce((best, child) =>
+      Math.abs(cardCenter(child) - center) < Math.abs(cardCenter(best) - center) ? child : best);
+    const id = card.dataset.placeId;
+    if (id !== selectedId) { selectedId = id; loadNearby(); onSelect(entries.get(id).item); }
+  }
+  function scrollToCard(card, behavior = 'instant') {
+    const rect = card.getBoundingClientRect();
+    const center = track.getBoundingClientRect().left + track.clientWidth / 2;
+    track.scrollTo({ left: track.scrollLeft + rect.left + rect.width / 2 - center, behavior });
+  }
+  track.addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(selectVisible, 100); }, { passive: true });
+  track.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    const children = [...track.children];
+    const index = children.findIndex((child) => child.dataset.placeId === selectedId);
+    const next = children[index + (event.key === 'ArrowRight' ? 1 : -1)];
+    if (!next) return;
+    event.preventDefault();
+    scrollToCard(next, scrollBehavior());
+  });
+  return {
+    clear() {
+      clearTimeout(timer);
+      if (observer) observer.disconnect();
+      track.replaceChildren();
+      entries.clear();
+      selectedId = null;
+    },
+    update(items, id, reset = false) {
+      const ids = new Set(items.map((item) => String(item.id)));
+      for (const [key, entry] of entries) if (!ids.has(key)) {
+        if (observer) observer.unobserve(entry.card);
+        entry.card.remove();
+        entries.delete(key);
+      }
+      for (const item of items) {
+        const key = String(item.id);
+        if (!entries.has(key)) {
+          const entry = { ...mapCard(item, alive, (opened) => onOpen(opened, [...track.children].map((child) => entries.get(child.dataset.placeId).item))), item, loaded: false };
+          entry.card.dataset.placeId = key;
+          entries.set(key, entry);
+          track.append(entry.card);
+          if (observer) observer.observe(entry.card);
+        }
+      }
+      track.hidden = !items.length;
+      if (reset) {
+        clearTimeout(timer);
+        suppressScroll = true;
+        for (const item of items) track.append(entries.get(String(item.id)).card);
+        const selected = entries.get(String(id));
+        if (selected) scrollToCard(selected.card);
+        else track.scrollLeft = 0;
+        requestAnimationFrame(() => { suppressScroll = false; });
+      }
+      selectedId = id === null || id === undefined ? null : String(id);
+      loadNearby();
+    },
+    status(...content) { fill(info, ...content); },
+  };
+}
+
+async function renderGoogleMap(origin, alive, target = null, restored = null) {
+  chrome('nav', 'map');
+  const host = el('div', { class: 'gmap', 'aria-label': 'Carte Google des restaurants' });
+  const sheet = el('div', { class: 'msheet', 'aria-live': 'polite' });
+  const search = el('button', { class: 'chip', type: 'button', style: 'background:#fff' }, 'Rechercher dans cette zone');
+  const over = el('div', { class: 'over' },
+    el('a', { class: 'searchpill', href: '#/search' }, I('search'), el('span', { class: 'm', text: 'Rechercher un restaurant' })),
+    el('div', { style: 'margin-top:10px' }, search));
+  setView(el('div', { class: 'mapw' }, host, over, sheet));
+  fill(sheet, el('div', { class: 'grab' }), el('p', { class: 'm', text: 'Chargement de la carte…' }));
+  try {
+    await loadGoogleMaps(appConfig.google.maps_key);
+    const { Map: GoogleMap } = await google.maps.importLibrary('maps');
+    const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
+    if (!alive()) return;
+    const map = new GoogleMap(host, { center: restored?.center || { lat: origin.latitude, lng: origin.longitude }, zoom: restored?.zoom ?? (target ? 16 : 12), mapId: appConfig.google.map_id || 'DEMO_MAP_ID', disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: 'greedy' });
+    let markers = new Map();
+    let placesById = new Map();
+    let request = 0;
+    let firstSearch = true;
+    let selectedPlace = null;
+    let hasBrowsed = false;
+    let mapStatus = '';
+    let mapError = null;
+    let moreAction = null;
+    let pagination = null;
+    let currentSearchOrigin = restored?.searchOrigin || origin;
+    let restoreOrder = null;
+    onCleanup(() => { request++; markers.forEach((marker) => { marker.map = null; }); google.maps.event.clearInstanceListeners(map); });
+    const carousel = mapCarousel(sheet, alive, (item) => {
+      hasBrowsed = true;
+      restoreOrder = null;
+      selectedPlace = item;
+      map.panTo({ lat: item.latitude, lng: item.longitude });
+      show();
+    }, (item, items) => {
+      const center = map.getCenter();
+      clearMapReturn();
+      mapReturn = {
+        route: location.hash, selectedId: item.id, items, ids: items.map((place) => place.id),
+        center: item.id === selectedPlace?.id ? { lat: center.lat(), lng: center.lng() } : { lat: item.latitude, lng: item.longitude },
+        zoom: map.getZoom(),
+        searchOrigin: currentSearchOrigin, expiresAt: Date.now() + PT,
+        pagination: pagination ? { ...pagination } : null,
+        error: mapError ? mapError.message : null,
+      };
+      mapReturnTimer = setTimeout(expireMapReturnData, PT);
+    });
+    function show(reset = false, preserveOrder = false) {
+      const p = selectedPlace;
+      markers.forEach((marker, id) => {
+        marker.content.classList.toggle('on', id === p?.id);
+        marker.content.setAttribute('aria-pressed', String(id === p?.id));
+      });
+      let items = [...placesById.values()];
+      if (restoreOrder) {
+        const ranks = new Map(restoreOrder.map((id, i) => [id, i]));
+        items.sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity));
+      } else if (reset && !preserveOrder) items = nearbyMapItems(items, p?.id);
+      carousel.update(items, p?.id, reset);
+      carousel.status(
+        el('p', { class: 'm', text: `${markers.size} établissement(s) · ${mapStatus || 'Données Google Maps, résultats non exhaustifs.'}` }),
+        mapError ? alertBox(mapError.message) : null,
+        moreAction ? el('button', { class: 'chip', type: 'button', onclick: moreAction }, mapError ? 'Réessayer les résultats supplémentaires' : 'Afficher plus de résultats') : null);
+    }
+    function addMarker(p) {
+      const button = pinEl({ kind: 'google', name: p.name, km: p.distance_km, rating: p.rating, label: null });
+      button.classList.add('gm');
+      button.addEventListener('click', () => {
+        map.panTo({ lat: p.latitude, lng: p.longitude });
+        map.setZoom(16);
+        selectedPlace = placesById.get(p.id);
+        hasBrowsed = false;
+        restoreOrder = null;
+        show(true);
+      });
+      placesById.set(p.id, { ...p, kind: 'google' });
+      markers.set(p.id, new AdvancedMarkerElement({ map, position: { lat: p.latitude, lng: p.longitude }, content: button, title: p.name }));
+    }
+    if (target) { addMarker(target); selectedPlace = placesById.get(target.id); show(true); }
+    async function loadMapPages(current, center, pageToken, limit) {
+      let token = pageToken;
+      mapError = null;
+      moreAction = null;
+      mapStatus = 'Recherche de restaurants supplémentaires…';
+      show(Boolean(restoreOrder), true);
+      try {
+        for (let page = 0; page < limit; page++) {
+          pagination = { center, token, remaining: limit - page, loading: true };
+          const params = new URLSearchParams({ lat: center.latitude, lon: center.longitude });
+          if (token) params.set('pageToken', token);
+          const data = await api(`/places/map?${params}`);
+          if (!alive() || current !== request) return;
+          for (const p of data.places) {
+            if (Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && !markers.has(p.id)) {
+              addMarker(p);
+              if (!selectedPlace) selectedPlace = placesById.get(p.id);
+            }
+          }
+          token = data.nextPageToken;
+          show();
+          if (!token) break;
+        }
+        mapStatus = '';
+        pagination = token ? { center, token, remaining: 1, loading: false } : null;
+        if (token) moreAction = () => loadMapPages(current, center, token, 1);
+      } catch (error) {
+        if (!alive() || current !== request) return;
+        mapStatus = 'Les résultats déjà chargés restent visibles.';
+        mapError = error;
+        pagination = { center, token, remaining: 1, loading: false };
+        moreAction = () => loadMapPages(current, center, token, 1);
+      }
+      if (alive() && current === request) {
+        show(!hasBrowsed && !mapError, Boolean(restoreOrder));
+        restoreOrder = null;
+      }
+    }
+    async function findPlaces() {
+      const current = ++request;
+      search.disabled = true;
+      mapStatus = 'Recherche des restaurants…';
+      mapError = null;
+      moreAction = null;
+      pagination = null;
+      restoreOrder = null;
+      show();
+      try {
+        const center = map.getCenter();
+        const searchOrigin = { latitude: center.lat(), longitude: center.lng() };
+        currentSearchOrigin = searchOrigin;
+        const places = await gNearby(searchOrigin);
+        if (!alive() || current !== request) return;
+        markers.forEach((marker) => { marker.map = null; });
+        markers = new Map();
+        placesById = new Map();
+        carousel.clear();
+        hasBrowsed = false;
+        const located = places.filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+        const selected = firstSearch ? target : null;
+        if (selected && !located.some((p) => p.id === selected.id)) located.unshift(selected);
+        firstSearch = false;
+        for (const p of located) if (!markers.has(p.id)) addMarker(p);
+        selectedPlace = placesById.get((selected || located[0])?.id) || null;
+        show(true);
+        await loadMapPages(current, searchOrigin, null, 3);
+      } catch (error) {
+        if (alive() && current === request) {
+          mapError = error;
+          mapStatus = 'Impossible de charger la zone.';
+          moreAction = findPlaces;
+          show();
+        }
+      } finally { if (alive() && current === request) search.disabled = false; }
+    }
+    search.addEventListener('click', findPlaces);
+    if (restored && !restored.items) {
+      try {
+        const [place, places] = await Promise.all([gDetails(restored.selectedId, null), gNearby(restored.searchOrigin)]);
+        if (!alive()) return;
+        if (!Number.isFinite(place.latitude) || !Number.isFinite(place.longitude)) throw new Error('La position de ce restaurant est indisponible.');
+        restoreOrder = restored.ids;
+        const located = places.filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+        if (!located.some((p) => p.id === place.id)) located.push({ ...place, photo: place.photos?.[0] || null });
+        for (const p of located) if (!markers.has(p.id)) addMarker(p);
+        selectedPlace = placesById.get(restored.selectedId);
+        firstSearch = false;
+        show(true, true);
+        await loadMapPages(request, restored.searchOrigin, null, 3);
+      } catch (error) {
+        if (!alive()) return;
+        mapReturn = restored;
+        fill(sheet, alertBox(error.message), el('button', { class: 'chip', type: 'button', onclick: route }, 'Réessayer'));
+      }
+    } else if (restored) {
+      for (const p of restored.items) addMarker(p);
+      selectedPlace = placesById.get(restored.selectedId) || null;
+      hasBrowsed = true;
+      firstSearch = false;
+      pagination = restored.pagination;
+      if (restored.error) {
+        mapError = new Error(restored.error);
+        mapStatus = 'Les résultats déjà chargés restent visibles.';
+      }
+      if (pagination && !pagination.loading) {
+        const page = pagination;
+        moreAction = () => loadMapPages(request, page.center, page.token, page.remaining);
+      }
+      show(true, true);
+      if (pagination?.loading) {
+        const page = pagination;
+        await loadMapPages(request, page.center, page.token, page.remaining);
+      }
+    } else await findPlaces();
+  } catch (error) {
+    if (!alive()) return;
+    fill(sheet, el('div', { class: 'grab' }), alertBox(error.message), el('p', { class: 'm', text: 'Vérifiez la clé et les restrictions Google Maps.' }), el('button', { class: 'chip', type: 'button', onclick: route }, 'Réessayer'));
+  }
+}
+
+async function renderMap(alive, placeId = null) {
+  const savedOrigin = store.get('we_origin', null);
+  let origin = { latitude: 12.3714, longitude: -1.5197, city: 'ouaga' };
+  let target = null;
+  if (mapReturn && Date.now() >= mapReturn.expiresAt) expireMapReturnData();
+  const restored = mapReturn?.route === location.hash ? mapReturn : null;
+  if (restored) clearMapReturn();
+  if (placeId && !restored) {
+    chrome('nav', 'map');
+    setView(topbar('Carte du restaurant'), el('div', { class: 'pad' }, el('p', { class: 'm', text: 'Chargement du restaurant…' })));
+    if (!appConfig.google.maps_key || !googleOn() || mapsAuthFailed) {
+      return setView(topbar('Carte du restaurant'), el('div', { class: 'pad' },
+        alertBox('La carte Google est indisponible : la position du restaurant ne peut pas être affichée ici.'),
+        el('span', { id: 'maps-error-code', class: 'm', text: mapsErrorCode ? `Code Google Maps : ${mapsErrorCode}` : '' }),
+        el('a', { class: 'btn lt', href: `#/p/${encodeURIComponent(placeId)}` }, 'Retour à la fiche')));
+    }
+    try { target = await gDetails(placeId, savedOrigin); } catch (e) {
+      if (alive()) setView(topbar('Carte du restaurant'), el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn lt', type: 'button', onclick: route }, 'Réessayer')));
+      return;
+    }
+    if (!alive()) return;
+    if (!Number.isFinite(target.latitude) || !Number.isFinite(target.longitude)) {
+      return setView(topbar('Carte du restaurant'), el('div', { class: 'pad' }, alertBox('La position de ce restaurant n’est pas disponible.'), el('a', { class: 'btn lt', href: `#/p/${encodeURIComponent(placeId)}` }, 'Retour à la fiche')));
+    }
+    origin = { latitude: target.latitude, longitude: target.longitude, city: 'ouaga' };
+  }
+  if (appConfig.google.maps_key && googleOn() && !mapsAuthFailed) return renderGoogleMap(origin, alive, target, restored);
   chrome('nav', 'map');
   const wrap = el('div', { class: 'mapw' }, planSvg());
   const sheet = el('div', { class: 'msheet' }, el('div', { class: 'grab' }), el('div', { class: 'skel', style: 'height:70px' }));
-  const filters = { open: true, rating: false };
+  const filters = { open: false };
   setView(wrap);
   let list;
   try { list = await getRestaurants(origin); } catch (e) { if (alive()) { fill(sheet, alertBox(e.message)); wrap.append(sheet); } return; }
-  const useGoogle = Boolean(appConfig.google.maps_key) && !mapsAuthFailed;
-  // Conditions Google : les établissements Google ne s'affichent qu'avec le fond de carte Google.
-  let places = [];
-  if (useGoogle && googleOn()) {
-    try { places = await gNearby(origin); } catch (e) {
-      if (alive()) fill(wrap, el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn lt', type: 'button', onclick: route }, 'Réessayer')));
-      return;
-    }
-  }
   if (!alive()) return;
-  const all = [
-    ...list.filter((r) => Number.isFinite(r.latitude)).map((r) => ({
-      id: `r${r.id}`, kind: 'partner', lat: r.latitude, lng: r.longitude, km: r.distance_km, name: displayName(r.name), open: r.is_open && r.in_delivery_zone, rating: null,
-      label: r.delivery_fee <= 400 ? fmtF(r.delivery_fee) : null, href: `#/r/${r.id}`, k: restoKey(r),
-      sub: `${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · Livraison ${fmtF(r.delivery_fee)}`,
-    })),
-    ...places.filter((p) => Number.isFinite(p.latitude)).map((p) => ({
-      id: `g${p.id}`, kind: 'google', lat: p.latitude, lng: p.longitude, km: p.distance_km ?? 99, name: p.name, open: p.open_now !== false, rating: p.rating,
-      label: null, href: `#/p/${encodeURIComponent(p.id)}`, k: placeKey(p), photo: p.photo,
-      sub: [p.rating ? `★ ${fmtRating(p.rating)}` : null, fmtKm(p.distance_km), 'Bientôt sur Winged Eats'].filter(Boolean).join(' · '),
-    })),
-  ].sort((a, b) => a.km - b.km);
-  const visible = () => all.filter((it) => (!filters.open || it.open) && (!filters.rating || (it.rating && it.rating >= 4.5)));
+  const all = list.filter((r) => Number.isFinite(r.latitude) && Number.isFinite(r.longitude)).map((r) => ({
+      id: `r${r.id}`, kind: 'partner', lat: r.latitude, lng: r.longitude, km: r.distance_km, name: displayName(r.name), open: r.is_open, available: r.is_open && isOrderable(r), rating: null,
+      label: r.in_delivery_zone && r.delivery_fee <= 400 ? fmtF(r.delivery_fee) : null, href: `#/r/${r.id}`, k: restoKey(r),
+      sub: `${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${modesText(r)}${isDemo(r.name) ? ' · Démo' : ''}`,
+    })).sort((a, b) => a.km - b.km);
+  const visible = () => all.filter((it) => !filters.open || it.open);
   const pins = new Map();
   const markers = new Map();
   let gmap = null;
   let selected = null;
-  const paintSheet = () => {
-    const it = all.find((x) => x.id === selected) || visible()[0];
-    fill(sheet, el('div', { class: 'grab' }), el('div', { class: 'h', style: 'margin-bottom:8px', text: 'À proximité' }),
-      it ? el('a', { class: 'fl', href: it.href, style: 'gap:10px' },
-        el('div', { style: 'width:96px' }, F(it.k, 70, it.photo ? photoImg(it.photo, 240) : null)),
-        el('div', { style: 'flex:1' }, el('div', { class: 't', text: it.name }), el('div', { class: 'm', text: it.sub }), it.kind === 'partner' ? el('span', { class: 'save', text: it.open ? 'Commander maintenant' : 'Fermé' }) : el('span', { class: 'soonp', text: 'Pas encore partenaire' })),
-        I('right')) : el('p', { class: 'm', text: 'Aucun restaurant avec ces filtres.' }),
-      places.length ? el('p', { class: 'gattr', style: 'padding:6px 0 0', text: 'Établissements et fond de carte : Google Maps' }) : null);
+  const mapNotice = mapsAuthFailed ? 'Clé Google Maps refusée' : !googleOn() ? 'Google Places indisponible' : 'Carte Google non configurée';
+  let osmStatus = `${mapNotice} · chargement OpenStreetMap…`;
+  let osmLoading = true;
+  let osmError = null;
+  const mapDiagnostic = () => mapsAuthFailed
+    ? el('div', { id: 'maps-error-code', class: 'm', style: 'font-size:11px', text: mapsErrorCode ? `Code Google Maps : ${mapsErrorCode}` : '' })
+    : null;
+  let addOsmPins = null;
+  const carousel = mapCarousel(sheet, alive, (item) => {
+    if (gmap) gmap.flyTo({ center: [item.lng, item.lat], zoom: 16 });
+    select(item.id, false);
+  });
+  const paintSheet = (reset = false) => {
+    const items = visible();
+    carousel.update(reset ? nearbyMapItems(items, selected) : items, selected, reset);
+    carousel.status(
+      !items.length ? el('p', { class: 'm', text: osmLoading ? 'Recherche des restaurants OpenStreetMap…' : osmError ? 'Impossible de charger les restaurants OpenStreetMap.' : 'Aucun restaurant trouvé sur OpenStreetMap dans cette zone.' }) : null,
+      osmError ? el('button', { class: 'chip', type: 'button', onclick: route }, 'Réessayer') : null,
+      mapDiagnostic(),
+      el('div', { class: 'm', style: 'font-size:10px;margin-top:6px' }, `${osmStatus} · `,
+        el('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer', text: '© contributeurs OpenStreetMap' })),
+    );
   };
-  const select = (id) => {
+  const select = (id, reset = true) => {
     selected = id;
-    pins.forEach((p, k) => p.classList.toggle('on', k === id));
+    pins.forEach((p, k) => { p.classList.toggle('on', k === id); p.setAttribute('aria-pressed', String(k === id)); });
     markers.forEach((m, k) => { m.zIndex = k === id ? 1000 : null; });
-    paintSheet();
+    paintSheet(reset);
   };
   function applyFilters() {
     const ok = new Set(visible().map((it) => it.id));
@@ -1281,36 +2254,68 @@ async function renderMap(alive) {
   }
   const chipToggle = (label, key) => el('button', { class: filters[key] ? 'chip on' : 'chip', type: 'button', style: filters[key] ? '' : 'background:#fff', onclick: (e) => { filters[key] = !filters[key]; e.currentTarget.classList.toggle('on', filters[key]); e.currentTarget.style.background = filters[key] ? '' : '#fff'; applyFilters(); } }, label);
   const over = el('div', { class: 'over' },
-    el('a', { class: 'searchpill', href: '#/search' }, I('search'), el('span', { class: 'm', style: 'font-size:13px', text: 'À emporter près de vous' })),
-    el('div', { class: 'fl', style: 'gap:6px;margin-top:10px;flex-wrap:wrap' },
-      chipToggle('Ouvert', 'open'),
-      el('a', { class: 'chip', href: '#/offres', style: 'background:#fff' }, 'Prix', I('down')),
-      el('a', { class: 'chip', href: '#/search', style: 'background:#fff' }, 'Cuisine', I('down')),
-      chipToggle('Mieux notés', 'rating')));
-  if (useGoogle) {
-    try {
-      await loadGoogleMaps(appConfig.google.maps_key);
-      const { Map, Circle } = await google.maps.importLibrary('maps');
-      const { AdvancedMarkerElement } = await google.maps.importLibrary('marker');
-      if (!alive()) return;
-      const host = el('div', { class: 'gmap' });
-      fill(wrap, host, over, sheet);
-      const center = { lat: origin.latitude, lng: origin.longitude };
-      gmap = new Map(host, { center, zoom: 14, mapId: appConfig.google.map_id || 'DEMO_MAP_ID', disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: 'greedy' });
-      new Circle({ map: gmap, center, radius: 6000, clickable: false, strokeColor: '#E0362A', strokeOpacity: 0.45, strokeWeight: 1.5, fillColor: '#E0362A', fillOpacity: 0.03 });
-      new AdvancedMarkerElement({ map: gmap, position: center, content: el('div', { class: 'me gm' }, el('span', { class: 'pulse' }), el('i')) });
-      for (const it of all) {
-        const p = pinEl(it);
-        p.classList.add('gm');
-        p.addEventListener('click', () => select(it.id));
-        markers.set(it.id, new AdvancedMarkerElement({ map: gmap, position: { lat: it.lat, lng: it.lng }, content: p, title: it.name }));
-        pins.set(it.id, p);
-      }
-      applyFilters();
-      return;
-    } catch (e) { if (!alive()) return; toast(e.message, 'info'); }
+    el('a', { class: 'searchpill', href: '#/search' }, I('search'), el('span', { class: 'm', style: 'font-size:13px', text: 'Rechercher un restaurant' })));
+  try {
+    const host = el('div', { class: 'gmap' });
+    fill(wrap, host, over, sheet);
+    paintSheet();
+    const { map, lib } = await WEMap.create(host, [origin.longitude, origin.latitude]);
+    if (!alive()) { map.remove(); return; }
+    onCleanup(() => map.remove());
+    addOsmPins = (items) => { for (const it of items) {
+      const p = pinEl(it);
+      p.classList.add('gm');
+      p.addEventListener('click', () => {
+        map.flyTo({ center: [it.lng, it.lat], zoom: 16 });
+        select(it.id);
+      });
+      const marker = new lib.Marker({ element: p, anchor: 'bottom' }).setLngLat([it.lng, it.lat]);
+      pins.set(it.id, p);
+      markers.set(it.id, {
+        set map(value) {
+          if (value) { marker.addTo(map); p.setAttribute('aria-label', `${it.name}, ${fmtKm(it.km)}`); }
+          else marker.remove();
+        },
+        set zIndex(value) { p.style.zIndex = value || ''; },
+      });
+    } };
+    addOsmPins(all);
+    gmap = map;
+    applyFilters();
+  } catch (e) {
+    if (!alive()) return;
+    fill(wrap, el('div', { class: 'pad' }, alertBox(`Carte indisponible : ${e.message}`), el('button', { class: 'btn lt', type: 'button', onclick: route }, 'Réessayer')));
+    return;
   }
-  fill(wrap, el('div', { class: 'pad' }, alertBox('Carte Google indisponible : vérifiez la clé Maps JavaScript et ses restrictions.'), el('a', { class: 'btn lt', href: '#/search' }, 'Rechercher des restaurants')));
+  if (!Array.isArray(appConfig.moderation?.excluded_osm_ids)) {
+    osmLoading = false;
+    osmError = 'La liste de modération est indisponible.';
+    osmStatus = `${mapNotice} · ${osmError}`;
+    paintSheet();
+    return;
+  }
+  const excludedOsmIds = new Set(appConfig.moderation.excluded_osm_ids);
+  WEOSM.nearby('ouaga').then((places) => {
+    if (!alive()) return;
+    osmLoading = false;
+    const additions = places.filter((p) => !excludedOsmIds.has(p.id) && !all.some((partner) => partner.kind === 'partner'
+      && fold(partner.name) === fold(p.name)
+      && mapDistance({ latitude: partner.lat, longitude: partner.lng }, p) < 0.1)).map((p) => ({
+      ...p, id: `osm:${p.id}`, osmId: p.id, kind: 'osm', lng: p.lon,
+      km: mapDistance(origin, p), open: false, available: false, label: null,
+    })).sort((a, b) => a.km - b.km).slice(0, 100);
+    all.push(...additions);
+    all.sort((a, b) => a.km - b.km);
+    osmStatus = `${mapNotice} · ${additions.length} commerces OpenStreetMap à 8 km du centre-ville · horaires non vérifiés`;
+    addOsmPins(additions);
+    applyFilters();
+  }).catch((error) => {
+    if (!alive()) return;
+    osmLoading = false;
+    osmError = error.message;
+    osmStatus = `${mapNotice} · ${error.message}`;
+    paintSheet();
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -1327,12 +2332,11 @@ async function renderPlace(id, alive) {
     return setView(topbar('Établissement'), el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn', type: 'button', onclick: () => { cache.delete(`gd:${id}`); route(); } }, 'Réessayer')));
   }
   if (!alive()) return;
-  const k = placeKey(p);
   const label = p.category !== 'restaurant' ? catInfo(p.category).label : (p.type_label || 'Restaurant');
   const tel = p.phone ? String(p.phone).replace(/[^\d+]/g, '') : null;
   setView(
     el('div', { class: 'hero' },
-      p.photos.length ? el('div', { class: 'gal' }, p.photos.map((ph, i) => F(k, 190, photoImg(ph, 900), p.photos.length > 1 ? el('span', { class: 'tag d', text: `${i + 1}/${p.photos.length}` }) : null))) : F(k, 190),
+      p.photos.length ? el('div', { class: 'gal' }, p.photos.map((ph, i) => placePhoto(ph, 900, 220, i === 0, p.photos.length > 1 ? el('span', { class: 'tag d', text: `${i + 1}/${p.photos.length}` }) : null))) : placePhoto(null, 900, 220),
       el('div', { class: 'acts' }, el('button', { class: 'circ w', type: 'button', 'aria-label': 'Retour', onclick: () => goBack('#/') }, I('back')),
         favBtn(p.id, 'circ w'))),
     el('div', { class: 'pad', style: 'margin-top:-28px;position:relative' },
@@ -1346,6 +2350,8 @@ async function renderPlace(id, alive) {
       el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:8px' },
         tel ? el('a', { class: 'btn', href: `tel:${tel}` }, I('phone'), 'Appeler') : null,
         p.maps_uri ? el('a', { class: tel ? 'btn lt' : 'btn', href: p.maps_uri, target: '_blank', rel: 'noopener' }, I('loc'), 'Itinéraire') : null),
+      Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
+        ? el('a', { class: 'btn lt', href: `#/map/${encodeURIComponent(p.id)}`, style: 'margin-top:8px' }, I('pin'), 'Voir sur la carte') : null,
       p.summary ? el('p', { class: 'm', style: 'font-size:13px;margin-top:14px', text: p.summary }) : null,
       el('div', { class: 't', style: 'margin:16px 0 4px', text: 'Menu' }),
       el('p', { class: 'm', style: 'font-size:13px;margin:4px 0 10px', text: tel
@@ -1365,12 +2371,31 @@ async function renderPlace(id, alive) {
 async function renderFavorites(alive) {
   const origin = store.get('we_origin', null);
   if (!origin) return renderLogin('Choisissez une adresse pour afficher vos favoris.');
-  chrome('nav', 'account');
-  const ids = favs();
+  chrome('nav', 'favorites');
+  const ids = favs().filter((id) => typeof id === 'string');
   const head = topbar('Mes favoris', { back: '#/account' });
   if (!ids.length) return setView(head, emptyState('pou', 'Aucun favori', 'Enregistrez vos restaurants préférés sur cet appareil.', el('a', { class: 'btn', href: '#/', style: 'width:auto;display:inline-flex' }, 'Découvrir les restaurants')));
   const body = el('div', { class: 'vlist', 'aria-live': 'polite' });
   setView(head, el('p', { class: 'm pad', text: 'Favoris enregistrés sur cet appareil. Les fiches Google sont actualisées à l’ouverture.' }), body);
+  const slots = new Map(ids.map((id) => [id, el('div')]));
+  for (const id of ids) body.append(slots.get(id));
+  const googleIds = ids.filter((id) => typeof id === 'string');
+  let nextGoogleId = 0;
+  const googleWorkers = Array.from({ length: Math.min(4, googleIds.length) }, async () => {
+    while (alive() && nextGoogleId < googleIds.length) {
+      const index = nextGoogleId++;
+      const id = googleIds[index];
+      const slot = slots.get(id);
+      try {
+        const place = await gDetails(id, origin);
+        if (!alive()) return;
+        fill(slot, placeCard(place, route, index < 2));
+      } catch (e) {
+        if (!alive()) return;
+        fill(slot, alertBox(`Impossible de charger un favori Google : ${e.message}`), favBtn(id, 'chip', route));
+      }
+    }
+  });
   let partners = [];
   let partnerError = null;
   if (ids.some((id) => typeof id === 'number')) {
@@ -1379,8 +2404,8 @@ async function renderFavorites(alive) {
   if (!alive()) return;
   for (const id of ids) {
     if (!alive()) return;
-    const slot = el('div');
-    body.append(slot);
+    if (typeof id === 'string') continue;
+    const slot = slots.get(id);
     if (typeof id === 'number') {
       if (partnerError) {
         fill(slot, alertBox(`Impossible de charger un restaurant favori : ${partnerError.message}`), el('button', { class: 'btn lt', type: 'button', onclick: route }, 'Réessayer'));
@@ -1388,20 +2413,10 @@ async function renderFavorites(alive) {
       }
       const partner = partners.find((r) => r.id === id);
       if (partner) { fill(slot, partnerCard(partner, route)); continue; }
-    } else if (typeof id === 'string') {
-      try {
-        const place = await gDetails(id, origin);
-        if (!alive()) return;
-        fill(slot, placeCard(place, route));
-        continue;
-      } catch (e) {
-        if (!alive()) return;
-        fill(slot, alertBox(`Impossible de charger un favori Google : ${e.message}`), favBtn(id, 'chip', route));
-        continue;
-      }
     }
     fill(slot, alertBox('Ce restaurant favori est indisponible.'), favBtn(id, 'chip', route));
   }
+  await Promise.all(googleWorkers);
   if (ids.some((id) => typeof id === 'string')) body.append(googleCredit());
 }
 
@@ -1441,7 +2456,7 @@ function renderSubscription(who) {
       el('div', { class: 'm', style: 'font-size:13px;margin-bottom:10px', text: who === 'r' ? 'Sans abonnement, la commission est de 15 %. Premier mois offert au lancement.' : "L'abonnement se rembourse en 2 à 3 jours de courses. Pass semaine : 1 000 F." }),
       el('div', { class: 'seg' }, btns), box,
       who === 'l' ? el('div', { class: 'fl', style: 'gap:8px;margin-top:12px;font-size:12px;background:var(--soft);border-radius:12px;padding:10px' }, I('pin'), el('span', null, 'Bobo-Dioulasso : ', el('b', { text: '-20 %' }), ' sur tous les abonnements la première année.')) : null,
-      who === 'r' ? el('a', { class: 'btn lt', href: '/partner/', style: 'margin-top:14px' }, I('store'), 'Ouvrir l’espace restaurateur') : null),
+      who === 'r' ? el('a', { class: 'btn lt', href: '../partner/', style: 'margin-top:14px' }, I('store'), 'Ouvrir l’espace restaurateur') : null),
     el('div', { style: 'position:fixed;left:50%;transform:translateX(-50%);width:min(480px,100%);bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#fff;z-index:30' },
       el('button', { class: 'btn', type: 'button', style: 'background:#FF7900', onclick: soon }, 'Orange Money'),
       el('button', { class: 'btn', type: 'button', style: 'background:#0054A6', onclick: soon }, 'Moov Money')));
@@ -1477,27 +2492,38 @@ function renderAccount() {
   const origin = store.get('we_origin', null);
   const ini = (profile.name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   const row = (ic, title, sub, onclick, right) => el('button', { type: 'button', onclick }, I(ic), el('span', { class: 'grow' }, title, sub ? [el('br'), el('span', { class: 'm', text: sub })] : null), right || I('right'));
-  const soon = (title, text) => () => infoSheet(title, [['Bientôt disponible', text]]);
   setView(
     el('div', { class: 'pad fl sp', style: 'padding-top:calc(20px + env(safe-area-inset-top))' },
       el('div', null, el('div', { style: 'font:800 24px Inter,sans-serif;letter-spacing:-.02em', text: profile.name || 'Bienvenue' }),
-        el('div', { class: 'm', text: profile.phone || 'Votre numéro est enregistré à la première commande' })),
+        el('div', { class: 'm', text: currentUser?.email || profile.phone || 'Restaurants et favoris' })),
       el('div', { class: 'av', style: 'width:56px;height:56px;font-size:18px' }, ini || I('user'))),
-    el('div', { class: 'pad', style: 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 6px' },
-      [['wallet', 'Portefeuille', soon('Portefeuille', 'Orange Money et Moov Money arrivent bientôt. Aujourd’hui, le paiement se fait en espèces à la livraison.')],
-        ['tag', 'Promotions', () => { location.hash = '#/offres'; }],
-        ['help', 'Aide', () => infoSheet('Aide', HELP)]].map(([ic, l, fn]) => el('button', { type: 'button', onclick: fn, style: 'background:#F4ECE4;border:0;border-radius:14px;padding:12px 6px;display:grid;justify-items:center;gap:4px;font-weight:700;font-size:12px;cursor:pointer' }, I(ic), l))),
     el('div', { class: 'list', style: 'margin-top:6px' },
-      row('wallet', 'Moyens de paiement', 'Espèces · Orange Money et Moov Money bientôt', soon('Moyens de paiement', 'Le paiement mobile sera activé dès la signature avec Orange et Moov.')),
+      currentUser
+        ? row('user', 'Se déconnecter', currentUser.email, async () => {
+          try {
+            const { error } = await window.WEAuth.signOut({ scope: 'local' });
+            if (error) { toast(authMessage(error), 'info'); return; }
+            currentUser = null;
+            renderAccount();
+          } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); }
+        })
+        : row('user', 'Se connecter', 'Avec votre adresse e-mail', () => { location.hash = '#/connexion'; }),
       row('pin', 'Ville', origin ? `${cityOf(origin).name} · ${origin.label}` : 'Non choisie', () => zoneSheet((origin && origin.city) || 'ouaga'), el('span', { class: 'chip', style: 'font-size:11px', text: 'Changer' })),
       row('globe', 'Langue', 'Français · Mooré et Dioula bientôt', () => infoSheet('Langue', [['Français', 'Langue actuelle de l’application.'], ['Mooré', 'Traduction en préparation.'], ['Dioula', 'Traduction en préparation.']])),
       row('heart', 'Mes favoris', 'Restaurants enregistrés sur cet appareil', () => { location.hash = '#/favorites'; }),
-      row('clock', 'Mes commandes', null, () => { location.hash = '#/orders'; }),
+      row('help', 'Aide', null, () => infoSheet('Aide', HELP)),
       row('gear', 'Paramètres', 'Confidentialité, données, à propos', () => infoSheet('Paramètres', PRIVACY, el('button', {
         class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)',
         onclick: async () => {
           if (!(await confirmSheet({ title: 'Effacer les données ?', text: 'Adresse, panier, favoris et liste de commandes seront supprimés de cet appareil.', ok: 'Tout effacer' }))) return;
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent'].forEach((k) => store.remove(k));
+          if (currentUser && window.WEAuth) {
+            try {
+              const { error } = await window.WEAuth.signOut({ scope: 'local' });
+              if (error) { toast(authMessage(error), 'info'); return; }
+              currentUser = null;
+            } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
+          }
+          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
       }, 'Effacer les données de cet appareil')))),
@@ -1505,14 +2531,12 @@ function renderAccount() {
     el('p', { class: 'm', style: 'text-align:center', text: 'Ouagadougou · Bobo-Dioulasso · version MVP' }));
 }
 const HELP = [
-  ['Comment payer ?', 'En espèces à la livraison. Orange Money et Moov Money arrivent bientôt.'],
-  ['À quoi sert le code à 4 chiffres ?', 'Il garantit que la commande est remise à la bonne personne : donnez-le au livreur.'],
-  ['Puis-je annuler ?', "Oui, tant que le restaurant n'a pas accepté la commande."],
-  ['Pourquoi un repère ?', 'À Ouaga et à Bobo, c’est le repère (portail, boutique, école…) qui guide le livreur.'],
+  ['Puis-je commander ?', 'Oui, chez les restaurants partenaires (badge « Livraison » ou « À emporter »). Les autres établissements, affichés depuis Google Maps, ne sont pas encore partenaires : vous pouvez les appeler depuis leur fiche.'],
+  ['Livraison ou à emporter ?', 'En livraison, un livreur vous apporte la commande (frais selon la distance, repère obligatoire). À emporter, vous passez la récupérer au restaurant, sans frais de livraison. Dans les deux cas, un code à 4 chiffres confirme la remise.'],
+  ['Comment retrouver un restaurant ?', 'Utilisez la recherche, la carte ou vos favoris.'],
 ];
 const PRIVACY = [
-  ['Sur cet appareil', 'Adresse, panier, favoris, recherches et liste de vos commandes.'],
-  ['Envoyé au restaurant', 'Nom, téléphone, repère et note, uniquement pour préparer et remettre la commande.'],
+  ['Sur cet appareil', 'Adresse, panier, favoris, recherches, liste de vos commandes et préférence de bienvenue. La session de connexion est conservée sur cet appareil jusqu’à la déconnexion.'],
   ['Restaurants de la ville', 'Les favoris Google conservent uniquement leur identifiant sur cet appareil ; noms, notes, horaires et photos sont chargés en direct.'],
 ];
 
@@ -1523,11 +2547,28 @@ const PRIVACY = [
 let routeSeq = 0;
 let navCount = -1;
 let cleanups = [];
+let navShown = false;
 function onCleanup(fn) { cleanups.push(fn); }
 
 function chrome(mode, section) {
   document.body.classList.toggle('nonav', mode === 'nonav');
   document.body.classList.toggle('bare', mode === 'bare');
+  const nav = document.getElementById('nb');
+  nav.classList.toggle('search-compact', section === 'search');
+  if (mode === 'nav' && !navShown) {
+    navShown = true;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const finish = (event) => {
+        if (event.target !== nav || event.animationName !== 'nav-enter') return;
+        nav.classList.remove('entering');
+        nav.removeEventListener('animationend', finish);
+        nav.removeEventListener('animationcancel', finish);
+      };
+      nav.addEventListener('animationend', finish);
+      nav.addEventListener('animationcancel', finish);
+      nav.classList.add('entering');
+    }
+  }
   document.querySelectorAll('#nb a').forEach((a) => {
     const on = a.dataset.s === section;
     a.classList.toggle('on', on);
@@ -1539,15 +2580,12 @@ function chrome(mode, section) {
 function route() {
   const token = ++routeSeq;
   const alive = () => token === routeSeq;
+  if (mapReturn && location.hash !== mapReturn.route && location.hash !== `#/p/${encodeURIComponent(mapReturn.selectedId)}`) clearMapReturn();
   cleanups.forEach((fn) => { try { fn(); } catch { /* rien */ } });
   cleanups = [];
   closeAllSheets();
   window.scrollTo({ top: 0, behavior: 'instant' });
   const [a, b] = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
-  if (a === 'livreur' || a === 'abonnement') {
-    chrome('nav', null);
-    return setView(topbar('Bientôt disponible'), el('div', { class: 'pad' }, alertBox('Cet espace n’est pas encore disponible.', true)));
-  }
   if (a === 'r' && b) return renderRestaurant(Number(b), alive);
   if (a === 'p' && b) return renderPlace(decodeURIComponent(b), alive);
   if (a === 'cart') return renderCart(alive);
@@ -1556,9 +2594,10 @@ function route() {
   if (a === 'favorites') return renderFavorites(alive);
   if (a === 'search') return renderSearch(alive);
   if (a === 'quartiers') return renderNeighborhoods(alive);
-  if (a === 'map') return renderMap(alive);
+  if (a === 'map') return renderMap(alive, b ? decodeURIComponent(b) : null);
   if (a === 'offres') return renderOffres(alive);
   if (a === 'account') return renderAccount();
+  if (a === 'connexion') return renderSignIn();
   if (a === 'livreur') return renderRider();
   if (a === 'abonnement') return renderSubscription(b === 'l' ? 'l' : 'r');
   if (a === 'login') return renderLogin();
@@ -1566,9 +2605,40 @@ function route() {
 }
 
 document.querySelectorAll('#nb a').forEach((a) => a.prepend(I(a.dataset.i)));
-window.addEventListener('hashchange', () => { navCount += 1; route(); });
+window.addEventListener('hashchange', () => {
+  navCount += 1;
+  introActive = false;
+  if (configReady) route(); else showBootLoading();
+});
 navCount = 0;
 (async function boot() {
-  try { appConfig = await api('/config'); } catch { /* l'application fonctionne sans Google */ }
-  route();
+  const launch = document.getElementById('launch-screen');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  main.inert = true;
+  const finishLaunch = () => {
+    launch.classList.add('leaving');
+    setTimeout(() => { launch.remove(); main.inert = false; }, reducedMotion ? 0 : 300);
+  };
+  setTimeout(finishLaunch, reducedMotion ? 0 : 1100);
+  introActive = !store.get('we_intro_seen', false) && ['', '#/', '#/login'].includes(location.hash);
+  if (introActive) renderWelcome(true); else showBootLoading();
+  loadGoogleConfig().then(() => {
+    if (configReady && !introActive && !passwordRecovery && ['', '#/', '#/offres'].includes(location.hash)) route();
+  });
+  if (window.WEAuth) {
+    try {
+      const { data, error } = await Promise.race([
+        window.WEAuth.getSession(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Délai dépassé')), 5000)),
+      ]);
+      currentUser = data.session?.user || null;
+      if (error) authError = 'Le lien de connexion ou de réinitialisation est invalide ou expiré.';
+    } catch { authError = 'La connexion est momentanément indisponible.'; }
+  }
+  configReady = true;
+  if (passwordRecovery && currentUser) { introActive = false; renderNewPassword(); }
+  else if (passwordRecovery) { introActive = false; authError = 'Le lien de réinitialisation est invalide ou expiré.'; renderSignIn(); }
+  else if (!introActive) route();
+  // Application installable (PWA) : l'interface reste disponible hors connexion.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* navigation privée, http… */ });
 }());
