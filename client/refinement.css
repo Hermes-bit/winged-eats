@@ -567,7 +567,7 @@ img.av { object-fit: cover; }
 .zone-status { margin: 8px 0 4px; }
 @media (min-width: 600px) {
   .pad { padding-left: 24px; padding-right: 24px; }
-  .chips, .cats, .hs, .vlist, .mini { padding-left: 24px; padding-right: 24px; }
+  .sec, .chips, .cats, .hs, .vlist, .mini { padding-left: 24px; padding-right: 24px; }
   .hs { grid-auto-columns: calc((100% - 48px - 20px) / 3); }
   .vlist { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
   .vlist .rc .ft { height: 165px; }
@@ -581,7 +581,7 @@ img.av { object-fit: cover; }
 }
 @media (min-width: 900px) {
   .pad { padding-left: 32px; padding-right: 32px; }
-  .chips, .cats, .hs, .vlist, .mini { padding-left: 32px; padding-right: 32px; }
+  .sec, .chips, .cats, .hs, .vlist, .mini { padding-left: 32px; padding-right: 32px; }
   .hs { grid-auto-columns: calc((100% - 64px - 30px) / 4); }
   .rc .ft { height: 150px; }
   .vlist { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -638,4 +638,23 @@ body.has-minicart #app { padding-bottom: calc(var(--nav) + 96px + env(safe-area-
   body[data-view="order"] .trackw { position: fixed; inset: 0; height: auto; z-index: 0; }
   body[data-view="order"] .tsheet { margin-top: 60vh; border-radius: 24px 24px 0 0; box-shadow: 0 -12px 34px -14px rgba(42, 23, 18, .4); }
 }
+
+/* Bons plans : vraies cartes de plats (image aux proportions fixes, nom, restaurant, prix, bouton +),
+   en rangée qui défile, comme les autres rangées de l'accueil. */
+.mini { grid-auto-columns: 44%; gap: 12px; padding-top: 2px; padding-bottom: 10px; align-items: stretch; }
+.mini .deal { display: flex; flex-direction: column; height: 100%; background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(42, 23, 18, .05), 0 10px 22px -16px rgba(42, 23, 18, .35); text-align: left; transition: transform .16s ease-out; }
+.mini .deal:active { transform: scale(.98); }
+.mini .deal-img { position: relative; display: block; }
+.mini .deal-img .ft { width: 100%; height: auto !important; aspect-ratio: 4 / 3; border-radius: 0; }
+.mini .deal-img .ft > svg { width: 72%; height: 80%; }
+.mini .deal .plus { position: absolute; top: auto; right: 8px; bottom: 8px; width: 34px; height: 34px; background: #fff; color: var(--ink); box-shadow: 0 3px 10px rgba(42, 23, 18, .25); }
+.mini .deal .plus .ic { width: 18px; height: 18px; }
+.mini .deal-body { display: flex; flex-direction: column; gap: 2px; flex: 1; padding: 10px 12px 12px; }
+.mini .deal .n { margin: 0; min-height: 0; font-size: 13.5px; font-weight: 800; line-height: 1.3; color: var(--ink); }
+.mini .deal .r { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini .deal .p { margin-top: auto; padding-top: 6px; font-size: 14.5px; font-weight: 800; color: var(--red); }
+@media (min-width: 600px) { .mini { grid-auto-columns: calc((100% - 48px - 24px) / 3); } }
+@media (min-width: 900px) { .mini { grid-auto-columns: calc((100% - 64px - 48px) / 5); } }
+@media (min-width: 1200px) { .mini { grid-auto-columns: calc((100% - 64px - 60px) / 6); } }
+@media (prefers-reduced-motion: reduce) { .mini .deal { transition: none; } }
 
