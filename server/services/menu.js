@@ -241,5 +241,5 @@ function archiveItem(db, restaurantId, itemId) {
 
 module.exports = {
   createCategory, renameCategory, archiveCategory, createItem, updateItem, setItemAvailability, archiveItem, validateGroups, LIMITS,
-  savePhoto, deletePhoto, getPhoto, MAX_PHOTO_BYTES,
+  savePhoto, deletePhoto, getPhoto, photoType, MAX_PHOTO_BYTES,
 };

@@ -5,6 +5,7 @@ const { DELIVERY, PICKUP, DEFAULT_COMMISSION_RATE, PICKUP_CODE_DIGITS } = requir
 const { distanceKm, deliveryFee } = require('./geo');
 const { ApiError } = require('../errors');
 const { isReceiving, isItemAvailable } = require('./catalog');
+const photos = require('./profile-photos');
 
 // Commande prête (READY) :
 // - retrait : remise au client au comptoir → DELIVERED ;
@@ -56,7 +57,11 @@ function courierInfo(db, row, { trail = false } = {}) {
   if (!row.courier_id) return null;
   const c = db.prepare('SELECT name, phone, vehicle, latitude, longitude, heading, position_at FROM couriers WHERE id = ?').get(row.courier_id);
   if (!c) return null;
-  const info = { name: c.name, phone: c.phone, vehicle: c.vehicle, assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null };
+  const info = {
+    name: c.name, phone: c.phone, vehicle: c.vehicle, assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null,
+    // Photo du livreur : le client la voit avec sa commande (pour le reconnaître à la remise).
+    photo_url: photos.photoUrl(db, photos.KINDS.COURIER, row.courier_id),
+  };
   // La position n'est partagée que pendant la course.
   if (COURIER_STATUSES.includes(row.status) && c.latitude !== null && c.longitude !== null) {
     info.position = { latitude: c.latitude, longitude: c.longitude, heading: c.heading, at: c.position_at };

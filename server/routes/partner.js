@@ -5,6 +5,7 @@ const { hashCode } = require('../seed');
 const { getRestaurantMenu, partnerPresent } = require('../services/catalog');
 const orders = require('../services/orders');
 const menu = require('../services/menu');
+const photos = require('../services/profile-photos');
 const { PARTNER_PRESENCE_MINUTES } = require('../config');
 const { ApiError } = require('../errors');
 
@@ -97,6 +98,13 @@ router.patch('/items/:id', (req, res) => {
 const photoBody = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: menu.MAX_PHOTO_BYTES });
 router.put('/items/:id/photo', photoBody, (req, res) => {
   res.json(menu.savePhoto(req.db, req.restaurant.id, Number(req.params.id), Buffer.isBuffer(req.body) ? req.body : null));
+});
+// Logo du restaurant (fiches restaurant de l'application, espace restaurateur).
+router.put('/logo', photoBody, (req, res) => {
+  res.json(photos.savePhoto(req.db, photos.KINDS.RESTAURANT, req.restaurant.id, Buffer.isBuffer(req.body) ? req.body : null));
+});
+router.delete('/logo', (req, res) => {
+  res.json(photos.deletePhoto(req.db, photos.KINDS.RESTAURANT, req.restaurant.id));
 });
 router.delete('/items/:id/photo', (req, res) => {
   res.json(menu.deletePhoto(req.db, req.restaurant.id, Number(req.params.id)));

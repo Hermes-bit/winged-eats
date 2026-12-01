@@ -16,6 +16,7 @@ const { hashCode, randomCode, testCode, isDemoName } = require('../seed');
 const { distanceKm } = require('./geo');
 const { partnerPresent } = require('./catalog');
 const { normalizePhone, getOrderRow, COURIER_STATUSES } = require('./orders');
+const photos = require('./profile-photos');
 
 const VEHICLES = ['MOTO', 'CAR'];
 const OPEN_FOR_COURIER = ['ACCEPTED', 'PREPARING', 'READY'];
@@ -128,6 +129,7 @@ function profile(db, courier) {
     id: courier.id,
     name: courier.name,
     vehicle: courier.vehicle,
+    photo_url: photos.photoUrl(db, photos.KINDS.COURIER, courier.id),
     is_online: courier.is_online === 1,
     position: courier.latitude !== null ? { latitude: courier.latitude, longitude: courier.longitude, at: courier.position_at } : null,
     delivery: active ? deliveryView(db, active) : null,

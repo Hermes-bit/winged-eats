@@ -5,6 +5,7 @@ const { listRestaurants, getRestaurantMenu } = require('../services/catalog');
 const { getPhoto } = require('../services/menu');
 const orders = require('../services/orders');
 const { tracking } = require('../services/tracking');
+const { getByToken } = require('../services/profile-photos');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
@@ -48,6 +49,16 @@ router.get('/restaurants/:id', (req, res) => {
 // Photo d'un plat. L'adresse contient sa version (?v=) : le téléphone peut la garder en cache une semaine.
 router.get('/photos/items/:id', (req, res) => {
   const photo = getPhoto(req.db, Number(req.params.id));
+  if (!photo) throw new ApiError(404, 'Photo introuvable');
+  res.set('Content-Type', photo.mime);
+  res.set('Cache-Control', 'public, max-age=604800, immutable');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.send(Buffer.from(photo.data));
+});
+
+// Photo de livreur ou logo de restaurant : l'adresse contient un jeton aléatoire, renouvelé à chaque envoi.
+router.get('/photos/profiles/:token', (req, res) => {
+  const photo = getByToken(req.db, req.params.token);
   if (!photo) throw new ApiError(404, 'Photo introuvable');
   res.set('Content-Type', photo.mime);
   res.set('Cache-Control', 'public, max-age=604800, immutable');

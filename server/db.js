@@ -63,6 +63,17 @@ CREATE TABLE IF NOT EXISTS item_photos (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Photos de profil des livreurs et logos des restaurants. Adresse publique : jeton aléatoire.
+CREATE TABLE IF NOT EXISTS profile_photos (
+  kind TEXT NOT NULL CHECK (kind IN ('COURIER', 'RESTAURANT')),
+  owner_id INTEGER NOT NULL,
+  mime TEXT NOT NULL CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')),
+  data BLOB NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (kind, owner_id)
+);
+
 -- Livreurs : comptes créés par l'administrateur, connexion par code (empreinte SHA-256).
 CREATE TABLE IF NOT EXISTS couriers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

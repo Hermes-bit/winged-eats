@@ -5,6 +5,8 @@
 const express = require('express');
 const couriers = require('../services/couriers');
 const { tracking } = require('../services/tracking');
+const photos = require('../services/profile-photos');
+const { MAX_PHOTO_BYTES } = require('../services/menu');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
@@ -72,6 +74,15 @@ router.post('/deliveries/:id/decline', (req, res) => {
 router.post('/push', (req, res) => {
   res.json(req.notifier.subscribe(req.db, 'COURIER', req.courier.id, (req.body || {}).subscription));
 });
+// Photo de profil du livreur (montrée au client pendant sa livraison) : image réduite par le téléphone.
+const photoBody = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: MAX_PHOTO_BYTES });
+router.put('/photo', photoBody, (req, res) => {
+  res.json(photos.savePhoto(req.db, photos.KINDS.COURIER, req.courier.id, Buffer.isBuffer(req.body) ? req.body : null));
+});
+router.delete('/photo', (req, res) => {
+  res.json(photos.deletePhoto(req.db, photos.KINDS.COURIER, req.courier.id));
+});
+
 router.delete('/push', (req, res) => {
   res.json(req.notifier.unsubscribe(req.db, 'COURIER', req.courier.id, (req.body || {}).endpoint));
 });
