@@ -304,7 +304,7 @@ async function loadPartners() {
     if (!data.partners.length) { list.replaceChildren(element('p', 'Aucun restaurant partenaire pour le moment.', 'small')); return; }
     list.replaceChildren(...data.partners.map((p) => {
       const row = element('div', null, 'partner-row');
-      const status = !p.is_open ? ['Fermé', 'bad'] : p.online ? ['Ouvert · reçoit les commandes', 'ok'] : ['Ouvert, mais restaurateur absent', 'warn'];
+      const status = !p.is_open ? ['Fermé', 'bad'] : p.always_open ? ['Ouvert 24h/24 · test', 'ok'] : p.online ? ['Ouvert · reçoit les commandes', 'ok'] : ['Ouvert, mais restaurateur absent', 'warn'];
       const info = element('div', null, 'grow');
       info.append(element('b', p.name),
         element('p', [p.category, p.quartier, `${p.dishes} plat${p.dishes > 1 ? 's' : ''}`, `${p.orders} commande${p.orders > 1 ? 's' : ''}`, ago(p.last_seen_at)].join(' · '), 'small'));

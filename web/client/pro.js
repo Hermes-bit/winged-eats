@@ -533,6 +533,9 @@
             !info.is_open ? el('div', { class: 'closed-banner' },
               icon('moon'),
               el('div', { class: 'grow' }, el('b', { text: 'Restaurant fermé' }), el('span', { text: 'Les clients ne peuvent pas commander. Rouvrez avec l’interrupteur en haut.' })))
+              : info.always_open ? el('div', { class: 'presence-note' }, icon('info'),
+                el('span', null, el('b', { text: 'Restaurant de test ouvert 24h/24. ' }),
+                  'Les clients peuvent commander même quand cette page est fermée : revenez ici pour accepter leurs commandes.'))
               : el('div', { class: 'presence-note' }, icon('info'),
                 el('span', null, el('b', { text: 'Votre restaurant apparaît « Ouvert » aux clients tant que cette page reste ouverte. ' }),
                   `Si elle reste fermée plus de ${info.presence_minutes || 15} minutes, il apparaît fermé pour éviter des commandes que personne ne verrait.`)),

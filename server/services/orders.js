@@ -134,7 +134,8 @@ function createOrder(db, body) {
 
   const restaurant = db.prepare('SELECT * FROM restaurants WHERE id = ?').get(restaurantId);
   if (!restaurant) throw new ApiError(404, 'Restaurant introuvable');
-  // Fermé = interrupteur sur « Fermé », ou personne de connecté pour recevoir la commande.
+  // Fermé = interrupteur sur « Fermé », ou personne de connecté pour recevoir la commande
+  // (sauf restaurant de test ouvert 24h/24).
   if (!isReceiving(restaurant)) throw new ApiError(409, 'Restaurant fermé pour le moment');
   if (isPickup && restaurant.pickup_enabled !== 1) throw new ApiError(409, 'Ce restaurant ne propose pas le retrait sur place');
   if (!isPickup && restaurant.delivery_enabled !== 1) throw new ApiError(409, 'Ce restaurant ne propose pas la livraison');

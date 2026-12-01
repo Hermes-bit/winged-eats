@@ -2,7 +2,7 @@
 
 const config = require('./config');
 const { openDatabase } = require('./db');
-const { seedDemoData, seedDemoCouriers } = require('./seed');
+const { seedDemoData, seedDemoCouriers, applyDemoSettings } = require('./seed');
 const { createApp } = require('./app');
 
 const db = openDatabase(config.DB_PATH);
@@ -17,6 +17,7 @@ if (config.SEED_DEMO) {
       : 'Restaurants de démonstration créés. Codes partenaires (notez-les, ils ne seront plus affichés) :');
     for (const r of seeded) console.log(`  - ${r.name} : ${r.partner_code}`);
   }
+  applyDemoSettings(db);
   const riders = seedDemoCouriers(db, { codeSecret });
   if (riders.length > 0) {
     console.log(codeSecret

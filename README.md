@@ -49,7 +49,7 @@ npm start
 - Restaurateurs et livreurs : dans l'application, **Compte → Espace pro** (code remis par l'administrateur). Les anciennes adresses `/partner/` et `/courier/` y redirigent.
 - Administration du tri des restaurants Google : http://localhost:3000/admin/ (mot de passe `ADMIN_PASSWORD`)
 
-Pour essayer la commande sans vrai restaurant, ajoutez `SEED_DEMO=1` dans `.env` : trois restaurants fictifs et deux livreurs marqués « Démo » sont créés, et leurs codes s'affichent au démarrage. Avec `DEMO_CODE_SECRET` (un secret long, au hasard), ces codes sont **fixes** : ils restent les mêmes à chaque démarrage, même si la base est effacée, et l'admin les affiche (« Code de test »).
+Pour essayer la commande sans vrai restaurant, ajoutez `SEED_DEMO=1` dans `.env` : trois restaurants fictifs et deux livreurs marqués « Démo » sont créés, et leurs codes s'affichent au démarrage. **Chez Maman Rose (démo) est ouvert 24h/24** : on peut y commander à toute heure, même sans restaurateur connecté (son interrupteur Ouvert/Fermé reste respecté). Avec `DEMO_CODE_SECRET` (un secret long, au hasard), ces codes sont **fixes** : ils restent les mêmes à chaque démarrage, même si la base est effacée, et l'admin les affiche (« Code de test »).
 
 ## Structure
 - `server/` : API Express, logique métier (prix, livraison et retrait, statuts), base SQLite.

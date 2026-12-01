@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS restaurants (
   -- Dernière activité de l'espace restaurateur : un restaurant n'est « ouvert » pour les clients
   -- que si quelqu'un y est connecté pour recevoir les commandes (voir PARTNER_PRESENCE_MINUTES).
   last_seen_at TEXT,
+  -- Restaurant de test ouvert 24h/24 : commandable même sans restaurateur connecté
+  -- (son interrupteur Ouvert/Fermé reste respecté). Réservé aux comptes de démonstration.
+  always_open INTEGER NOT NULL DEFAULT 0,
   partner_code_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -189,6 +192,7 @@ function migrate(db) {
   if (!restaurants.has('delivery_enabled')) db.exec('ALTER TABLE restaurants ADD COLUMN delivery_enabled INTEGER NOT NULL DEFAULT 1');
   if (!restaurants.has('pickup_enabled')) db.exec('ALTER TABLE restaurants ADD COLUMN pickup_enabled INTEGER NOT NULL DEFAULT 1');
   if (!restaurants.has('last_seen_at')) db.exec('ALTER TABLE restaurants ADD COLUMN last_seen_at TEXT');
+  if (!restaurants.has('always_open')) db.exec('ALTER TABLE restaurants ADD COLUMN always_open INTEGER NOT NULL DEFAULT 0');
   if (!columns('menu_categories').has('archived')) db.exec('ALTER TABLE menu_categories ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
   if (!columns('menu_items').has('archived')) db.exec('ALTER TABLE menu_items ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
   const items = columns('menu_items');

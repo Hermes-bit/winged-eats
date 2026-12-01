@@ -37,7 +37,9 @@ const DEMO_RESTAURANTS = [
     address_hint: 'Près du rond-point, face à la station',
     latitude: 12.3650,
     longitude: -1.5100,
-    opening_hours: '10h - 23h',
+    // Restaurant de test : commandable à toute heure, sans restaurateur connecté.
+    opening_hours: '24h/24',
+    always_open: true,
     prep_minutes: 20,
     menu: [
       {
@@ -155,10 +157,10 @@ function seedDemoData(db, { codeSecret = null } = {}) {
       const code = demoCode(codeSecret, 'restaurant', r.name);
       const info = db
         .prepare(`INSERT INTO restaurants
-          (name, category, quartier, address_hint, latitude, longitude, opening_hours, prep_minutes, partner_code_hash)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          (name, category, quartier, address_hint, latitude, longitude, opening_hours, prep_minutes, always_open, partner_code_hash)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(r.name, r.category, r.quartier, r.address_hint, r.latitude, r.longitude,
-          r.opening_hours, r.prep_minutes, hashCode(code));
+          r.opening_hours, r.prep_minutes, r.always_open ? 1 : 0, hashCode(code));
       const restaurantId = Number(info.lastInsertRowid);
 
       for (const [ci, cat] of r.menu.entries()) {
@@ -194,6 +196,13 @@ function seedDemoData(db, { codeSecret = null } = {}) {
   return created;
 }
 
+// Réglages des restaurants de démonstration (ouverture 24h/24, horaires affichés), appliqués à chaque
+// démarrage : une base créée avant ces réglages est mise à jour sans toucher au reste.
+function applyDemoSettings(db) {
+  const update = db.prepare('UPDATE restaurants SET always_open = ?, opening_hours = ? WHERE name = ?');
+  for (const r of DEMO_RESTAURANTS) update.run(r.always_open ? 1 : 0, r.opening_hours, r.name);
+}
+
 // Livreurs de démonstration (un à moto, une en voiture), créés si aucun livreur n'existe.
 const DEMO_COURIERS = [
   { name: 'Issa (démo)', phone: '+22670000101', vehicle: 'MOTO' },
@@ -210,4 +219,4 @@ function seedDemoCouriers(db, { codeSecret = null } = {}) {
   });
 }
 
-module.exports = { seedDemoData, seedDemoCouriers, hashCode, randomCode, demoCode, testCode, isDemoName };
+module.exports = { seedDemoData, seedDemoCouriers, applyDemoSettings, hashCode, randomCode, demoCode, testCode, isDemoName };

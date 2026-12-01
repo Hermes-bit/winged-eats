@@ -55,12 +55,13 @@ function validatePartner(body) {
 // `codeSecret` : les comptes de test (démo) montrent leur code fixe, tant qu'il fonctionne.
 function listPartners(db, { codeSecret = null } = {}) {
   return db.prepare(`SELECT r.id, r.name, r.category, r.quartier, r.address_hint, r.latitude, r.longitude, r.opening_hours,
-      r.prep_minutes, r.is_open, r.delivery_enabled, r.pickup_enabled, r.last_seen_at, r.created_at, r.partner_code_hash,
+      r.prep_minutes, r.is_open, r.delivery_enabled, r.pickup_enabled, r.last_seen_at, r.created_at, r.partner_code_hash, r.always_open,
       (SELECT COUNT(*) FROM menu_items i WHERE i.restaurant_id = r.id AND i.archived = 0) AS dishes,
       (SELECT COUNT(*) FROM orders o WHERE o.restaurant_id = r.id) AS orders
     FROM restaurants r ORDER BY r.name`).all().map(({ partner_code_hash: hash, ...r }) => ({
     ...r,
     test_code: testCode(codeSecret, 'restaurant', r.name, hash),
+    always_open: r.always_open === 1,
     is_open: r.is_open === 1,
     delivery_enabled: r.delivery_enabled === 1,
     pickup_enabled: r.pickup_enabled === 1,

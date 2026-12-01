@@ -48,6 +48,15 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.8.0 · 01/12/2026
+### Ajouté
+- Chez Maman Rose (démo) est ouvert 24h/24 pour les tests : on peut y commander à toute heure, même
+  sans restaurateur connecté. Son interrupteur Ouvert/Fermé reste utilisable pour tester « Fermé ».
+  L'admin (« Ouvert 24h/24 · test ») et son espace restaurateur l'indiquent. Les autres restaurants
+  gardent la règle normale.
+### Corrigé
+- Espace pro : les téléphones chargent bien la dernière version (numéro de fichier oublié en 0.7.0).
+
 ## 0.7.0 · 01/12/2026
 ### Ajouté
 - Notifications aux restaurateurs : sonnerie et vibration à chaque nouvelle commande, y compris

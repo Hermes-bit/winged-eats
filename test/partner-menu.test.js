@@ -5,7 +5,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { openDatabase } = require('../server/db');
-const { seedDemoData } = require('../server/seed');
+const { seedDemoData, applyDemoSettings } = require('../server/seed');
 const { createApp } = require('../server/app');
 const { createCuration } = require('../server/services/curation');
 const { partnerPresent } = require('../server/services/catalog');
@@ -42,20 +42,20 @@ test('présence : calcul du délai', () => {
 });
 
 test('ouvert = interrupteur sur Ouvert ET restaurateur connecté récemment', async () => {
-  const rose = demo.find((r) => r.name.startsWith('Chez Maman Rose'));
-  const id = rose.id;
+  const manguier = demo.find((r) => r.name.startsWith('Maquis Le Manguier'));
+  const id = manguier.id;
   const isOpen = async () => (await restaurantsHere()).find((r) => r.id === id).is_open;
   const menu = (await call('GET', `/api/restaurants/${id}`)).data;
-  const jus = menu.categories.flatMap((c) => c.items).find((i) => i.name.startsWith('Jus'));
+  const plat = menu.categories.flatMap((c) => c.items).find((i) => i.name === 'Alloco-poulet');
   const order = () => call('POST', '/api/orders', {
-    customer_name: 'Awa', customer_phone: '70000002', repere: 'Portail', ...HERE, restaurant_id: id, items: [{ item_id: jus.id, quantity: 1, option_ids: [] }],
+    customer_name: 'Awa', customer_phone: '70000002', repere: 'Portail', ...HERE, restaurant_id: id, items: [{ item_id: plat.id, quantity: 1, option_ids: [] }],
   });
 
   assert.equal(await isOpen(), false, 'personne ne s’est encore connecté');
   assert.equal((await order()).status, 409);
 
   // Le restaurateur ouvre son espace : son restaurant devient ouvert.
-  assert.equal((await call('GET', '/api/partner/orders', undefined, bearer(rose.partner_code))).status, 200);
+  assert.equal((await call('GET', '/api/partner/orders', undefined, bearer(manguier.partner_code))).status, 200);
   assert.equal(await isOpen(), true);
   assert.equal((await order()).status, 201);
 
@@ -65,10 +65,59 @@ test('ouvert = interrupteur sur Ouvert ET restaurateur connecté récemment', as
   assert.equal((await call('GET', `/api/restaurants/${id}`)).data.is_open, false);
   assert.equal((await order()).status, 409);
   // Côté restaurateur, l'interrupteur reste visible tel qu'il l'a laissé.
-  const own = await call('GET', '/api/partner/menu', undefined, bearer(rose.partner_code));
+  const own = await call('GET', '/api/partner/menu', undefined, bearer(manguier.partner_code));
   assert.equal(own.data.is_open, true);
+  assert.equal(own.data.always_open, false);
   assert.equal(own.data.presence_minutes, 15);
   assert.equal(await isOpen(), true, 'sa nouvelle visite le rend de nouveau ouvert');
+});
+
+test('Chez Maman Rose (démo) : ouvert 24h/24 pour les tests, sans restaurateur connecté', async () => {
+  const rose = demo.find((r) => r.name.startsWith('Chez Maman Rose'));
+  const id = rose.id;
+  const auth = bearer(rose.partner_code);
+  const isOpen = async () => (await restaurantsHere()).find((r) => r.id === id).is_open;
+  const menu = (await call('GET', `/api/restaurants/${id}`)).data;
+  const jus = menu.categories.flatMap((c) => c.items).find((i) => i.name.startsWith('Jus'));
+  const order = () => call('POST', '/api/orders', {
+    customer_name: 'Awa', customer_phone: '70000003', repere: 'Portail', ...HERE, restaurant_id: id, items: [{ item_id: jus.id, quantity: 1, option_ids: [] }],
+  });
+
+  // Personne ne s'est connecté (ou plus depuis longtemps) : il reste ouvert et commandable.
+  db.prepare('UPDATE restaurants SET last_seen_at = NULL WHERE id = ?').run(id);
+  assert.equal(menu.opening_hours, '24h/24');
+  assert.equal(menu.is_open, true);
+  assert.equal(await isOpen(), true);
+  assert.equal((await order()).status, 201);
+  db.prepare("UPDATE restaurants SET last_seen_at = datetime('now', '-3 days') WHERE id = ?").run(id);
+  assert.equal(await isOpen(), true);
+
+  // Son interrupteur reste respecté : on peut aussi tester « Fermé ».
+  assert.equal((await call('PATCH', '/api/partner/restaurant', { is_open: false }, auth)).status, 200);
+  assert.equal(await isOpen(), false);
+  assert.equal((await order()).status, 409);
+  assert.equal((await call('PATCH', '/api/partner/restaurant', { is_open: true }, auth)).status, 200);
+  assert.equal(await isOpen(), true);
+
+  // L'espace restaurateur et l'admin le signalent ; les autres restaurants gardent la règle normale.
+  assert.equal((await call('GET', '/api/partner/menu', undefined, auth)).data.always_open, true);
+  const token = (await call('POST', '/api/admin/login', { password: 'mot-de-passe-test' })).data.access_token;
+  const partners = (await call('GET', '/api/admin/partners', undefined, bearer(token))).data.partners;
+  assert.deepEqual(partners.filter((p) => p.always_open).map((p) => p.name), ['Chez Maman Rose (démo)']);
+});
+
+test('réglages démo appliqués à une base créée avant le 24h/24', () => {
+  const old = openDatabase(':memory:');
+  seedDemoData(old);
+  old.exec("UPDATE restaurants SET always_open = 0, opening_hours = '10h - 23h'");
+  applyDemoSettings(old);
+  const rows = old.prepare('SELECT name, always_open, opening_hours FROM restaurants ORDER BY name').all();
+  assert.deepEqual(rows.map((r) => [r.name, r.always_open, r.opening_hours]), [
+    ['Chez Maman Rose (démo)', 1, '24h/24'],
+    ['Le Baobab (démo)', 0, '11h - 22h30'],
+    ['Maquis Le Manguier (démo)', 0, '08h - 00h'],
+  ]);
+  old.close();
 });
 
 test('le restaurateur saisit son menu, avec des choix payants', async () => {
