@@ -50,6 +50,15 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.9.2 · 01/12/2026
+### Modifié
+- Avatar des livreurs en voiture : la voiture Winged Eats vue de dessus (fournie), tournée dans
+  sa direction, comme le livreur à moto.
+### Corrigé
+- Suivi : la barre de navigation (Accueil, Rechercher…) ne recouvre plus la fiche de suivi ; l'écran
+  est en plein écran, avec son bouton retour.
+- Suivi : l'étiquette « Votre livraison » reste au-dessus du livreur quand il arrive.
+
 ## 0.9.1 · 01/12/2026
 ### Modifié
 - Nouveau logo du livreur à moto, vu de dessus, sur la carte de suivi, la fiche du livreur, l'en-tête
