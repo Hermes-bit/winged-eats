@@ -1063,7 +1063,7 @@ function homeView(list, origin, redraw) {
 }
 
 // Petits prix : plats de moins de 3 000 F des partenaires ouverts les plus proches.
-function dishesBlock(inZone, { title = 'Bons plans à moins de 3 000 F', max = 3000 } = {}) {
+function dishesBlock(inZone, { title = 'Bons plans à moins de 3 000 F', max = 3000 } = {}) {
   const open = inZone.filter((r) => r.is_open).sort((a, b) => a.distance_km - b.distance_km).slice(0, 4);
   if (!open.length) return null;
   const box = el('div', { class: 'mini' }, [0, 1, 2].map(() => el('div', { class: 'skel', style: 'height:64px' })));
@@ -1072,11 +1072,16 @@ function dishesBlock(inZone, { title = 'Bons plans à moins de 3 000 F', max = 3
     const menus = res.filter((x) => x.status === 'fulfilled').map((x) => x.value);
     const picks = menus.flatMap((m) => m.categories.flatMap((c) => c.items.filter((i) => i.available && i.price <= max).map((item) => ({ item, menu: m }))));
     if (!picks.length) { wrap.remove(); return; }
+    // Carte de plat : photo (si le restaurant en a mis une) ou illustration, nom, restaurant, prix, bouton +.
     fill(box, picks.slice(0, 9).map(({ item, menu }) => el('button', {
-      type: 'button', 'aria-label': `${item.name}, ${fmtF(item.price)}, ${displayName(menu.name)}`,
+      class: 'deal', type: 'button', 'aria-label': `Ajouter ${item.name}, ${fmtF(item.price)}, chez ${displayName(menu.name)}`,
       onclick: () => openItem(item, menu, updateCartBadge),
-    }, F(dishKey(item.name, restoKey(menu)), 64), el('span', { class: 'plus' }, I('plus')),
-    el('div', { class: 'n', text: item.name }), el('div', { class: 'p', text: fmtF(item.price) }))));
+    },
+    el('span', { class: 'deal-img' }, F(dishKey(item.name, restoKey(menu)), null, dishPhoto(item)), el('span', { class: 'plus', 'aria-hidden': 'true' }, I('plus'))),
+    el('span', { class: 'deal-body' },
+      el('span', { class: 'n', text: item.name }),
+      el('span', { class: 'r', text: displayName(menu.name) }),
+      el('span', { class: 'p', text: fmtF(item.price) })))));
   }).catch(() => wrap.remove());
   return wrap;
 }

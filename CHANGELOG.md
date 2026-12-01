@@ -50,6 +50,16 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.12.1 · 01/12/2026
+### Modifié
+- « Bons plans à moins de 3 000 F » : chaque plat est une vraie carte (grande image du plat, nom,
+  restaurant, prix en rouge), avec le bouton + posé sur l'image. Deux cartes et demie sur téléphone,
+  trois sur petite tablette, cinq à six sur grande tablette ; toutes les cartes ont la même hauteur.
+### Corrigé
+- Sur tablette, les titres des rubriques de l'accueil sont alignés sur les cartes en dessous (ils
+  étaient décalés vers la gauche).
+- Sur petit téléphone, le titre « Bons plans » ne se coupe plus au milieu du prix (« 3 / 000 F »).
+
 ## 0.12.0 · 01/12/2026
 ### Ajouté
 - Panier flottant : dès qu'un plat est choisi (par exemple dans « Bons plans »), le panier s'affiche
