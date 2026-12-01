@@ -1491,43 +1491,103 @@ const hasPoint = (p) => Boolean(p && Number.isFinite(p.latitude) && Number.isFin
 // ---------------------------------------------------------------------
 
 // Véhicules vus de profil, tournés vers la droite (retournés quand le livreur roule vers l'ouest).
-const VEHICLE_SVG = {
-  MOTO: '<svg viewBox="0 0 64 44" aria-hidden="true"><rect x="5" y="9" width="15" height="13" rx="2.5" fill="#E8B654" stroke="#30231D" stroke-width="1.6"/><path d="M9 15h7" stroke="#30231D" stroke-width="1.4"/><circle cx="14" cy="34" r="7.5" fill="#30231D"/><circle cx="14" cy="34" r="2.6" fill="#D9CFC6"/><circle cx="51" cy="34" r="7.5" fill="#30231D"/><circle cx="51" cy="34" r="2.6" fill="#D9CFC6"/><path d="M14 34l8-9h17l6-9" stroke="#30231D" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 16l6 18" stroke="#30231D" stroke-width="3.2" stroke-linecap="round"/><path d="M41 15h8" stroke="#30231D" stroke-width="3" stroke-linecap="round"/><rect x="20" y="22" width="22" height="7" rx="3.5" fill="#D74331"/><path d="M27 23l9-11" stroke="#30231D" stroke-width="6.5" stroke-linecap="round"/><path d="M33 14l10 2" stroke="#30231D" stroke-width="3.6" stroke-linecap="round"/><path d="M28 24l7 6h5" stroke="#3F5D8A" stroke-width="4.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="38" cy="8" r="5.6" fill="#D74331" stroke="#30231D" stroke-width="1.4"/><path d="M39 6.5h4.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  CAR: '<svg viewBox="0 0 64 44" aria-hidden="true"><path d="M4 33v-8c0-3 2-4.6 4.6-5.2l7.4-1.6 7-7.4c1-1 2-1.6 3.4-1.6h16.4c1.4 0 2.6.5 3.6 1.5l7 7.6 4.8.9C61 19.8 62 21.4 62 24v9z" fill="#D74331" stroke="#30231D" stroke-width="1.6" stroke-linejoin="round"/><path d="M19 18.4l5.6-6c.5-.6 1.2-.8 1.9-.8h7.5v6.8zM36 11.6h6.6c.7 0 1.4.3 1.9.8l5.4 6H36z" fill="#CFE6F2" stroke="#30231D" stroke-width="1.2"/><path d="M4 27h58" stroke="#B8231A" stroke-width="1.4"/><rect x="55" y="22" width="5" height="3" rx="1.2" fill="#E8B654"/><circle cx="17" cy="33" r="6.6" fill="#30231D"/><circle cx="17" cy="33" r="2.4" fill="#D9CFC6"/><circle cx="49" cy="33" r="6.6" fill="#30231D"/><circle cx="49" cy="33" r="2.4" fill="#D9CFC6"/></svg>',
-};
-const vehicleIcon = (vehicle) => { const s = el('span', { class: 'vehicle-icon' }); s.innerHTML = VEHICLE_SVG[vehicle] || VEHICLE_SVG.MOTO; return s; };
 const lineData = (coords) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
 
-// Déplacement fluide du marqueur entre deux positions reçues.
-function glide(marker, from, to, ms = 3500) {
-  if (!from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { marker.setLngLat(to); return () => {}; }
+
+// Livreur vu de dessus (logo Winged Eats), tourné vers l'est : la carte le fait pivoter dans sa direction.
+const CAR_TOP_SVG = '<svg viewBox="0 0 96 96" aria-hidden="true"><rect x="22" y="24" width="13" height="9" rx="3" fill="#30231D"/><rect x="22" y="63" width="13" height="9" rx="3" fill="#30231D"/><rect x="61" y="24" width="13" height="9" rx="3" fill="#30231D"/><rect x="61" y="63" width="13" height="9" rx="3" fill="#30231D"/><rect x="12" y="28" width="72" height="40" rx="14" fill="#D74331" stroke="#fff" stroke-width="3"/><path d="M58 33h6c4 0 6 3 6 6v18c0 3-2 6-6 6h-6z" fill="#CFE6F2" stroke="#30231D" stroke-width="1.5"/><path d="M24 35h4v26h-4c-2 0-3-2-3-4V39c0-2 1-4 3-4z" fill="#CFE6F2" stroke="#30231D" stroke-width="1.5"/><rect x="31" y="34" width="25" height="28" rx="5" fill="#30231D"/><rect x="36" y="40" width="15" height="16" rx="3" fill="#E8B654"/><circle cx="43.5" cy="48" r="4" fill="#fff"/><rect x="81" y="31" width="3" height="7" rx="1.5" fill="#E8B654"/><rect x="81" y="58" width="3" height="7" rx="1.5" fill="#E8B654"/></svg>';
+function vehicleTop(vehicle) {
+  if (vehicle === 'CAR') { const s = el('span', { class: 'vtop' }); s.innerHTML = CAR_TOP_SVG; return s; }
+  return el('img', { class: 'vtop', src: 'icons/livreur-moto.png', alt: '', draggable: 'false' });
+}
+
+// Petites distances en ville, points [lon, lat] : mètres, et cap en degrés (0 = nord, sens horaire).
+const metersBetween = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180), (b[1] - a[1]) * 110540);
+const bearingOf = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 180) / Math.PI;
+// Cap au départ d'un itinéraire : sur ses premiers mètres réels (le premier segment peut être minuscule).
+function startBearing(coords) {
+  if (!coords || coords.length < 2) return null;
+  const far = coords.find((c) => metersBetween(coords[0], c) > 8) || coords[coords.length - 1];
+  return metersBetween(coords[0], far) > 1 ? bearingOf(coords[0], far) : null;
+}
+
+// Projection d'un point sur un tracé [[lon, lat], …] : segment `i`, part `t` du segment, point projeté, distance (m).
+function projectOnPath(coords, p) {
+  const kx = 111320 * Math.cos((p[1] * Math.PI) / 180);
+  const ky = 110540;
+  let best = { i: 0, t: 0, point: coords[0], d: Infinity };
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const a = coords[i];
+    const b = coords[i + 1];
+    const ax = (a[0] - p[0]) * kx;
+    const ay = (a[1] - p[1]) * ky;
+    const dx = (b[0] - a[0]) * kx;
+    const dy = (b[1] - a[1]) * ky;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+    const d = Math.hypot(ax + t * dx, ay + t * dy);
+    if (d < best.d) best = { i, t, point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], d };
+  }
+  return best;
+}
+
+// Reste de l'itinéraire depuis la position du livreur : on repart de son point sur la rue,
+// puis on suit chaque virage (jamais en coupant à travers un pâté de maisons).
+function trimRoute(coords, pos) {
+  if (!coords || coords.length < 2) return [];
+  if (!pos) return coords;
+  const near = projectOnPath(coords, pos);
+  return [pos, near.point, ...coords.slice(near.i + 1)];
+}
+
+// Chemin entre deux positions reçues : le long de l'itinéraire quand les deux y sont (dans l'ordre),
+// sinon tout droit (livreur hors itinéraire, ou première position).
+function pathBetween(route, from, to) {
+  if (route && route.length > 1) {
+    const a = projectOnPath(route, from);
+    const b = projectOnPath(route, to);
+    if (a.d < 40 && b.d < 40 && (b.i > a.i || (b.i === a.i && b.t >= a.t))) return [from, a.point, ...route.slice(a.i + 1, b.i + 1), b.point, to];
+  }
+  return [from, to];
+}
+
+// Fait rouler le marqueur le long d'un chemin, à vitesse constante. `onStep(point, cap, reste, fini, parcouru)`.
+function drive(marker, path, ms, onStep) {
+  const cum = [0];
+  for (let k = 1; k < path.length; k += 1) cum.push(cum[k - 1] + metersBetween(path[k - 1], path[k]));
+  const total = cum[cum.length - 1];
+  const end = path[path.length - 1];
+  if (total < 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    marker.setLngLat(end);
+    onStep(end, total >= 1 ? bearingOf(path[path.length - 2], end) : null, [end], true, path);
+    return () => {};
+  }
   let raf = 0;
   const start = performance.now();
   const step = (now) => {
     const t = Math.min(1, (now - start) / ms);
-    const e = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
-    marker.setLngLat([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
+    const dist = total * t;
+    let k = 1;
+    while (k < cum.length - 1 && cum[k] < dist) k += 1;
+    const f = cum[k] > cum[k - 1] ? (dist - cum[k - 1]) / (cum[k] - cum[k - 1]) : 1;
+    const p = [path[k - 1][0] + (path[k][0] - path[k - 1][0]) * f, path[k - 1][1] + (path[k][1] - path[k - 1][1]) * f];
+    marker.setLngLat(p);
+    onStep(p, metersBetween(path[k - 1], path[k]) > 1 ? bearingOf(path[k - 1], path[k]) : null, [p, ...path.slice(k)], t >= 1, path.slice(0, k));
     if (t < 1) raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
   return () => cancelAnimationFrame(raf);
 }
 
-// Itinéraire restant : depuis la position du livreur, en reprenant le tracé au point le plus proche.
-function trimRoute(coords, pos) {
-  if (!coords || coords.length < 2) return [];
-  if (!pos) return coords;
-  let best = 0;
-  let bestD = Infinity;
-  coords.forEach((c, i) => { const d = (c[0] - pos[0]) ** 2 + (c[1] - pos[1]) ** 2; if (d < bestD) { bestD = d; best = i; } });
-  return [pos, ...coords.slice(best + 1)];
-}
+// Partagé avec l'espace livreur (pro.js) : mêmes calculs sur les rues, même logo.
+window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing };
 
 // Épingle nommée (restaurant, domicile) : le rond est centré sur le point, le nom s'affiche dessous.
 const trackPin = (cls, icon, label) => el('div', { class: `tpin ${cls}` }, el('span', { class: 'tdot' }, I(icon)), label ? el('span', { class: 'tlbl', text: label }) : null);
 
-// Carte de suivi : restaurant, domicile, livreur au centre d'un halo, trajet par les rues
-// (restant en trait plein, étape suivante en pointillé) et chemin déjà parcouru.
+// Carte de suivi : restaurant, domicile, livreur (vu de dessus, tourné dans sa direction) au centre d'un
+// halo, trajet par les rues (restant en trait plein, étape suivante en pointillé), chemin parcouru en rouge.
+// Entre deux positions reçues, le véhicule roule le long de l'itinéraire, à la manière d'une vraie course.
 async function createTrackMap(host, o, r) {
   const resto = hasPoint(o.restaurant) ? o.restaurant : hasPoint(r) ? r : null;
   const home = !isPickupOrder(o) && hasPoint(o) ? o : null;
@@ -1555,11 +1615,15 @@ async function createTrackMap(host, o, r) {
   const setLine = (id, coords) => map.getSource(id).setData(lineData(coords || []));
 
   let marker = null;
-  let markerEl = null;
   let current = null;
-  let stopGlide = () => {};
+  let route = null; // itinéraire restant reçu à la dernière actualisation
+  let driveRest = null; // fin du trajet que le véhicule est en train de parcourir à l'écran
+  let trailDrawn = []; // trace rouge affichée en ce moment
+  let trailShown = [];
+  let stopDrive = () => {};
   let lastLeg = null;
   let latest = o;
+  const turn = (cap) => { if (marker && cap !== null && Number.isFinite(cap)) marker.setRotation(cap - 90); };
   const bounds = (points) => {
     const pts = points.filter(Boolean);
     if (!pts.length) return null;
@@ -1568,37 +1632,77 @@ async function createTrackMap(host, o, r) {
   const overview = (animate) => {
     const ord = latest;
     const picked = ord.status === 'IN_DELIVERY';
-    const route = (ord.route && ord.route.coordinates) || [];
+    const ahead = (ord.route && ord.route.coordinates) || [];
     const next = (ord.next_route && ord.next_route.coordinates) || [];
-    const b = bounds([current, picked ? null : restoPt, homePt, ...route, ...next]);
+    const b = bounds([current, picked ? null : restoPt, homePt, ...ahead, ...next]);
     if (!b) return;
     const ne = b.getNorthEast();
     const sw = b.getSouthWest();
     if (ne.lng === sw.lng && ne.lat === sw.lat) { map.jumpTo({ center: b.getCenter(), zoom: 15 }); return; }
-    map.fitBounds(b, { padding: { top: 100, bottom: 80, left: 70, right: 96 }, maxZoom: 16, duration: animate ? 600 : 0 });
+    // En bas : place pour les mentions de la carte et le haut de la fiche, sans cacher « Votre livraison ».
+    map.fitBounds(b, { padding: { top: 100, bottom: 150, left: 80, right: 96 }, maxZoom: 16, duration: animate ? 600 : 0 });
   };
   return {
     update(order) {
       latest = order;
       const c = order.courier;
-      setLine('trail', ((c && c.trail) || []).map(([lat, lon]) => [lon, lat]));
+      const serverTrail = ((c && c.trail) || []).map(([lat, lon]) => [lon, lat]);
       const pos = c && c.position ? [c.position.longitude, c.position.latitude] : null;
-      setLine('ahead', order.route ? trimRoute(order.route.coordinates, pos) : []);
+      const nextRoute = order.route ? order.route.coordinates : null;
       setLine('next', order.next_route ? order.next_route.coordinates : []);
       if (!pos) {
+        stopDrive();
         if (marker) { marker.remove(); marker = null; current = null; }
+        trailShown = serverTrail;
+        trailDrawn = trailShown;
+        setLine('trail', trailShown);
+        setLine('ahead', []);
       } else if (!marker) {
-        markerEl = el('div', { class: 'tcourier', 'aria-label': `Livreur ${VEHICLE_LABEL[c.vehicle] || ''}` },
-          el('span', { class: 'ring' }), el('span', { class: 'ring r2' }), el('span', { class: 'tdisc' }, vehicleIcon(c.vehicle)));
-        marker = new lib.Marker({ element: markerEl, anchor: 'center' }).setLngLat(pos).addTo(map);
+        const markerEl = el('div', { class: 'tcourier', 'aria-label': `Livreur ${VEHICLE_LABEL[c.vehicle] || ''}` },
+          el('span', { class: 'ring' }), el('span', { class: 'ring r2' }), vehicleTop(c.vehicle));
+        marker = new lib.Marker({ element: markerEl, anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(pos).addTo(map);
         current = pos;
+        // Cap de départ : celui du GPS, sinon la direction de l'itinéraire.
+        turn(Number.isFinite(c.position.heading) ? c.position.heading : startBearing(nextRoute));
+        trailShown = serverTrail;
+        trailDrawn = trailShown;
+        setLine('trail', trailShown);
+        setLine('ahead', trimRoute(nextRoute, pos));
       } else if (pos[0] !== current[0] || pos[1] !== current[1]) {
-        // Tourné vers la gauche quand il roule vers l'ouest.
-        if (Math.abs(pos[0] - current[0]) > 1e-6) markerEl.classList.toggle('west', pos[0] < current[0]);
-        stopGlide();
-        stopGlide = glide(marker, current, pos);
-        current = pos;
+        // Nouvelle position : le véhicule roule jusqu'à elle le long de la rue, la trace rouge le suit
+        // et le trajet restant raccourcit devant lui.
+        // Si le véhicule n'a pas fini sa portion précédente, il la termine avant de suivre la suite
+        // de l'itinéraire : il reste toujours sur la rue.
+        stopDrive();
+        const guide = driveRest ? [...driveRest, ...(route || [])] : route;
+        const path = pathBetween(guide, current, pos);
+        const before = trailDrawn;
+        let drawn = 0;
+        stopDrive = drive(marker, path, POLL_MS - 500, (p, cap, rest, done, behind) => {
+          current = p;
+          driveRest = done ? null : rest;
+          turn(cap);
+          const now = performance.now();
+          if (!done && now - drawn < 200) return;
+          drawn = now;
+          if (done) {
+            trailShown = serverTrail.length ? serverTrail : [...before, ...path];
+            trailDrawn = trailShown;
+            setLine('trail', trailShown);
+            setLine('ahead', trimRoute(nextRoute, p));
+          } else {
+            trailDrawn = [...before, ...behind, p];
+            setLine('trail', trailDrawn);
+            setLine('ahead', [...rest, ...trimRoute(nextRoute, pos).slice(1)]);
+          }
+        });
+      } else {
+        trailShown = serverTrail;
+        trailDrawn = trailShown;
+        setLine('trail', trailShown);
+        setLine('ahead', trimRoute(nextRoute, pos));
       }
+      route = nextRoute;
       // Vue d'ensemble au début, puis à chaque nouvelle étape (vers le restaurant, vers le client).
       const leg = `${order.route ? order.route.leg : 'none'}:${Boolean(pos)}`;
       if (leg !== lastLeg) { lastLeg = leg; overview(false); }
@@ -1609,7 +1713,7 @@ async function createTrackMap(host, o, r) {
     },
     overview() { overview(true); },
     resize() { map.resize(); },
-    remove() { stopGlide(); map.remove(); },
+    remove() { stopDrive(); map.remove(); },
   };
 }
 
@@ -1680,7 +1784,7 @@ function courierCard(o) {
     const seen = c.position && c.position.at ? Math.round((Date.now() - Date.parse(`${c.position.at.replace(' ', 'T')}Z`)) / 1000) : null;
     const fresh = seen === null ? 'position en attente' : seen < 60 ? 'position en direct' : `position d’il y a ${Math.round(seen / 60)} min`;
     return el('div', { class: 'tcard courier-card' },
-      el('div', { class: 'tav' }, vehicleIcon(c.vehicle)),
+      el('div', { class: 'tav' }, vehicleTop(c.vehicle)),
       el('div', { class: 'who' }, el('b', { text: displayName(c.name) }), el('span', { text: `${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
       c.phone ? el('button', { class: 'tcontact', type: 'button', onclick: () => contactSheet(c) }, 'Contacter') : null);
   }
@@ -2811,8 +2915,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=6' });
-    const script = el('script', { src: 'pro.js?v=5' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=7' });
+    const script = el('script', { src: 'pro.js?v=6' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);

@@ -270,6 +270,9 @@
 .pro-c .top b { font-size: 17px; }
 .pro-c .veh { width: 52px; height: 36px; flex: none; background: #fff; border-radius: 12px; padding: 3px 4px; }
 .pro-c .veh svg { width: 100%; height: 100%; display: block; }
+/* Logo du livreur vu de dessus : l'image carrée est recadrée sur la moto. */
+.pro-c .veh .vtop { width: 100%; height: 100%; display: block; object-fit: cover; }
+.pro-c .tcourier.self { width: 58px; height: 58px; }
 .pro-c .switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: #fff; font-weight: 800; cursor: pointer; }
 .pro-c .switch .track { width: 48px; height: 28px; border-radius: 999px; background: #6B5D55; position: relative; transition: background .2s; }
 .pro-c .switch .track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
