@@ -15,6 +15,19 @@ Chaque restaurant affiche un indicateur **Ouvert / Fermé**. « Ouvert » prouve
 
 Un plat ou une rubrique retiré est caché mais conservé, car d'anciennes commandes le citent.
 
+Chaque plat peut avoir une **photo** (prise avec le téléphone ou choisie dans la galerie, réduite automatiquement à moins de 550 Ko). Un plat peut être rendu **indisponible** avec une raison (« Épuisé », « En cuisson »…) et une heure de retour : les clients voient « Indisponible · En cuisson · retour à 18 h 00 », et le plat redevient disponible tout seul à cette heure.
+
+## Livreurs et suivi en direct
+1. L'administrateur crée le compte du livreur (nom, téléphone, moto ou voiture) dans l'admin : un code s'affiche une seule fois.
+2. Le livreur se connecte sur `/courier/`, se met **en ligne** et partage sa position GPS. Il voit les livraisons acceptées par un restaurant à moins de 8 km, avec son gain, et en accepte une (une seule course à la fois ; si deux livreurs acceptent en même temps, un seul l'obtient).
+3. Le client voit « Recherche d'un livreur… », puis le livreur trouvé, son téléphone, et **sa moto ou sa voiture se déplacer sur la carte**, avec le trajet parcouru et le reste du chemin (vers le restaurant, puis vers son domicile).
+4. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
+5. Chez le client, le livreur saisit le **code à 4 chiffres** du client pour terminer la livraison (5 essais au plus) et encaisse en espèces.
+
+Sans livreur Winged Eats, le restaurant peut toujours confier la commande à son propre livreur. Les comptes « Démo » (`SEED_DEMO=1`) créent deux livreurs, Issa (moto) et Awa (voiture), avec un bouton « Simuler le trajet » pour essayer sans se déplacer.
+
+Dans l'application client, **Compte → Mes commandes** donne le suivi et l'historique des commandes passées sur l'appareil.
+
 Les restaurants de Google Maps qui ne sont pas encore partenaires sont affichés en vitrine (appeler, itinéraire) avec la mention « Bientôt sur Winged Eats ». Leurs fiches sont **triées** pour ne garder que de vrais restaurants bien renseignés (voir plus bas).
 
 Pharmacies de garde et mobilité sont prévues après validation du module restaurants.

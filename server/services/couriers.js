@@ -1,0 +1,238 @@
+'use strict';
+
+// Livreurs Winged Eats.
+//
+// Parcours d'une course :
+// 1. le livreur se met « en ligne » dans son espace ; son téléphone envoie sa position GPS ;
+// 2. il voit les livraisons acceptées par un restaurant à moins de 8 km, et en accepte une
+//    (une seule course à la fois) : le client voit « Livreur trouvé » et suit sa position ;
+// 3. au restaurant, la commande prête lui est remise (par le restaurant ou par lui-même) : IN_DELIVERY ;
+// 4. chez le client, il saisit le code à 4 chiffres que le client lui donne : DELIVERED.
+//
+// Pendant la course, ses positions sont enregistrées : c'est le trajet affiché au client.
+
+const { ApiError } = require('../errors');
+const { hashCode, randomCode } = require('../seed');
+const { distanceKm } = require('./geo');
+const { partnerPresent } = require('./catalog');
+const { normalizePhone, getOrderRow, COURIER_STATUSES } = require('./orders');
+
+const VEHICLES = ['MOTO', 'CAR'];
+const OPEN_FOR_COURIER = ['ACCEPTED', 'PREPARING', 'READY'];
+const SEARCH_RADIUS_KM = 8;
+const MAX_CODE_ATTEMPTS = 5;
+const TRAIL_LIMIT = 400;
+// Un point de trajet toutes les 4 s au plus, ou dès 15 m parcourus.
+const TRAIL_MIN_MS = 4000;
+const TRAIL_MIN_KM = 0.015;
+
+const placeholders = (list) => list.map(() => '?').join(',');
+const sqlTime = (s) => (s ? Date.parse(`${String(s).replace(' ', 'T')}Z`) : NaN);
+
+function text(value, label, min, max) {
+  if (typeof value !== 'string' || /[\u0000-\u001f\u007f]/.test(value)) throw new ApiError(400, `${label} : texte invalide`);
+  const clean = value.trim().replace(/\s+/g, ' ');
+  if (clean.length < min || clean.length > max) throw new ApiError(400, `${label} : entre ${min} et ${max} caractères`);
+  return clean;
+}
+
+// ---------------------------------------------------------------------
+// Comptes (administration)
+// ---------------------------------------------------------------------
+
+function validateCourier(body) {
+  const b = body || {};
+  const phone = normalizePhone(b.phone);
+  if (!phone) throw new ApiError(400, 'Téléphone invalide (8 chiffres, +226)');
+  if (!VEHICLES.includes(b.vehicle)) throw new ApiError(400, 'Véhicule : MOTO ou CAR');
+  return { name: text(b.name, 'Nom du livreur', 2, 60), phone, vehicle: b.vehicle };
+}
+
+function createCourier(db, body) {
+  const c = validateCourier(body);
+  const code = randomCode();
+  const id = Number(db.prepare('INSERT INTO couriers (name, phone, vehicle, code_hash) VALUES (?, ?, ?, ?)')
+    .run(c.name, c.phone, c.vehicle, hashCode(code)).lastInsertRowid);
+  return { id, name: c.name, courier_code: code };
+}
+
+const isOnline = (c) => c.is_online === 1 && partnerPresent(c.last_seen_at);
+
+function listCouriers(db) {
+  return db.prepare(`SELECT c.id, c.name, c.phone, c.vehicle, c.is_online, c.last_seen_at, c.created_at,
+      (SELECT o.id FROM orders o WHERE o.courier_id = c.id AND o.status IN (${placeholders(COURIER_STATUSES)}) ORDER BY o.id DESC LIMIT 1) AS active_order,
+      (SELECT COUNT(*) FROM orders o WHERE o.courier_id = c.id AND o.status = 'DELIVERED') AS delivered
+    FROM couriers c ORDER BY c.name`).all(...COURIER_STATUSES)
+    .map(({ is_online: online, ...c }) => ({ ...c, online: isOnline({ is_online: online, last_seen_at: c.last_seen_at }) }));
+}
+
+function resetCourierCode(db, id) {
+  const row = Number.isSafeInteger(id) ? db.prepare('SELECT id, name FROM couriers WHERE id = ?').get(id) : null;
+  if (!row) throw new ApiError(404, 'Livreur introuvable');
+  const code = randomCode();
+  db.prepare('UPDATE couriers SET code_hash = ? WHERE id = ?').run(hashCode(code), id);
+  return { id: row.id, name: row.name, courier_code: code };
+}
+
+// ---------------------------------------------------------------------
+// Session du livreur
+// ---------------------------------------------------------------------
+
+function findByCode(db, code) {
+  if (typeof code !== 'string' || !code.trim()) return null;
+  return db.prepare('SELECT * FROM couriers WHERE code_hash = ?').get(hashCode(code.trim())) || null;
+}
+
+// Chaque requête prouve que le livreur est là ; on n'écrit qu'une fois toutes les 30 s.
+function markSeen(db, courier) {
+  if (!partnerPresent(courier.last_seen_at, 0.5)) {
+    db.prepare("UPDATE couriers SET last_seen_at = datetime('now') WHERE id = ?").run(courier.id);
+  }
+}
+
+const activeOrderRow = (db, courierId) => db.prepare(`SELECT * FROM orders WHERE courier_id = ? AND status IN (${placeholders(COURIER_STATUSES)})
+  ORDER BY id DESC LIMIT 1`).get(courierId, ...COURIER_STATUSES) || null;
+
+// Ce que voit le livreur pendant sa course : où aller, qui appeler, combien encaisser.
+function deliveryView(db, row) {
+  const r = db.prepare('SELECT name, quartier, address_hint, latitude, longitude FROM restaurants WHERE id = ?').get(row.restaurant_id);
+  const items = db.prepare('SELECT item_name, quantity, options_label FROM order_items WHERE order_id = ? ORDER BY id').all(row.id);
+  return {
+    id: row.id,
+    status: row.status,
+    restaurant: r,
+    customer: { name: row.customer_name, phone: row.customer_phone, repere: row.repere, latitude: row.latitude, longitude: row.longitude },
+    items,
+    note: row.note,
+    to_collect: row.total,
+    delivery_fee: row.delivery_fee,
+    trip_km: row.distance_km,
+    picked_up_at: row.picked_up_at,
+    code_attempts_left: Math.max(0, MAX_CODE_ATTEMPTS - row.code_attempts),
+  };
+}
+
+function profile(db, courier) {
+  const active = activeOrderRow(db, courier.id);
+  return {
+    id: courier.id,
+    name: courier.name,
+    vehicle: courier.vehicle,
+    is_online: courier.is_online === 1,
+    position: courier.latitude !== null ? { latitude: courier.latitude, longitude: courier.longitude, at: courier.position_at } : null,
+    delivery: active ? deliveryView(db, active) : null,
+  };
+}
+
+function setOnline(db, courier, online) {
+  if (typeof online !== 'boolean') throw new ApiError(400, 'is_online doit être un booléen');
+  if (!online && activeOrderRow(db, courier.id)) throw new ApiError(409, 'Terminez votre course avant de vous mettre hors ligne');
+  db.prepare('UPDATE couriers SET is_online = ? WHERE id = ?').run(online ? 1 : 0, courier.id);
+  return { is_online: online };
+}
+
+function updatePosition(db, courier, body, now = Date.now()) {
+  const b = body || {};
+  const latitude = Number(b.latitude);
+  const longitude = Number(b.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    throw new ApiError(400, 'Position GPS invalide');
+  }
+  const heading = Number.isFinite(Number(b.heading)) && b.heading !== null ? ((Number(b.heading) % 360) + 360) % 360 : null;
+  db.prepare("UPDATE couriers SET latitude = ?, longitude = ?, heading = ?, position_at = datetime('now') WHERE id = ?")
+    .run(latitude, longitude, heading, courier.id);
+
+  const active = activeOrderRow(db, courier.id);
+  if (active) {
+    const last = db.prepare('SELECT latitude, longitude, recorded_at FROM courier_positions WHERE order_id = ? ORDER BY id DESC LIMIT 1').get(active.id);
+    const moved = !last || distanceKm(last.latitude, last.longitude, latitude, longitude) >= TRAIL_MIN_KM;
+    const late = !last || now - sqlTime(last.recorded_at) >= TRAIL_MIN_MS;
+    if (moved || late) {
+      db.prepare('INSERT INTO courier_positions (order_id, courier_id, latitude, longitude) VALUES (?, ?, ?, ?)').run(active.id, courier.id, latitude, longitude);
+      db.prepare(`DELETE FROM courier_positions WHERE order_id = ? AND id NOT IN
+        (SELECT id FROM courier_positions WHERE order_id = ? ORDER BY id DESC LIMIT ${TRAIL_LIMIT})`).run(active.id, active.id);
+    }
+  }
+  return { ok: true, tracking: Boolean(active) };
+}
+
+// ---------------------------------------------------------------------
+// Courses
+// ---------------------------------------------------------------------
+
+function availableDeliveries(db, courier) {
+  if (!isOnline(courier)) return { online: false, deliveries: [] };
+  if (activeOrderRow(db, courier.id)) return { online: true, busy: true, deliveries: [] };
+  if (courier.latitude === null) return { online: true, position_required: true, deliveries: [] };
+  const rows = db.prepare(`SELECT o.id, o.status, o.distance_km, o.delivery_fee, o.total, o.created_at,
+      r.name AS r_name, r.quartier AS r_quartier, r.address_hint AS r_hint, r.latitude AS r_lat, r.longitude AS r_lon,
+      (SELECT SUM(quantity) FROM order_items WHERE order_id = o.id) AS items_count
+    FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+    WHERE o.fulfillment = 'DELIVERY' AND o.courier_id IS NULL AND o.status IN (${placeholders(OPEN_FOR_COURIER)})
+    ORDER BY o.id`).all(...OPEN_FOR_COURIER);
+  const deliveries = rows.map((o) => ({
+    id: o.id,
+    status: o.status,
+    restaurant: { name: o.r_name, quartier: o.r_quartier, address_hint: o.r_hint, latitude: o.r_lat, longitude: o.r_lon },
+    pickup_km: Math.round(distanceKm(courier.latitude, courier.longitude, o.r_lat, o.r_lon) * 10) / 10,
+    trip_km: o.distance_km,
+    earning: o.delivery_fee,
+    to_collect: o.total,
+    items_count: o.items_count || 0,
+    created_at: o.created_at,
+  })).filter((d) => d.pickup_km <= SEARCH_RADIUS_KM).sort((a, b) => a.pickup_km - b.pickup_km);
+  return { online: true, deliveries };
+}
+
+function ownDelivery(db, courier, orderId) {
+  const row = Number.isSafeInteger(orderId) ? getOrderRow(db, orderId) : null;
+  if (!row || row.courier_id !== courier.id) throw new ApiError(404, 'Course introuvable');
+  return row;
+}
+
+function acceptDelivery(db, courier, orderId) {
+  if (!isOnline(courier)) throw new ApiError(409, 'Mettez-vous en ligne pour accepter une course');
+  if (activeOrderRow(db, courier.id)) throw new ApiError(409, 'Terminez votre course en cours avant d’en accepter une autre');
+  if (!Number.isSafeInteger(orderId)) throw new ApiError(404, 'Course introuvable');
+  // Une seule écriture conditionnelle : si deux livreurs acceptent en même temps, un seul l'obtient.
+  const info = db.prepare(`UPDATE orders SET courier_id = ?, courier_assigned_at = datetime('now'), updated_at = datetime('now')
+    WHERE id = ? AND courier_id IS NULL AND fulfillment = 'DELIVERY' AND status IN (${placeholders(OPEN_FOR_COURIER)})`)
+    .run(courier.id, orderId, ...OPEN_FOR_COURIER);
+  if (info.changes !== 1) throw new ApiError(409, 'Course déjà prise par un autre livreur, ou annulée');
+  return deliveryView(db, getOrderRow(db, orderId));
+}
+
+// Abandon avant d'avoir récupéré la commande : elle redevient disponible pour les autres livreurs.
+function releaseDelivery(db, courier, orderId) {
+  const row = ownDelivery(db, courier, orderId);
+  if (!OPEN_FOR_COURIER.includes(row.status)) throw new ApiError(409, 'Commande déjà récupérée : terminez la livraison');
+  db.prepare("UPDATE orders SET courier_id = NULL, courier_assigned_at = NULL, updated_at = datetime('now') WHERE id = ?").run(orderId);
+  db.prepare('DELETE FROM courier_positions WHERE order_id = ?').run(orderId);
+  return { released: true };
+}
+
+function markPickedUp(db, courier, orderId) {
+  const row = ownDelivery(db, courier, orderId);
+  if (row.status !== 'READY') throw new ApiError(409, row.status === 'IN_DELIVERY' ? 'Commande déjà récupérée' : 'La commande n’est pas encore prête');
+  db.prepare("UPDATE orders SET status = 'IN_DELIVERY', picked_up_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(orderId);
+  return deliveryView(db, getOrderRow(db, orderId));
+}
+
+function completeDelivery(db, courier, orderId, code) {
+  const row = ownDelivery(db, courier, orderId);
+  if (row.status !== 'IN_DELIVERY') throw new ApiError(409, 'Récupérez d’abord la commande au restaurant');
+  if (row.code_attempts >= MAX_CODE_ATTEMPTS) throw new ApiError(429, 'Trop de codes incorrects : appelez le client ou Winged Eats');
+  if (typeof code !== 'string' || code.trim() !== row.pickup_code) {
+    db.prepare('UPDATE orders SET code_attempts = code_attempts + 1 WHERE id = ?').run(orderId);
+    const left = MAX_CODE_ATTEMPTS - row.code_attempts - 1;
+    throw new ApiError(422, left > 0 ? `Code incorrect. Il reste ${left} essai${left > 1 ? 's' : ''}.` : 'Code incorrect. Plus aucun essai : appelez le client.');
+  }
+  db.prepare("UPDATE orders SET status = 'DELIVERED', updated_at = datetime('now') WHERE id = ?").run(orderId);
+  return { delivered: true, collected: row.total };
+}
+
+module.exports = {
+  createCourier, listCouriers, resetCourierCode, findByCode, markSeen, profile, setOnline, updatePosition,
+  availableDeliveries, acceptDelivery, releaseDelivery, markPickedUp, completeDelivery,
+  VEHICLES, SEARCH_RADIUS_KM, MAX_CODE_ATTEMPTS,
+};

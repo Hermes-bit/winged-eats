@@ -2,7 +2,7 @@
 
 const config = require('./config');
 const { openDatabase } = require('./db');
-const { seedDemoData } = require('./seed');
+const { seedDemoData, seedDemoCouriers } = require('./seed');
 const { createApp } = require('./app');
 
 const db = openDatabase(config.DB_PATH);
@@ -14,11 +14,17 @@ if (config.SEED_DEMO) {
     console.log('Restaurants de démonstration créés. Codes partenaires (notez-les, ils ne seront plus affichés) :');
     for (const r of seeded) console.log(`  - ${r.name} : ${r.partner_code}`);
   }
+  const riders = seedDemoCouriers(db);
+  if (riders.length > 0) {
+    console.log('Livreurs de démonstration créés. Codes livreur (notez-les, ils ne seront plus affichés) :');
+    for (const c of riders) console.log(`  - ${c.name} (${c.vehicle === 'CAR' ? 'voiture' : 'moto'}) : ${c.courier_code}`);
+  }
 }
 
 createApp(db, { hideDemo: !config.SEED_DEMO }).listen(config.PORT, () => {
   console.log(`Winged Eats démarré sur http://localhost:${config.PORT}`);
   console.log(`  Client      : http://localhost:${config.PORT}/client/`);
   console.log(`  Partenaire  : http://localhost:${config.PORT}/partner/`);
+  console.log(`  Livreur     : http://localhost:${config.PORT}/courier/`);
   console.log(`  Admin       : http://localhost:${config.PORT}/admin/`);
 });

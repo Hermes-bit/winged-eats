@@ -44,9 +44,49 @@ CREATE TABLE IF NOT EXISTS menu_items (
   description TEXT,
   price INTEGER NOT NULL CHECK (price >= 0),
   available INTEGER NOT NULL DEFAULT 1,
+  -- Plat momentanément indisponible : raison affichée au client et heure de retour (UTC, ISO).
+  -- À cette heure, le plat redevient disponible tout seul.
+  unavailable_reason TEXT,
+  available_at TEXT,
   -- Plat retiré du menu : caché et non commandable, conservé car d'anciennes commandes le citent.
   archived INTEGER NOT NULL DEFAULT 0
 );
+
+-- Photo d'un plat, envoyée par le restaurateur (déjà réduite par son téléphone : quelques dizaines de Ko).
+CREATE TABLE IF NOT EXISTS item_photos (
+  item_id INTEGER PRIMARY KEY REFERENCES menu_items(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')),
+  data BLOB NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Livreurs : comptes créés par l'administrateur, connexion par code (empreinte SHA-256).
+CREATE TABLE IF NOT EXISTS couriers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  vehicle TEXT NOT NULL CHECK (vehicle IN ('MOTO', 'CAR')),
+  code_hash TEXT NOT NULL UNIQUE,
+  is_online INTEGER NOT NULL DEFAULT 0,
+  -- Dernière position GPS envoyée par l'espace livreur.
+  latitude REAL,
+  longitude REAL,
+  heading REAL,
+  position_at TEXT,
+  last_seen_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Trajet du livreur pendant une course : affiché au client sur la carte de suivi.
+CREATE TABLE IF NOT EXISTS courier_positions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  courier_id INTEGER NOT NULL REFERENCES couriers(id),
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_courier_positions_order ON courier_positions(order_id, id);
 
 -- Variantes : un groupe (ex. "Accompagnement") contient des options (ex. "Frites", "Alloco +500").
 CREATE TABLE IF NOT EXISTS option_groups (
@@ -85,6 +125,11 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_method TEXT NOT NULL DEFAULT 'CASH' CHECK (payment_method IN ('CASH')),
   status TEXT NOT NULL DEFAULT 'PENDING',
   pickup_code TEXT NOT NULL,
+  -- Livraison par un livreur Winged Eats : affectation, récupération au restaurant, essais du code client.
+  courier_id INTEGER REFERENCES couriers(id),
+  courier_assigned_at TEXT,
+  picked_up_at TEXT,
+  code_attempts INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -126,9 +171,19 @@ function migrate(db) {
   if (!restaurants.has('last_seen_at')) db.exec('ALTER TABLE restaurants ADD COLUMN last_seen_at TEXT');
   if (!columns('menu_categories').has('archived')) db.exec('ALTER TABLE menu_categories ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
   if (!columns('menu_items').has('archived')) db.exec('ALTER TABLE menu_items ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
-  if (!columns('orders').has('fulfillment')) {
+  const items = columns('menu_items');
+  if (!items.has('unavailable_reason')) db.exec('ALTER TABLE menu_items ADD COLUMN unavailable_reason TEXT');
+  if (!items.has('available_at')) db.exec('ALTER TABLE menu_items ADD COLUMN available_at TEXT');
+  const orders = columns('orders');
+  if (!orders.has('fulfillment')) {
     db.exec("ALTER TABLE orders ADD COLUMN fulfillment TEXT NOT NULL DEFAULT 'DELIVERY' CHECK (fulfillment IN ('DELIVERY', 'PICKUP'))");
   }
+  if (!orders.has('courier_id')) db.exec('ALTER TABLE orders ADD COLUMN courier_id INTEGER REFERENCES couriers(id)');
+  if (!orders.has('courier_assigned_at')) db.exec('ALTER TABLE orders ADD COLUMN courier_assigned_at TEXT');
+  if (!orders.has('picked_up_at')) db.exec('ALTER TABLE orders ADD COLUMN picked_up_at TEXT');
+  if (!orders.has('code_attempts')) db.exec('ALTER TABLE orders ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
+  // Index sur des colonnes ajoutées par migration : créés après elles.
+  db.exec('CREATE INDEX IF NOT EXISTS idx_orders_courier ON orders(courier_id, status)');
 }
 
 module.exports = { openDatabase };

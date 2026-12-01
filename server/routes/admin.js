@@ -6,6 +6,7 @@ const { isValidPlaceId } = require('../services/places');
 const { publicCategories } = require('../services/categories');
 const { isPublic } = require('./places');
 const partners = require('../services/partners');
+const couriers = require('../services/couriers');
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const EMPTY_DECISION = { status: null, category: null, quartier: null, photos_hidden: false, note: null };
@@ -78,6 +79,17 @@ function createAdminRouter(places, curation) {
   });
   router.post('/partners/:id/code', (req, res) => {
     res.json(partners.resetPartnerCode(req.db, Number(req.params.id)));
+  });
+
+  // Livreurs : comptes créés par l'administrateur, code de connexion montré une fois.
+  router.get('/couriers', (req, res) => {
+    res.json({ couriers: couriers.listCouriers(req.db) });
+  });
+  router.post('/couriers', (req, res) => {
+    res.status(201).json(couriers.createCourier(req.db, req.body));
+  });
+  router.post('/couriers/:id/code', (req, res) => {
+    res.json(couriers.resetCourierCode(req.db, Number(req.params.id)));
   });
 
   return router;

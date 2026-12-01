@@ -89,6 +89,7 @@ const STATUS = {
   ACCEPTED: { label: 'Acceptée', title: 'Commande acceptée', text: 'Le restaurant lance la préparation.', step: 1, chip: '#FFF1D6' },
   PREPARING: { label: 'En préparation', title: 'En cuisine', text: 'Votre repas est en préparation.', step: 2, chip: '#FFF1D6' },
   READY: { label: 'Prête', title: 'Commande prête', text: 'Elle va vous être remise. Préparez votre code.', step: 3, chip: '#FFF1D6' },
+  IN_DELIVERY: { label: 'En livraison', title: 'Votre livreur arrive', text: 'Il a récupéré votre commande et vient chez vous.', step: 4, chip: '#FFF1D6' },
   DELIVERED: { label: 'Livrée', title: 'Bon appétit !', text: 'Commande remise. Merci pour votre confiance.', step: 4, chip: '#E3F4EA' },
   REFUSED: { label: 'Refusée', title: 'Commande refusée', text: "Le restaurant n'a pas pu accepter votre commande.", step: -1, chip: '#FFE3DF' },
   CANCELLED: { label: 'Annulée', title: 'Commande annulée', text: 'Cette commande a été annulée.', step: -1, chip: '#FFE3DF' },
@@ -101,8 +102,23 @@ const PICKUP_STATUS = {
   DELIVERED: { label: 'Retirée', title: 'Bon appétit !', text: 'Commande retirée. Merci pour votre confiance.' },
 };
 const isPickupOrder = (o) => Boolean(o && o.fulfillment === 'PICKUP');
-const statusOf = (o) => ({ ...STATUS[o.status], ...(isPickupOrder(o) ? PICKUP_STATUS[o.status] : null) });
-const stepLabels = (o) => (isPickupOrder(o) ? ['Acceptée', 'En préparation', 'Prête', 'Retirée'] : STEP_LABELS);
+const VEHICLE_LABEL = { MOTO: 'à moto', CAR: 'en voiture' };
+const DELIVERY_STEPS = ['Acceptée', 'En préparation', 'Prête', 'En route', 'Livrée'];
+const PICKUP_STEPS = ['Acceptée', 'En préparation', 'Prête', 'Retirée'];
+const STEP_OF = { PENDING: 0, ACCEPTED: 1, PREPARING: 2, READY: 3, IN_DELIVERY: 4 };
+const stepLabels = (o) => (isPickupOrder(o) ? PICKUP_STEPS : DELIVERY_STEPS);
+// Statut affiché : textes du retrait sur place, ou du livreur (recherche, trouvé, en route).
+function statusOf(o) {
+  const s = { ...STATUS[o.status], ...(isPickupOrder(o) ? PICKUP_STATUS[o.status] : null) };
+  if (s.step >= 0) s.step = o.status === 'DELIVERED' ? stepLabels(o).length : STEP_OF[o.status];
+  const c = o.courier;
+  if (!isPickupOrder(o) && ['ACCEPTED', 'PREPARING', 'READY'].includes(o.status)) {
+    if (c) s.text = `${displayName(c.name)} (${VEHICLE_LABEL[c.vehicle] || 'livreur'}) va chercher votre commande au restaurant.`;
+    else if (o.searching_courier) s.text = `${s.text} Recherche d’un livreur…`;
+  }
+  if (o.status === 'IN_DELIVERY' && c) s.text = `${displayName(c.name)} arrive ${VEHICLE_LABEL[c.vehicle] || ''} avec votre commande.`;
+  return s;
+}
 
 // Plats et boissons illustrés de la maquette.
 const DISH_KEYS = [
@@ -123,6 +139,23 @@ const PARTNER_CAT_KEY = {
   'Fast-food': 'fastfood', 'Pizza': 'pizza', 'Chawarma': 'chawarma', 'Asiatique': 'asiatique', 'Européenne': 'europeenne',
   'Café': 'cafe', 'Boulangerie': 'boulangerie', 'Desserts': 'desserts',
 };
+// Photo d'un plat envoyée par le restaurant (posée sur l'illustration, qui reste visible si elle échoue).
+const photoSrc = (url) => (url ? `${API_SERVER}${url}` : null);
+const dishPhoto = (item) => (item && item.photo_url
+  ? el('img', { class: 'ph', src: photoSrc(item.photo_url), alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() })
+  : null);
+// Plat indisponible : « Indisponible · En cuisson · retour à 18 h 00 ».
+function backAt(iso) {
+  const t = iso ? new Date(iso) : null;
+  if (!t || Number.isNaN(t.getTime())) return null;
+  const hour = t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
+  const today = new Date();
+  const tomorrow = new Date(today.getTime() + 86400000);
+  if (t.toDateString() === today.toDateString()) return `retour à ${hour}`;
+  if (t.toDateString() === tomorrow.toDateString()) return `retour demain à ${hour}`;
+  return `retour le ${t.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' })} à ${hour}`;
+}
+const unavailableText = (item) => ['Indisponible', item.unavailable_reason, backAt(item.available_at)].filter(Boolean).join(' · ');
 // Indicateur Ouvert / Fermé. Restaurant partenaire : ouvert = il reçoit les commandes maintenant
 // (interrupteur sur Ouvert et restaurateur connecté). Fiche Google : horaires déclarés sur Google.
 const openPill = (open) => (open === true || open === false
@@ -1023,7 +1056,7 @@ async function renderOffres(alive) {
 // ---------------------------------------------------------------------
 
 function openItem(item, menu, onAdded) {
-  if (!item.available || !menu.is_open) { toast(!menu.is_open ? 'Restaurant fermé : commande impossible' : 'Article en rupture', 'info'); return; }
+  if (!item.available || !menu.is_open) { toast(!menu.is_open ? 'Restaurant fermé : commande impossible' : unavailableText(item), 'info'); return; }
   const state = { quantity: 1, selected: new Map() };
   const section = (menu.categories || []).find((c) => c.items.some((i) => i.id === item.id));
   const k = dishKey(item.name, section ? dishKey(section.name, restoKey(menu)) : restoKey(menu));
@@ -1066,7 +1099,7 @@ function openItem(item, menu, onAdded) {
       el('span', { class: single ? 'rd' : 'rd sq' })))];
   });
   const close = openSheet((closeFn) => [
-    el('div', { class: 'platimg' }, F(k, 230), el('button', { class: 'circ w x', type: 'button', 'aria-label': 'Fermer', onclick: closeFn }, I('x'))),
+    el('div', { class: 'platimg' }, F(k, 230, dishPhoto(item)), el('button', { class: 'circ w x', type: 'button', 'aria-label': 'Fermer', onclick: closeFn }, I('x'))),
     el('div', { class: 'pad', style: 'padding-bottom:8px' },
       el('div', { style: 'font:800 21px Inter,sans-serif;margin-top:12px', text: item.name }),
       el('div', { style: 'font-weight:700;margin:2px 0 4px', text: fmtF(item.price) }),
@@ -1142,8 +1175,9 @@ async function renderRestaurant(id, alive) {
           el('div', { class: 'grow' },
             el('div', { class: 't', text: item.name }),
             item.description ? el('div', { class: 'm', text: item.description }) : null,
-            el('div', { style: 'font-weight:700;margin-top:3px' }, fmtF(item.price), !item.available ? el('span', { class: 'out', text: ' · Rupture' }) : item.option_groups.length ? el('span', { class: 'save', text: ' · Personnalisable' }) : null)),
-          el('div', { class: 'ftw' }, F(dishKey(item.name, dishKey(c.name, restoKey(menu))), 70), can ? el('span', { class: 'plus' }, I('plus')) : null));
+            el('div', { style: 'font-weight:700;margin-top:3px' }, fmtF(item.price), !item.available ? null : item.option_groups.length ? el('span', { class: 'save', text: ' · Personnalisable' }) : null),
+            !item.available ? el('div', { class: 'out', style: 'font-size:12.5px;margin-top:2px', text: unavailableText(item) }) : null),
+          el('div', { class: 'ftw' }, F(dishKey(item.name, dishKey(c.name, restoKey(menu))), 70, dishPhoto(item)), can ? el('span', { class: 'plus' }, I('plus')) : null));
       }))),
     el('div', { style: 'height:90px' }),
     cartBarSlot);
@@ -1395,16 +1429,132 @@ async function restaurantMeta(o) {
 const directionsUrl = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 const hasPoint = (p) => Boolean(p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
 
-function trackView(o, r, onCancel) {
+// ---------------------------------------------------------------------
+// Suivi en direct du livreur : véhicule animé et trajet sur la carte
+// ---------------------------------------------------------------------
+
+// Véhicules vus de profil, tournés vers la droite (retournés quand le livreur roule vers l'ouest).
+const VEHICLE_SVG = {
+  MOTO: '<svg viewBox="0 0 64 44" aria-hidden="true"><rect x="5" y="9" width="15" height="13" rx="2.5" fill="#E8B654" stroke="#30231D" stroke-width="1.6"/><path d="M9 15h7" stroke="#30231D" stroke-width="1.4"/><circle cx="14" cy="34" r="7.5" fill="#30231D"/><circle cx="14" cy="34" r="2.6" fill="#D9CFC6"/><circle cx="51" cy="34" r="7.5" fill="#30231D"/><circle cx="51" cy="34" r="2.6" fill="#D9CFC6"/><path d="M14 34l8-9h17l6-9" stroke="#30231D" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 16l6 18" stroke="#30231D" stroke-width="3.2" stroke-linecap="round"/><path d="M41 15h8" stroke="#30231D" stroke-width="3" stroke-linecap="round"/><rect x="20" y="22" width="22" height="7" rx="3.5" fill="#D74331"/><path d="M27 23l9-11" stroke="#30231D" stroke-width="6.5" stroke-linecap="round"/><path d="M33 14l10 2" stroke="#30231D" stroke-width="3.6" stroke-linecap="round"/><path d="M28 24l7 6h5" stroke="#3F5D8A" stroke-width="4.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="38" cy="8" r="5.6" fill="#D74331" stroke="#30231D" stroke-width="1.4"/><path d="M39 6.5h4.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  CAR: '<svg viewBox="0 0 64 44" aria-hidden="true"><path d="M4 33v-8c0-3 2-4.6 4.6-5.2l7.4-1.6 7-7.4c1-1 2-1.6 3.4-1.6h16.4c1.4 0 2.6.5 3.6 1.5l7 7.6 4.8.9C61 19.8 62 21.4 62 24v9z" fill="#D74331" stroke="#30231D" stroke-width="1.6" stroke-linejoin="round"/><path d="M19 18.4l5.6-6c.5-.6 1.2-.8 1.9-.8h7.5v6.8zM36 11.6h6.6c.7 0 1.4.3 1.9.8l5.4 6H36z" fill="#CFE6F2" stroke="#30231D" stroke-width="1.2"/><path d="M4 27h58" stroke="#B8231A" stroke-width="1.4"/><rect x="55" y="22" width="5" height="3" rx="1.2" fill="#E8B654"/><circle cx="17" cy="33" r="6.6" fill="#30231D"/><circle cx="17" cy="33" r="2.4" fill="#D9CFC6"/><circle cx="49" cy="33" r="6.6" fill="#30231D"/><circle cx="49" cy="33" r="2.4" fill="#D9CFC6"/></svg>',
+};
+const vehicleIcon = (vehicle) => { const s = el('span', { class: 'vehicle-icon' }); s.innerHTML = VEHICLE_SVG[vehicle] || VEHICLE_SVG.MOTO; return s; };
+const lineData = (coords) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
+
+// Déplacement fluide du marqueur entre deux positions reçues.
+function glide(marker, from, to, ms = 3500) {
+  if (!from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { marker.setLngLat(to); return () => {}; }
+  let raf = 0;
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / ms);
+    const e = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
+    marker.setLngLat([from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e]);
+    if (t < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(raf);
+}
+
+// Carte de suivi : restaurant, domicile (livraison), livreur animé, trajet parcouru et reste à faire.
+async function createTrackMap(host, o, r) {
+  const resto = hasPoint(o.restaurant) ? o.restaurant : hasPoint(r) ? r : null;
+  const home = !isPickupOrder(o) && hasPoint(o) ? o : null;
+  const start = o.courier?.position || home || resto;
+  if (!start) throw new Error(isPickupOrder(o) ? 'Position du restaurant indisponible.' : 'Adresse de livraison indisponible pour cette commande.');
+  const { map, lib } = await WEMap.create(host, [start.longitude, start.latitude]);
+  if (resto) {
+    new lib.Marker({ element: el('div', { class: 'store-pin', 'aria-label': 'Restaurant' }, I('store')) })
+      .setLngLat([resto.longitude, resto.latitude])
+      .setPopup(new lib.Popup({ offset: 20 }).setText(isPickupOrder(o) ? `${displayName(resto.name || r.name)} : retrait ici` : displayName(resto.name || r.name)))
+      .addTo(map);
+  }
+  if (home) new lib.Marker({ color: '#d74331' }).setLngLat([home.longitude, home.latitude]).setPopup(new lib.Popup({ offset: 25 }).setText('Votre adresse de livraison')).addTo(map);
+  map.addSource('trail', { type: 'geojson', data: lineData([]) });
+  map.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#D74331', 'line-width': 4.5, 'line-opacity': 0.9 } });
+  map.addSource('ahead', { type: 'geojson', data: lineData([]) });
+  map.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#30231D', 'line-width': 2.5, 'line-opacity': 0.55, 'line-dasharray': [1.5, 1.8] } });
+
+  let marker = null;
+  let markerEl = null;
+  let current = null;
+  let stopGlide = () => {};
+  let fitted = false;
+  const fit = (points) => {
+    if (fitted) return;
+    const pts = points.filter(Boolean);
+    if (pts.length < 2) return;
+    fitted = true;
+    const bounds = pts.reduce((b, p) => b.extend(p), new lib.LngLatBounds(pts[0], pts[0]));
+    map.fitBounds(bounds, { padding: { top: 70, bottom: 50, left: 50, right: 50 }, maxZoom: 16, duration: 0 });
+  };
+  return {
+    update(order) {
+      const c = order.courier;
+      map.getSource('trail').setData(lineData(((c && c.trail) || []).map(([lat, lon]) => [lon, lat])));
+      const homePt = home ? [home.longitude, home.latitude] : null;
+      const restoPt = resto ? [resto.longitude, resto.latitude] : null;
+      if (!c || !c.position) {
+        if (marker) { marker.remove(); marker = null; current = null; }
+        map.getSource('ahead').setData(lineData([]));
+        fit([restoPt, homePt]);
+        return;
+      }
+      const pos = [c.position.longitude, c.position.latitude];
+      // Avant la récupération : vers le restaurant ; ensuite : vers le domicile du client.
+      const target = order.status === 'IN_DELIVERY' ? homePt : restoPt;
+      map.getSource('ahead').setData(lineData(target ? [pos, target] : []));
+      if (!marker) {
+        markerEl = el('div', { class: 'vehicle-marker', 'aria-label': `Livreur ${VEHICLE_LABEL[c.vehicle] || ''}` }, vehicleIcon(c.vehicle));
+        marker = new lib.Marker({ element: markerEl }).setLngLat(pos).addTo(map);
+        current = pos;
+      } else if (pos[0] !== current[0] || pos[1] !== current[1]) {
+        // Tourné vers la gauche quand il roule vers l'ouest.
+        if (Math.abs(pos[0] - current[0]) > 1e-6) markerEl.classList.toggle('west', pos[0] < current[0]);
+        stopGlide();
+        stopGlide = glide(marker, current, pos);
+        current = pos;
+      }
+      fit([pos, target, restoPt, homePt]);
+    },
+    resize() { map.resize(); },
+    remove() { stopGlide(); map.remove(); },
+  };
+}
+
+function courierCard(o) {
+  const c = o.courier;
+  if (isPickupOrder(o) || TERMINAL.includes(o.status)) return null;
+  if (c) {
+    const seen = c.position && c.position.at ? Math.round((Date.now() - Date.parse(`${c.position.at.replace(' ', 'T')}Z`)) / 1000) : null;
+    const fresh = seen === null ? 'position en attente' : seen < 60 ? 'position en direct' : `position d’il y a ${Math.round(seen / 60)} min`;
+    return el('div', { class: 'courier-card' },
+      el('div', { class: 'courier-av' }, vehicleIcon(c.vehicle)),
+      el('div', { style: 'flex:1;min-width:0' }, el('div', { class: 't', text: displayName(c.name) }),
+        el('div', { class: 'm', text: `Votre livreur · ${VEHICLE_LABEL[c.vehicle] || ''} · ${fresh}` })),
+      c.phone ? el('a', { class: 'circ', href: `tel:${c.phone}`, 'aria-label': `Appeler ${displayName(c.name)}` }, I('phone')) : null);
+  }
+  if (o.searching_courier) {
+    return el('div', { class: 'courier-card searching' }, el('span', { class: 'search-dot', 'aria-hidden': 'true' }),
+      el('span', { text: 'Recherche d’un livreur à proximité…' }));
+  }
+  return null;
+}
+
+function trackView(o, r, host, onCancel) {
   const s = statusOf(o);
   const failed = s.step < 0;
   const k = restoKey(r);
   const pick = isPickupOrder(o);
   const where = [r.quartier, r.address_hint].filter(Boolean).join(', ');
+  const c = o.courier;
+  const mapMessage = pick ? `Retrait au restaurant${where ? ` : ${where}` : ''}`
+    : c ? `${displayName(c.name)} ${VEHICLE_LABEL[c.vehicle] || ''} · ${o.status === 'IN_DELIVERY' ? 'en route vers vous' : 'en route vers le restaurant'}`
+      : o.searching_courier ? 'Recherche d’un livreur…' : 'Suivi de votre livraison';
   return [
     el('div', { class: 'trackw' },
-      el('div', { class: 'gmap', 'aria-label': pick ? 'Carte du restaurant' : 'Carte de la livraison' }),
-      el('div', { class: 'track-message m', text: pick ? `Retrait au restaurant${where ? ` : ${where}` : ''}` : 'Position du livreur en direct : bientôt disponible.' }),
+      host,
+      el('div', { class: 'track-message m', text: mapMessage }),
       el('div', { style: 'position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;z-index:3' }, el('a', { class: 'circ w', href: '#/orders', 'aria-label': 'Mes commandes' }, I('back')))),
     el('div', { class: 'tsheet', 'aria-live': 'polite' },
       el('div', { class: 'grab' }),
@@ -1412,13 +1562,14 @@ function trackView(o, r, onCancel) {
         el('div', null, el('div', { style: 'font:800 22px Inter,sans-serif;letter-spacing:-.02em', text: s.title }), el('div', { class: 'm', text: s.text })),
         el('span', { class: 'chip', style: `background:${s.chip};cursor:default`, text: s.label })),
       !failed ? [
-        el('div', { class: 'steps' }, stepLabels(o).map((_, i) => el('i', { class: i < s.step ? 'on' : '' }))),
+        el('div', { class: 'steps', style: `grid-template-columns:repeat(${stepLabels(o).length},1fr)` }, stepLabels(o).map((_, i) => el('i', { class: i < s.step ? 'on' : '' }))),
         el('div', { class: 'm fl sp', style: 'font-size:11px' }, stepLabels(o).map((l) => el('span', { text: l }))),
       ] : null,
       el('div', { class: 'fl', style: 'gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' },
         el('div', { class: 'av', text: initials(r.name) }),
-        el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: pick ? `Commande n°${o.id} · à emporter` : `Commande n°${o.id} · position du livreur en direct bientôt` })),
+        el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: pick ? `Commande n°${o.id} · à emporter` : `Commande n°${o.id} · livraison` })),
         pick && hasPoint(r) ? el('a', { class: 'chip', href: directionsUrl(r.latitude, r.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire') : null),
+      courierCard(o),
       !failed ? el('div', { class: 'code' }, pick ? 'Code à présenter au comptoir : ' : 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
       el('div', { class: 't', style: 'margin:16px 0 4px' }, 'Détail'),
       o.items.map((it) => el('div', { class: 'fl', style: 'gap:10px;padding:6px 0' },
@@ -1449,48 +1600,56 @@ async function renderOrder(id, alive) {
   setView(el('div', { class: 'skel', style: 'height:330px;border-radius:0' }), el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:160px;margin-top:16px' })));
   let r = null;
   let timer = null;
-  let trackMap = null;
-  let renderVersion = 0;
-  let lastOrder = '';
+  // La carte est créée une fois et garde son élément : seuls le livreur et son trajet bougent.
+  const host = el('div', { class: 'gmap', 'aria-label': 'Carte de suivi' });
+  let track = null;
+  let mapState = 'none';
+  let latest = null;
+  let lastSig = '';
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
-  onCleanup(() => { stop(); renderVersion++; if (trackMap) trackMap.remove(); });
+  onCleanup(() => { stop(); mapState = 'closed'; if (track) track.remove(); track = null; });
+  const cancel = async () => {
+    const ok = await confirmSheet({ title: 'Annuler la commande ?', text: "L'annulation est possible tant que le restaurant n'a pas accepté.", ok: 'Oui, annuler', cancel: 'Non, garder' });
+    if (!ok) return;
+    try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { phone } }); toast('Commande annulée'); draw(); } catch (err) { toast(err.message, 'info'); }
+  };
   const draw = async () => {
     try {
       const o = await api(`/orders/${id}?phone=${encodeURIComponent(phone)}`);
       if (!alive()) return stop();
       if (!r) r = await restaurantMeta(o);
       if (!alive()) return stop();
-      const signature = JSON.stringify(o);
-      if (signature === lastOrder) { if (TERMINAL.includes(o.status)) stop(); return; }
-      lastOrder = signature;
-      const version = ++renderVersion;
-      if (trackMap) { trackMap.remove(); trackMap = null; }
-      setView(trackView(o, r, async () => {
-        const ok = await confirmSheet({ title: 'Annuler la commande ?', text: "L'annulation est possible tant que le restaurant n'a pas accepté.", ok: 'Oui, annuler', cancel: 'Non, garder' });
-        if (!ok) return;
-        try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { phone } }); toast('Commande annulée'); draw(); } catch (err) { toast(err.message, 'info'); }
-      }));
-      const host = main.querySelector('.trackw .gmap');
-      // Livraison : le point choisi par le client. Retrait : le restaurant où passer.
-      const pick = isPickupOrder(o);
-      const point = pick ? (hasPoint(r) ? r : null) : (hasPoint(o) ? o : null);
-      if (point) {
-        WEMap.create(host, [point.longitude, point.latitude]).then(({ map, lib }) => {
-          if (!alive() || version !== renderVersion) { map.remove(); return; }
-          trackMap = map;
-          const label = pick ? `${displayName(r.name)} : retrait ici` : 'Point de livraison choisi (quartier parfois approximatif)';
-          new lib.Marker({ color: '#d74331' }).setLngLat([point.longitude, point.latitude]).setPopup(new lib.Popup({ offset: 25 }).setText(label)).addTo(map);
-        }).catch((error) => {
-          if (alive() && version === renderVersion) host.replaceChildren(alertBox(error.message, true));
-        });
+      latest = o;
+      // L'écran n'est redessiné qu'au changement d'étape ; la position du livreur, elle, met juste la carte à jour.
+      const { courier, ...rest } = o;
+      const sig = JSON.stringify({ ...rest, courier: courier && { name: courier.name, vehicle: courier.vehicle, phone: courier.phone, picked_up_at: courier.picked_up_at, seen: Boolean(courier.position) } });
+      if (sig !== lastSig) {
+        lastSig = sig;
+        setView(trackView(o, r, host, cancel));
+        if (track) track.resize();
       } else {
-        host.replaceChildren(alertBox(pick ? 'Position du restaurant indisponible.' : 'Adresse de livraison indisponible pour cette commande.', true));
+        const card = main.querySelector('.courier-card');
+        const fresh = courierCard(o);
+        if (card && fresh) card.replaceWith(fresh);
+      }
+      if (mapState === 'none') {
+        mapState = 'creating';
+        createTrackMap(host, o, r).then((t) => {
+          if (mapState === 'closed' || !alive()) { t.remove(); return; }
+          track = t;
+          mapState = 'ready';
+          t.update(latest);
+        }).catch((error) => {
+          if (mapState === 'closed' || !alive()) return;
+          mapState = 'failed';
+          host.replaceChildren(alertBox(error.message, true));
+        });
+      } else if (track) {
+        track.update(o);
       }
       if (TERMINAL.includes(o.status)) stop();
     } catch (e) {
       if (!alive()) return stop();
-      renderVersion++;
-      if (trackMap) { trackMap.remove(); trackMap = null; }
       setView(topbar(`Commande n°${id}`, { back: '#/orders' }), el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn', type: 'button', onclick: () => route() }, 'Réessayer')));
       stop();
     }
@@ -1713,7 +1872,7 @@ async function renderSearch(alive) {
       dishes.length ? [el('div', { class: 't pad', style: 'margin:16px 0 2px' }, `Plats · ${dishes.length}`),
         el('div', { class: 'list' }, dishes.map(({ item, menu }) => el('button', { type: 'button', onclick: () => { rememberSearch(q); if (item.available && menu.is_open) openItem(item, menu, updateCartBadge); else location.hash = `#/r/${menu.id}`; } },
           el('div', { style: 'width:40px' }, F(dishKey(item.name, restoKey(menu)), 40)),
-          el('span', { class: 'grow' }, el('div', null, highlight(item.name, q)), el('div', { class: 'm', text: `${displayName(menu.name)}${!item.available ? ' · Rupture' : ''}` })),
+          el('span', { class: 'grow' }, el('div', null, highlight(item.name, q)), el('div', { class: 'm', text: `${displayName(menu.name)}${!item.available ? ` · ${unavailableText(item)}` : ''}` })),
           el('b', { text: fmtF(item.price) }))))] : null,
       loaded && !restos.length && !dishes.length && !googleOn()
         ? el('div', { class: 'pad', style: 'margin-top:16px' }, alertBox(googleError || 'La recherche Google est indisponible. Réessayez plus tard.', true))
@@ -2510,7 +2669,13 @@ function renderAccount() {
         : row('user', 'Se connecter', 'Avec votre adresse e-mail', () => { location.hash = '#/connexion'; }),
       row('pin', 'Ville', origin ? `${cityOf(origin).name} · ${origin.label}` : 'Non choisie', () => zoneSheet((origin && origin.city) || 'ouaga'), el('span', { class: 'chip', style: 'font-size:11px', text: 'Changer' })),
       row('globe', 'Langue', 'Français · Mooré et Dioula bientôt', () => infoSheet('Langue', [['Français', 'Langue actuelle de l’application.'], ['Mooré', 'Traduction en préparation.'], ['Dioula', 'Traduction en préparation.']])),
+      row('bag', 'Mes commandes', (() => {
+        const n = Object.keys(store.get('we_orders', {})).length;
+        return n ? `${n} commande${n > 1 ? 's' : ''} passée${n > 1 ? 's' : ''} sur cet appareil · suivi et historique` : 'Suivi et historique de vos commandes';
+      })(), () => { location.hash = '#/orders'; }),
       row('heart', 'Mes favoris', 'Restaurants enregistrés sur cet appareil', () => { location.hash = '#/favorites'; }),
+      row('moto', 'Espace livreur', 'Livrer avec Winged Eats : courses près de vous', () => { location.href = '../courier/'; }),
+      row('store', 'Espace restaurateur', 'Gérer votre restaurant, votre menu et vos commandes', () => { location.href = '../partner/'; }),
       row('help', 'Aide', null, () => infoSheet('Aide', HELP)),
       row('gear', 'Paramètres', 'Confidentialité, données, à propos', () => infoSheet('Paramètres', PRIVACY, el('button', {
         class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)',

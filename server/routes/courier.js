@@ -1,0 +1,61 @@
+'use strict';
+
+// Espace livreur : connexion par code, mise en ligne, position GPS, courses.
+
+const express = require('express');
+const couriers = require('../services/couriers');
+const { ApiError } = require('../errors');
+
+const router = express.Router();
+let loginAttempts = [];
+
+function requireCourier(req, res, next) {
+  const header = req.headers.authorization || '';
+  const courier = couriers.findByCode(req.db, header.startsWith('Bearer ') ? header.slice(7) : '');
+  if (!courier) return next(new ApiError(401, 'Code livreur invalide'));
+  couriers.markSeen(req.db, courier);
+  req.courier = courier;
+  return next();
+}
+
+router.post('/login', (req, res) => {
+  const now = Date.now();
+  loginAttempts = loginAttempts.filter((t) => now - t < 60000);
+  if (loginAttempts.length >= 20) throw new ApiError(429, 'Trop de tentatives. Réessayez dans une minute.');
+  loginAttempts.push(now);
+  const courier = couriers.findByCode(req.db, (req.body || {}).code);
+  if (!courier) throw new ApiError(401, 'Code livreur invalide');
+  couriers.markSeen(req.db, courier);
+  res.json({ id: courier.id, name: courier.name, vehicle: courier.vehicle });
+});
+
+router.use(requireCourier);
+
+// Profil, position connue et course en cours (s'il y en a une).
+router.get('/me', (req, res) => {
+  res.json(couriers.profile(req.db, req.courier));
+});
+router.patch('/me', (req, res) => {
+  res.json(couriers.setOnline(req.db, req.courier, (req.body || {}).is_online));
+});
+router.post('/position', (req, res) => {
+  res.json(couriers.updatePosition(req.db, req.courier, req.body));
+});
+
+router.get('/deliveries', (req, res) => {
+  res.json(couriers.availableDeliveries(req.db, req.courier));
+});
+router.post('/deliveries/:id/accept', (req, res) => {
+  res.json(couriers.acceptDelivery(req.db, req.courier, Number(req.params.id)));
+});
+router.post('/deliveries/:id/release', (req, res) => {
+  res.json(couriers.releaseDelivery(req.db, req.courier, Number(req.params.id)));
+});
+router.post('/deliveries/:id/pickup', (req, res) => {
+  res.json(couriers.markPickedUp(req.db, req.courier, Number(req.params.id)));
+});
+router.post('/deliveries/:id/deliver', (req, res) => {
+  res.json(couriers.completeDelivery(req.db, req.courier, Number(req.params.id), (req.body || {}).code));
+});
+
+module.exports = router;

@@ -16,6 +16,13 @@ function partnerPresent(lastSeenAt, minutes = PARTNER_PRESENCE_MINUTES, now = Da
 // Ouvert pour les clients = interrupteur sur « Ouvert » ET restaurateur connecté.
 const isReceiving = (row) => row.is_open === 1 && partnerPresent(row.last_seen_at);
 
+// Plat disponible : interrupteur sur « Disponible », ou heure de retour annoncée déjà passée.
+function isItemAvailable(row, now = Date.now()) {
+  if (row.available === 1) return true;
+  const back = row.available_at ? Date.parse(row.available_at) : NaN;
+  return Number.isFinite(back) && back <= now;
+}
+
 function listRestaurants(db, origin) {
   const rows = db.prepare(`SELECT id, name, category, quartier, address_hint, latitude, longitude,
       opening_hours, prep_minutes, is_open, delivery_enabled, pickup_enabled, last_seen_at FROM restaurants ORDER BY name`).all();
@@ -60,8 +67,10 @@ function getRestaurantMenu(db, restaurantId, { partner = false } = {}) {
 
   const categories = db.prepare('SELECT id, name FROM menu_categories WHERE restaurant_id = ? AND archived = 0 ORDER BY position, id')
     .all(restaurantId);
-  const items = db.prepare(`SELECT id, category_id, name, description, price, available
-      FROM menu_items WHERE restaurant_id = ? AND archived = 0 ORDER BY id`).all(restaurantId);
+  const items = db.prepare(`SELECT i.id, i.category_id, i.name, i.description, i.price, i.available, i.unavailable_reason, i.available_at,
+      p.updated_at AS photo_version
+      FROM menu_items i LEFT JOIN item_photos p ON p.item_id = i.id
+      WHERE i.restaurant_id = ? AND i.archived = 0 ORDER BY i.id`).all(restaurantId);
   const groups = db.prepare(`SELECT g.id, g.item_id, g.name, g.required, g.max_choices
       FROM option_groups g JOIN menu_items i ON i.id = g.item_id
       WHERE i.restaurant_id = ? AND i.archived = 0 ORDER BY g.id`).all(restaurantId);
@@ -95,18 +104,26 @@ function getRestaurantMenu(db, restaurantId, { partner = false } = {}) {
       name: c.name,
       items: items
         .filter((i) => i.category_id === c.id)
-        .map((i) => ({
-          id: i.id,
-          name: i.name,
-          description: i.description,
-          price: i.price,
-          available: i.available === 1,
-          option_groups: groupsByItem.get(i.id) || [],
-        })),
+        .map((i) => {
+          const available = isItemAvailable(i);
+          return {
+            id: i.id,
+            name: i.name,
+            description: i.description,
+            price: i.price,
+            available,
+            // Indisponible : raison et heure de retour annoncées par le restaurateur (facultatives).
+            unavailable_reason: available ? null : i.unavailable_reason,
+            available_at: available ? null : i.available_at,
+            // Adresse versionnée : une nouvelle photo change l'adresse, le cache du téléphone suit.
+            photo_url: i.photo_version ? `/api/photos/items/${i.id}?v=${encodeURIComponent(i.photo_version)}` : null,
+            option_groups: groupsByItem.get(i.id) || [],
+          };
+        }),
     })).filter((c) => partner || c.items.length > 0),
   };
   if (partner) menu.last_seen_at = lastSeen;
   return menu;
 }
 
-module.exports = { listRestaurants, getRestaurantMenu, partnerPresent, isReceiving };
+module.exports = { listRestaurants, getRestaurantMenu, partnerPresent, isReceiving, isItemAvailable };

@@ -163,6 +163,8 @@ function updateItem(db, restaurantId, itemId, body) {
   return transaction(db, () => {
     db.prepare('UPDATE menu_items SET category_id = ?, name = ?, description = ?, price = ?, available = ? WHERE id = ?')
       .run(item.category_id, item.name, item.description, item.price, item.available ? 1 : 0, itemId);
+    // Plat remis disponible depuis l'éditeur : la raison et l'heure de retour n'ont plus lieu d'être.
+    if (item.available) db.prepare('UPDATE menu_items SET unavailable_reason = NULL, available_at = NULL WHERE id = ?').run(itemId);
     // Les options sont supprimées avec leur groupe (ON DELETE CASCADE).
     db.prepare('DELETE FROM option_groups WHERE item_id = ?').run(itemId);
     insertGroups(db, itemId, item.option_groups);
@@ -170,11 +172,65 @@ function updateItem(db, restaurantId, itemId, body) {
   });
 }
 
-function setItemAvailability(db, restaurantId, itemId, available) {
-  if (typeof available !== 'boolean') throw new ApiError(400, 'available doit être un booléen');
+// Disponibilité : { available, reason?, available_at? }. Un plat indisponible peut annoncer une raison
+// (« Épuisé », « En cuisson »…) et une heure de retour : il redevient disponible tout seul à cette heure.
+const MAX_RETURN_MS = 7 * 24 * 60 * 60 * 1000;
+function setItemAvailability(db, restaurantId, itemId, body, now = Date.now()) {
+  const b = body && typeof body === 'object' ? body : {};
+  if (typeof b.available !== 'boolean') throw new ApiError(400, 'available doit être un booléen');
   ownItem(db, restaurantId, itemId);
-  db.prepare('UPDATE menu_items SET available = ? WHERE id = ?').run(available ? 1 : 0, itemId);
-  return { id: itemId, available };
+  if (b.available) {
+    db.prepare('UPDATE menu_items SET available = 1, unavailable_reason = NULL, available_at = NULL WHERE id = ?').run(itemId);
+    return { id: itemId, available: true, unavailable_reason: null, available_at: null };
+  }
+  const reason = text(b.reason, 'Raison', 100, { required: false });
+  let availableAt = null;
+  if (b.available_at !== undefined && b.available_at !== null && b.available_at !== '') {
+    const t = typeof b.available_at === 'string' ? Date.parse(b.available_at) : NaN;
+    if (!Number.isFinite(t) || t <= now || t > now + MAX_RETURN_MS) {
+      throw new ApiError(400, 'Heure de retour invalide : dans le futur, et dans les 7 jours');
+    }
+    availableAt = new Date(t).toISOString();
+  }
+  db.prepare('UPDATE menu_items SET available = 0, unavailable_reason = ?, available_at = ? WHERE id = ?').run(reason, availableAt, itemId);
+  return { id: itemId, available: false, unavailable_reason: reason, available_at: availableAt };
+}
+
+// ---------------------------------------------------------------------
+// Photos des plats
+// ---------------------------------------------------------------------
+
+const MAX_PHOTO_BYTES = 600 * 1024;
+// On vérifie le contenu réel du fichier, pas seulement le type annoncé.
+function photoType(buffer) {
+  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+  if (buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buffer.length > 12 && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function savePhoto(db, restaurantId, itemId, buffer) {
+  ownItem(db, restaurantId, itemId);
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw new ApiError(400, 'Photo manquante');
+  if (buffer.length > MAX_PHOTO_BYTES) throw new ApiError(413, 'Photo trop lourde (600 Ko au plus)');
+  const mime = photoType(buffer);
+  if (!mime) throw new ApiError(415, 'Format de photo non pris en charge (JPEG, PNG ou WebP)');
+  db.prepare(`INSERT INTO item_photos (item_id, mime, data, updated_at) VALUES (?, ?, ?, strftime('%Y-%m-%d %H:%M:%f', 'now'))
+    ON CONFLICT(item_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at`).run(itemId, mime, buffer);
+  return { id: itemId, photo: true };
+}
+
+function deletePhoto(db, restaurantId, itemId) {
+  ownItem(db, restaurantId, itemId);
+  db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(itemId);
+  return { id: itemId, photo: false };
+}
+
+// Photo publique d'un plat encore au menu.
+function getPhoto(db, itemId) {
+  if (!Number.isSafeInteger(itemId)) return null;
+  return db.prepare(`SELECT p.mime, p.data FROM item_photos p JOIN menu_items i ON i.id = p.item_id
+    WHERE p.item_id = ? AND i.archived = 0`).get(itemId) || null;
 }
 
 function archiveItem(db, restaurantId, itemId) {
@@ -185,4 +241,5 @@ function archiveItem(db, restaurantId, itemId) {
 
 module.exports = {
   createCategory, renameCategory, archiveCategory, createItem, updateItem, setItemAvailability, archiveItem, validateGroups, LIMITS,
+  savePhoto, deletePhoto, getPhoto, MAX_PHOTO_BYTES,
 };

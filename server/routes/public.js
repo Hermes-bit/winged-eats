@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { listRestaurants, getRestaurantMenu } = require('../services/catalog');
+const { getPhoto } = require('../services/menu');
 const orders = require('../services/orders');
 const { ApiError } = require('../errors');
 
@@ -41,6 +42,16 @@ router.get('/restaurants/:id', (req, res) => {
   const menu = getRestaurantMenu(req.db, Number(req.params.id));
   if (!menu) throw new ApiError(404, 'Restaurant introuvable');
   res.json(menu);
+});
+
+// Photo d'un plat. L'adresse contient sa version (?v=) : le téléphone peut la garder en cache une semaine.
+router.get('/photos/items/:id', (req, res) => {
+  const photo = getPhoto(req.db, Number(req.params.id));
+  if (!photo) throw new ApiError(404, 'Photo introuvable');
+  res.set('Content-Type', photo.mime);
+  res.set('Cache-Control', 'public, max-age=604800, immutable');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.send(Buffer.from(photo.data));
 });
 
 router.post('/orders', (req, res) => {

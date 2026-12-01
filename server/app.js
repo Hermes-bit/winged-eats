@@ -5,6 +5,7 @@ const express = require('express');
 const { ApiError } = require('./errors');
 const publicRoutes = require('./routes/public');
 const partnerRoutes = require('./routes/partner');
+const courierRoutes = require('./routes/courier');
 const { createPlacesRouter } = require('./routes/places');
 const { createPlacesService } = require('./services/places');
 const { createCuration } = require('./services/curation');
@@ -41,6 +42,7 @@ function createApp(db, options = {}) {
   });
 
   app.use('/api/partner', partnerRoutes);
+  app.use('/api/courier', courierRoutes);
   app.use('/api/admin', createAdminRouter(places, curation));
   app.use('/api', createPlacesRouter(places, options.google || config.GOOGLE, curation));
   app.use('/api', publicRoutes);
@@ -50,6 +52,7 @@ function createApp(db, options = {}) {
   app.use('/client', express.static(path.join(webRoot, 'client')));
   app.use('/partner', express.static(path.join(webRoot, 'partner')));
   app.use('/admin', express.static(path.join(webRoot, 'admin')));
+  app.use('/courier', express.static(path.join(webRoot, 'courier')));
   app.use('/shared', express.static(path.join(webRoot, 'shared')));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Route introuvable' }));
@@ -62,6 +65,9 @@ function createApp(db, options = {}) {
     }
     if (err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'JSON invalide' });
+    }
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Envoi trop volumineux' });
     }
     console.error(err);
     return res.status(500).json({ error: 'Erreur interne' });

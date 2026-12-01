@@ -78,8 +78,17 @@ router.post('/items', (req, res) => {
 router.put('/items/:id', (req, res) => {
   res.json(menu.updateItem(req.db, req.restaurant.id, Number(req.params.id), req.body));
 });
+// Disponibilité : { available, reason?, available_at? } (raison et heure de retour facultatives).
 router.patch('/items/:id', (req, res) => {
-  res.json(menu.setItemAvailability(req.db, req.restaurant.id, Number(req.params.id), (req.body || {}).available));
+  res.json(menu.setItemAvailability(req.db, req.restaurant.id, Number(req.params.id), req.body));
+});
+// Photo du plat : image brute (JPEG, PNG ou WebP), réduite au préalable par le téléphone.
+const photoBody = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: menu.MAX_PHOTO_BYTES });
+router.put('/items/:id/photo', photoBody, (req, res) => {
+  res.json(menu.savePhoto(req.db, req.restaurant.id, Number(req.params.id), Buffer.isBuffer(req.body) ? req.body : null));
+});
+router.delete('/items/:id/photo', (req, res) => {
+  res.json(menu.deletePhoto(req.db, req.restaurant.id, Number(req.params.id)));
 });
 router.delete('/items/:id', (req, res) => {
   res.json(menu.archiveItem(req.db, req.restaurant.id, Number(req.params.id)));

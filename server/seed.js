@@ -177,4 +177,20 @@ function seedDemoData(db) {
   return created;
 }
 
-module.exports = { seedDemoData, hashCode, randomCode };
+// Livreurs de démonstration (un à moto, une en voiture), créés si aucun livreur n'existe.
+const DEMO_COURIERS = [
+  { name: 'Issa (démo)', phone: '+22670000101', vehicle: 'MOTO' },
+  { name: 'Awa (démo)', phone: '+22670000102', vehicle: 'CAR' },
+];
+function seedDemoCouriers(db) {
+  const { count } = db.prepare('SELECT COUNT(*) AS count FROM couriers').get();
+  if (count > 0) return [];
+  return DEMO_COURIERS.map((c) => {
+    const code = randomCode();
+    const id = Number(db.prepare('INSERT INTO couriers (name, phone, vehicle, code_hash) VALUES (?, ?, ?, ?)')
+      .run(c.name, c.phone, c.vehicle, hashCode(code)).lastInsertRowid);
+    return { id, name: c.name, vehicle: c.vehicle, courier_code: code };
+  });
+}
+
+module.exports = { seedDemoData, seedDemoCouriers, hashCode, randomCode };

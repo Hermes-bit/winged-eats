@@ -4,17 +4,25 @@ const crypto = require('crypto');
 const { DELIVERY, PICKUP, DEFAULT_COMMISSION_RATE, PICKUP_CODE_DIGITS } = require('../config');
 const { distanceKm, deliveryFee } = require('./geo');
 const { ApiError } = require('../errors');
-const { isReceiving } = require('./catalog');
+const { isReceiving, isItemAvailable } = require('./catalog');
 
+// Commande prête (READY) :
+// - retrait : remise au client au comptoir → DELIVERED ;
+// - livraison par le livreur du restaurant (sans application) → DELIVERED ;
+// - livraison par un livreur Winged Eats → IN_DELIVERY ; c'est lui qui confirme ensuite la remise
+//   (DELIVERED) avec le code du client, depuis son espace livreur.
 const TRANSITIONS = {
   PENDING: ['ACCEPTED', 'REFUSED', 'CANCELLED'],
   ACCEPTED: ['PREPARING', 'CANCELLED'],
   PREPARING: ['READY'],
-  READY: ['DELIVERED'],
+  READY: ['IN_DELIVERY', 'DELIVERED'],
+  IN_DELIVERY: ['DELIVERED'],
 };
-const ACTIVE_STATUSES = ['PENDING', 'ACCEPTED', 'PREPARING', 'READY'];
-// READY → DELIVERED signifie « remise au client » : par le livreur (DELIVERY) ou au comptoir (PICKUP).
+const ACTIVE_STATUSES = ['PENDING', 'ACCEPTED', 'PREPARING', 'READY', 'IN_DELIVERY'];
+// Statuts pendant lesquels un livreur Winged Eats suit la commande (position visible du client).
+const COURIER_STATUSES = ['ACCEPTED', 'PREPARING', 'READY', 'IN_DELIVERY'];
 const FULFILLMENTS = ['DELIVERY', 'PICKUP'];
+const TRAIL_POINTS = 400;
 const MAX_QUANTITY = 20;
 const MAX_LINES = 30;
 
@@ -43,9 +51,29 @@ function requireCoordinates(body) {
   return { latitude: lat, longitude: lon };
 }
 
+// Livreur Winged Eats affecté : identité, véhicule, position en direct et (pour le client) trajet parcouru.
+function courierInfo(db, row, { trail = false } = {}) {
+  if (!row.courier_id) return null;
+  const c = db.prepare('SELECT name, phone, vehicle, latitude, longitude, heading, position_at FROM couriers WHERE id = ?').get(row.courier_id);
+  if (!c) return null;
+  const info = { name: c.name, phone: c.phone, vehicle: c.vehicle, assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null };
+  // La position n'est partagée que pendant la course.
+  if (COURIER_STATUSES.includes(row.status) && c.latitude !== null && c.longitude !== null) {
+    info.position = { latitude: c.latitude, longitude: c.longitude, heading: c.heading, at: c.position_at };
+  }
+  if (trail) {
+    info.trail = COURIER_STATUSES.includes(row.status)
+      ? db.prepare(`SELECT latitude, longitude FROM (SELECT id, latitude, longitude FROM courier_positions WHERE order_id = ?
+          ORDER BY id DESC LIMIT ${TRAIL_POINTS}) ORDER BY id`).all(row.id).map((p) => [p.latitude, p.longitude])
+      : [];
+  }
+  return info;
+}
+
 function formatOrder(db, row, { internal = false } = {}) {
   const items = db.prepare(`SELECT item_name, unit_price, quantity, options_label, line_total
     FROM order_items WHERE order_id = ? ORDER BY id`).all(row.id);
+  const restaurant = db.prepare('SELECT name, quartier, address_hint, latitude, longitude FROM restaurants WHERE id = ?').get(row.restaurant_id);
   const order = {
     id: row.id,
     restaurant_id: row.restaurant_id,
@@ -65,6 +93,11 @@ function formatOrder(db, row, { internal = false } = {}) {
     created_at: row.created_at,
     updated_at: row.updated_at,
     items,
+    // Position du restaurant : point de départ de la course sur la carte de suivi.
+    restaurant: restaurant || null,
+    courier: courierInfo(db, row, { trail: !internal }),
+    // Livraison acceptée par le restaurant, mais aucun livreur Winged Eats ne l'a encore prise.
+    searching_courier: row.fulfillment === 'DELIVERY' && !row.courier_id && ['ACCEPTED', 'PREPARING', 'READY'].includes(row.status),
   };
   if (internal) {
     order.commission = row.commission;
@@ -126,7 +159,7 @@ function createOrder(db, body) {
 
     const item = db.prepare('SELECT * FROM menu_items WHERE id = ? AND restaurant_id = ? AND archived = 0').get(itemId, restaurantId);
     if (!item) throw new ApiError(400, `Article ${itemId} absent de ce restaurant`);
-    if (item.available !== 1) throw new ApiError(409, `${item.name} est en rupture`);
+    if (!isItemAvailable(item)) throw new ApiError(409, `${item.name} est indisponible pour le moment`);
 
     const groups = db.prepare('SELECT * FROM option_groups WHERE item_id = ?').all(itemId);
     const options = db.prepare(`SELECT o.* FROM options o JOIN option_groups g ON g.id = o.group_id
@@ -215,7 +248,21 @@ function updatePartnerOrderStatus(db, restaurantId, id, nextStatus) {
   if (!allowed.includes(nextStatus)) {
     throw new ApiError(409, `Transition interdite : ${row.status} → ${nextStatus}`);
   }
-  db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(nextStatus, id);
+  // Règles du restaurant face au livreur Winged Eats.
+  if (nextStatus === 'IN_DELIVERY' && (row.fulfillment !== 'DELIVERY' || !row.courier_id)) {
+    throw new ApiError(409, 'Aucun livreur Winged Eats n’a pris cette commande');
+  }
+  if (nextStatus === 'DELIVERED' && row.status === 'READY' && row.courier_id) {
+    throw new ApiError(409, 'Un livreur a pris cette commande : remettez-la-lui, il confirmera la livraison avec le code du client');
+  }
+  if (nextStatus === 'DELIVERED' && row.status === 'IN_DELIVERY') {
+    throw new ApiError(409, 'Le livreur confirme lui-même la livraison avec le code du client');
+  }
+  if (nextStatus === 'IN_DELIVERY') {
+    db.prepare("UPDATE orders SET status = 'IN_DELIVERY', picked_up_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
+  } else {
+    db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(nextStatus, id);
+  }
   return formatOrder(db, getOrderRow(db, id), { internal: true });
 }
 
@@ -226,5 +273,8 @@ module.exports = {
   listPartnerOrders,
   updatePartnerOrderStatus,
   normalizePhone,
+  formatOrder,
+  getOrderRow,
   TRANSITIONS,
+  COURIER_STATUSES,
 };

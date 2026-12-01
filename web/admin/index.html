@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>Administration · Winged Eats</title>
-  <link rel="stylesheet" href="style.css?v=3">
-  <script src="app.js?v=3" defer></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script src="app.js?v=4" defer></script>
 </head>
 <body>
   <header><div class="brand">Winged <span>Eats</span><small>ADMINISTRATION</small></div><button id="logout" class="secondary" hidden>Déconnexion</button></header>
@@ -48,6 +48,27 @@
           </form>
         </details>
         <div id="partners-list" class="partners-list"></div>
+      </section>
+
+      <section class="panel partners">
+        <p class="eyebrow">LIVREURS</p>
+        <h2>Comptes des livreurs</h2>
+        <p>Créez le compte d’un livreur : il se connecte avec son code sur l’espace livreur (/courier/), se met en ligne et accepte les courses proches. Les clients le suivent en direct sur la carte (moto ou voiture).</p>
+        <div id="new-courier-code" class="code-box" role="status" hidden></div>
+        <details id="courier-form-box">
+          <summary>Ajouter un livreur</summary>
+          <form id="courier-form" class="partner-form" novalidate>
+            <label>Nom<input name="name" maxlength="60" required placeholder="Ex. Issa Ouédraogo"></label>
+            <label>Téléphone<input name="phone" required placeholder="Ex. 70 00 00 00" inputmode="tel"></label>
+            <fieldset class="modes"><legend>Véhicule</legend>
+              <label class="check"><input name="vehicle" type="radio" value="MOTO" checked> Moto</label>
+              <label class="check"><input name="vehicle" type="radio" value="CAR"> Voiture</label>
+            </fieldset>
+            <button type="submit">Créer le compte et son code</button>
+            <p id="courier-error" class="form-error" role="alert"></p>
+          </form>
+        </details>
+        <div id="couriers-list" class="partners-list"></div>
       </section>
 
       <p class="eyebrow" style="margin-top:34px">QUALITÉ DU CATALOGUE</p>
