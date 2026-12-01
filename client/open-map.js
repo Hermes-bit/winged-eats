@@ -46,14 +46,16 @@
     return loading;
   }
 
-  async function create(container, center) {
+  // `attribution` : mention ajoutée à celles de la carte (ex. service d'itinéraires et son lien).
+  // `compact` : mentions repliées derrière un bouton (i), pour les petites cartes.
+  async function create(container, center, { attribution = null, compact = false } = {}) {
     const lib = await load();
     const map = new lib.Map({
       container,
       style: 'https://tiles.openfreemap.org/styles/liberty',
       center,
       zoom: 13,
-      attributionControl: true,
+      attributionControl: attribution || compact ? { compact: true, ...(attribution ? { customAttribution: attribution } : {}) } : true,
     });
     try {
       await new Promise((resolve, reject) => {
