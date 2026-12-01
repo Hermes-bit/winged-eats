@@ -54,7 +54,12 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
   sans restaurateur connecté. Son interrupteur Ouvert/Fermé reste utilisable pour tester « Fermé ».
   L'admin (« Ouvert 24h/24 · test ») et son espace restaurateur l'indiquent. Les autres restaurants
   gardent la règle normale.
+- Livreurs de test (Issa, Awa) utilisables depuis l'étranger : loin de Ouagadougou (plus de 50 km
+  de tout restaurant), leur véhicule est placé à Ouaga. Ils voient les courses, reçoivent les
+  notifications, et « Simuler le trajet » les fait rouler. Les vrais livreurs gardent leur GPS.
 ### Corrigé
+- Les livreurs de test ne voyaient aucune course quand leur téléphone était hors du Burkina (règle
+  des 8 km autour de leur position réelle).
 - Espace pro : les téléphones chargent bien la dernière version (numéro de fichier oublié en 0.7.0).
 
 ## 0.7.0 · 01/12/2026

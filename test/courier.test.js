@@ -177,3 +177,33 @@ test('abandon avant récupération, codes limités, retrait non proposé aux liv
   assert.equal((await call('POST', `/api/courier/deliveries/${pickup.data.id}/accept`, undefined, other.auth)).status, 409);
   assert.equal((await call('POST', '/api/courier/position', { latitude: 'nord', longitude: 2 }, other.auth)).status, 400);
 });
+
+test('livreur de test loin de Ouaga (Europe) : placé à Ouaga pour voir les courses ; vrai livreur inchangé', async () => {
+  const PARIS = { latitude: 48.8566, longitude: 2.3522 };
+  const testeur = await newCourier('Testeur (démo)', 'MOTO');
+  const vrai = await newCourier('Paul', 'CAR');
+  for (const c of [testeur, vrai]) assert.equal((await call('PATCH', '/api/courier/me', { is_online: true }, c.auth)).status, 200);
+  const order = await acceptedDelivery('76 00 11 22');
+
+  // Le livreur de test envoie sa vraie position (Paris) : il est placé au centre de Ouaga.
+  const sent = (await call('POST', '/api/courier/position', PARIS, testeur.auth)).data;
+  assert.ok(sent.test_position, 'le serveur signale la position de test');
+  assert.ok(Math.abs(sent.test_position.latitude - 12.37) < 0.01 && Math.abs(sent.test_position.longitude + 1.52) < 0.01);
+  const seen = (await call('GET', '/api/courier/deliveries', undefined, testeur.auth)).data;
+  assert.ok(seen.deliveries.some((d) => d.id === order.id), 'il voit la course de Chez Maman Rose');
+  assert.ok(seen.deliveries.find((d) => d.id === order.id).pickup_km < 8);
+
+  // Un vrai livreur garde sa vraie position : trop loin, il ne voit rien.
+  const real = (await call('POST', '/api/courier/position', PARIS, vrai.auth)).data;
+  assert.equal(real.test_position, undefined);
+  assert.equal((await call('GET', '/api/courier/me', undefined, vrai.auth)).data.position.latitude, PARIS.latitude);
+  assert.deepEqual((await call('GET', '/api/courier/deliveries', undefined, vrai.auth)).data.deliveries, []);
+
+  // « Simuler le trajet » le fait rouler dans Ouaga ; un nouveau point GPS de Paris ne le renvoie pas au départ.
+  const moved = (await call('POST', '/api/courier/position', { latitude: 12.3662, longitude: -1.5112 }, testeur.auth)).data;
+  assert.equal(moved.test_position, undefined);
+  assert.deepEqual((await call('POST', '/api/courier/position', PARIS, testeur.auth)).data.test_position, { latitude: 12.3662, longitude: -1.5112 });
+  const me = (await call('GET', '/api/courier/me', undefined, testeur.auth)).data;
+  assert.deepEqual([me.position.latitude, me.position.longitude], [12.3662, -1.5112]);
+  assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/accept`, undefined, testeur.auth)).status, 200);
+});

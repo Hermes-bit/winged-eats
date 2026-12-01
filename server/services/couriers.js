@@ -12,7 +12,7 @@
 // Pendant la course, ses positions sont enregistrées : c'est le trajet affiché au client.
 
 const { ApiError } = require('../errors');
-const { hashCode, randomCode, testCode } = require('../seed');
+const { hashCode, randomCode, testCode, isDemoName } = require('../seed');
 const { distanceKm } = require('./geo');
 const { partnerPresent } = require('./catalog');
 const { normalizePhone, getOrderRow, COURIER_STATUSES } = require('./orders');
@@ -25,6 +25,10 @@ const TRAIL_LIMIT = 400;
 // Un point de trajet toutes les 4 s au plus, ou dès 15 m parcourus.
 const TRAIL_MIN_MS = 4000;
 const TRAIL_MIN_KM = 0.015;
+// Livreur de test (démo) qui essaie l'application loin du Burkina, depuis l'Europe par exemple : sa
+// position réelle est remplacée par une position de test à Ouagadougou, pour qu'il voie les courses.
+const TEST_AREA_KM = 50;
+const TEST_SPOT = { latitude: 12.3700, longitude: -1.5200 }; // centre de Ouagadougou
 
 const placeholders = (list) => list.map(() => '?').join(',');
 const sqlTime = (s) => (s ? Date.parse(`${String(s).replace(' ', 'T')}Z`) : NaN);
@@ -136,14 +140,34 @@ function setOnline(db, courier, online) {
   return { is_online: online };
 }
 
+// À moins de TEST_AREA_KM d'un restaurant partenaire (ou aucun restaurant enregistré).
+function nearService(db, latitude, longitude) {
+  const rows = db.prepare('SELECT latitude, longitude FROM restaurants').all();
+  return !rows.length || rows.some((r) => distanceKm(latitude, longitude, r.latitude, r.longitude) <= TEST_AREA_KM);
+}
+
+// Position de test : celle qu'il a déjà à Ouaga (après « Simuler le trajet » par exemple), sinon le
+// centre-ville, décalé de quelques centaines de mètres par livreur pour ne pas les superposer.
+function testPosition(db, courier) {
+  if (courier.latitude !== null && nearService(db, courier.latitude, courier.longitude)) {
+    return { latitude: courier.latitude, longitude: courier.longitude };
+  }
+  return { latitude: TEST_SPOT.latitude + 0.003 * (courier.id % 3), longitude: TEST_SPOT.longitude + 0.003 * (courier.id % 2) };
+}
+
 function updatePosition(db, courier, body, now = Date.now()) {
   const b = body || {};
-  const latitude = Number(b.latitude);
-  const longitude = Number(b.longitude);
+  let latitude = Number(b.latitude);
+  let longitude = Number(b.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
     throw new ApiError(400, 'Position GPS invalide');
   }
-  const heading = Number.isFinite(Number(b.heading)) && b.heading !== null ? ((Number(b.heading) % 360) + 360) % 360 : null;
+  let heading = Number.isFinite(Number(b.heading)) && b.heading !== null ? ((Number(b.heading) % 360) + 360) % 360 : null;
+  const substituted = isDemoName(courier.name) && !nearService(db, latitude, longitude);
+  if (substituted) {
+    ({ latitude, longitude } = testPosition(db, courier));
+    heading = null;
+  }
   db.prepare("UPDATE couriers SET latitude = ?, longitude = ?, heading = ?, position_at = datetime('now') WHERE id = ?")
     .run(latitude, longitude, heading, courier.id);
 
@@ -158,7 +182,8 @@ function updatePosition(db, courier, body, now = Date.now()) {
         (SELECT id FROM courier_positions WHERE order_id = ? ORDER BY id DESC LIMIT ${TRAIL_LIMIT})`).run(active.id, active.id);
     }
   }
-  return { ok: true, tracking: Boolean(active) };
+  // `test_position` : l'application du livreur de test arrête son GPS et affiche cette position.
+  return { ok: true, tracking: Boolean(active), ...(substituted ? { test_position: { latitude, longitude } } : {}) };
 }
 
 // ---------------------------------------------------------------------

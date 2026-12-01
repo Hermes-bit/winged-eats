@@ -2659,7 +2659,7 @@ function loadPro() {
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
     const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=6' });
-    const script = el('script', { src: 'pro.js?v=3' });
+    const script = el('script', { src: 'pro.js?v=4' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);

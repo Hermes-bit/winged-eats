@@ -992,6 +992,8 @@
     let watchId = null;
     let lastSent = 0;
     let lastPos = null;
+    // Livreur de test loin de Ouagadougou : le serveur l'a placé à Ouaga, le vrai GPS est arrêté.
+    let testMode = false;
     let simulation = null;
     let map = null;
     let mapDeliveryId = null;
@@ -1052,11 +1054,19 @@
       updateMap();
       if (!force && Date.now() - lastSent < SEND_EVERY_MS) return;
       lastSent = Date.now();
-      try { await api('/position', { method: 'POST', body: { latitude, longitude, heading } }); } catch { /* réessai à la prochaine position */ }
+      let r;
+      try { r = await api('/position', { method: 'POST', body: { latitude, longitude, heading } }); } catch { return; /* réessai à la prochaine position */ }
+      if (r && r.test_position) {
+        if (!testMode) toast('Vous êtes loin de Ouagadougou : votre véhicule est placé à Ouaga pour les tests');
+        testMode = true;
+        stopGps();
+        lastPos = r.test_position;
+        updateMap();
+      }
     }
 
     function startGps() {
-      if (watchId !== null || simulation || !('geolocation' in navigator)) return;
+      if (testMode || watchId !== null || simulation || !('geolocation' in navigator)) return;
       watchId = navigator.geolocation.watchPosition(
         (p) => { document.body.dataset.gps = 'ok'; sendPosition(p.coords.latitude, p.coords.longitude, p.coords.heading); },
         () => { document.body.dataset.gps = 'denied'; },
@@ -1095,6 +1105,7 @@
       localStorage.removeItem(KEY);
       stopGps();
       stopSimulation();
+      testMode = false;
       if (timer) clearInterval(timer);
       timer = null;
       if (map) { map.map.remove(); map = null; }
@@ -1182,6 +1193,8 @@
       if (offersSeen && ids.some((i) => !offersSeen.has(i))) { ring(); toast('Nouvelle course près de vous'); }
       offersSeen = new Set(ids);
       fill(body,
+        testMode ? el('div', { class: 'note' }, el('b', { text: 'Position de test. ' }),
+          'Vous êtes loin de Ouagadougou : votre véhicule est placé à Ouaga pour voir les courses. « Simuler le trajet » le fait rouler.') : null,
         pushNote(),
         el('h2', { style: 'margin-top:16px', text: data.deliveries.length ? `Courses disponibles · ${data.deliveries.length}` : 'En attente de courses…' }),
         data.deliveries.length ? null : el('p', { class: 'muted', text: 'Les livraisons acceptées par un restaurant à moins de 8 km apparaîtront ici. Gardez cette page ouverte.' }),

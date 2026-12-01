@@ -24,7 +24,7 @@ Chaque plat peut avoir une **photo** (prise avec le téléphone ou choisie dans 
 4. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
 5. Chez le client, le livreur saisit le **code à 4 chiffres** du client pour terminer la livraison (5 essais au plus) et encaisse en espèces.
 
-Sans livreur Winged Eats, le restaurant peut toujours confier la commande à son propre livreur. Les comptes « Démo » (`SEED_DEMO=1`) créent deux livreurs, Issa (moto) et Awa (voiture), avec un bouton « Simuler le trajet » pour essayer sans se déplacer.
+Sans livreur Winged Eats, le restaurant peut toujours confier la commande à son propre livreur. Les comptes « Démo » (`SEED_DEMO=1`) créent deux livreurs, Issa (moto) et Awa (voiture), avec un bouton « Simuler le trajet » pour essayer sans se déplacer. Depuis l'étranger (à plus de 50 km de tout restaurant), ces livreurs de test sont placés à Ouagadougou pour voir les courses.
 
 Dans l'application client, **Compte → Mes commandes** donne le suivi et l'historique des commandes passées sur l'appareil.
 
