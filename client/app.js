@@ -823,10 +823,37 @@ function renderVerificationPreview() {
 
 function chooseOrigin(origin, close) {
   store.set('we_origin', origin);
+  // Derniers quartiers choisis : proposés en premier la prochaine fois.
+  if (origin.label !== 'Ma position') {
+    const recent = store.get('we_recent_zones', []).filter((r) => !(r.city === origin.city && r.name === origin.label));
+    store.set('we_recent_zones', [{ name: origin.label, city: origin.city, latitude: origin.latitude, longitude: origin.longitude }, ...recent].slice(0, 5));
+  }
   if (close) close();
   toast(`Livraison à ${origin.label}`, 'pin');
   if (location.hash.startsWith('#/login')) location.hash = '#/';
   else route();
+}
+
+// Où livrer : on tape son quartier et l'application propose les quartiers qui correspondent (sans la
+// liste complète). Vide : les derniers quartiers choisis. Ou bien : la position du téléphone.
+function zoneSuggestions(city, query, limit = 8) {
+  const found = [];
+  for (const z of city.zones) {
+    let best = null;
+    for (const name of [z.name, ...(z.aliases || [])]) {
+      const f = fold(name);
+      const score = f.startsWith(query) ? 0 : f.split(/[\s'’-]+/).some((w) => w.startsWith(query)) ? 1 : f.includes(query) ? 2 : null;
+      if (score !== null && (!best || score < best.score)) best = { score, via: name === z.name ? null : name };
+    }
+    if (best) found.push({ zone: z, ...best });
+  }
+  return found.sort((a, b) => a.score - b.score || a.zone.name.localeCompare(b.zone.name, 'fr')).slice(0, limit);
+}
+// Partie tapée en gras dans la suggestion.
+function markMatch(text, query) {
+  const i = query ? fold(text).indexOf(query) : -1;
+  if (i < 0) return text;
+  return [text.slice(0, i), el('b', { text: text.slice(i, i + query.length) }), text.slice(i + query.length)];
 }
 
 function zoneSheet(cityKey, message) {
@@ -834,41 +861,58 @@ function zoneSheet(cityKey, message) {
   const current = store.get('we_origin', null);
   openSheet((close) => {
     const err = el('div', null, message ? alertBox(message) : null);
-    const gps = el('button', { class: 'btn', type: 'button' }, I('loc'), 'Utiliser ma position');
+    const gps = el('button', { class: 'btn lt', type: 'button' }, I('loc'), 'Utiliser ma position');
     gps.onclick = () => {
-      if (!navigator.geolocation) { fill(err, alertBox("La géolocalisation n'est pas disponible. Choisissez un quartier.")); return; }
+      if (!navigator.geolocation) { fill(err, alertBox("La géolocalisation n'est pas disponible. Tapez votre quartier.")); return; }
       gps.disabled = true;
       navigator.geolocation.getCurrentPosition(
         (pos) => chooseOrigin({ label: 'Ma position', city: cityKey, latitude: pos.coords.latitude, longitude: pos.coords.longitude }, close),
-        () => { gps.disabled = false; fill(err, alertBox('Position refusée. Choisissez un quartier.')); },
+        () => { gps.disabled = false; fill(err, alertBox('Position refusée. Tapez votre quartier.')); },
         { timeout: 10000 });
     };
-    const list = el('div', { class: 'list', style: 'margin:0 -16px' });
-    const status = el('p', { class: 'm', 'aria-live': 'polite' });
-    const filter = el('input', { type: 'search', placeholder: 'Rechercher un quartier', 'aria-label': 'Rechercher un quartier', maxlength: 80, class: 'zone-filter' });
-    function showZones() {
-      const query = fold(filter.value.trim());
-      const zones = city.zones.filter((z) => [z.name, ...(z.aliases || [])].some((name) => fold(name).includes(query)));
-      fill(list, zones.map((z) => el('button', {
-        type: 'button', onclick: () => chooseOrigin({ label: z.name, city: cityKey, latitude: z.latitude, longitude: z.longitude }, close),
-      }, el('span', { class: 'circ' }, I(current && current.city === cityKey && current.label === z.name ? 'check' : 'pin')), el('span', { class: 'grow', text: z.name }), I('right'))));
-      status.textContent = zones.length ? `${zones.length} quartier${zones.length > 1 ? 's' : ''}` : 'Aucun quartier trouvé. Vous pouvez utiliser votre position.';
+    const list = el('div', { class: 'list zone-suggest', style: 'margin:0 -16px', role: 'listbox', 'aria-label': 'Quartiers proposés' });
+    const status = el('p', { class: 'm zone-status', 'aria-live': 'polite' });
+    const input = el('input', {
+      type: 'search', placeholder: 'Tapez votre quartier…', 'aria-label': 'Votre quartier', maxlength: 80,
+      class: 'zone-filter', autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'go',
+    });
+    const pick = (z) => chooseOrigin({ label: z.name, city: cityKey, latitude: z.latitude, longitude: z.longitude }, close);
+    const option = (z, query, via) => el('button', { type: 'button', role: 'option', onclick: () => pick(z) },
+      el('span', { class: 'circ' }, I(current && current.city === cityKey && current.label === z.name ? 'check' : 'pin')),
+      el('span', { class: 'grow' }, markMatch(z.name, query), via ? el('span', { class: 'm' }, ' · ', markMatch(via, query)) : null),
+      I('right'));
+    function show() {
+      const query = fold(input.value.trim());
+      if (!query) {
+        const recent = store.get('we_recent_zones', []).filter((r) => r.city === cityKey).slice(0, 3);
+        fill(list, recent.length ? [el('div', { class: 'zone-head', text: 'Récents' }), recent.map((z) => option(z, ''))] : null);
+        status.textContent = recent.length ? '' : 'Tapez les premières lettres de votre quartier : les suggestions s’affichent.';
+        return;
+      }
+      const found = zoneSuggestions(city, query);
+      fill(list, found.map((f) => option(f.zone, query, f.via)));
+      status.textContent = found.length ? '' : 'Aucun quartier trouvé. Vérifiez l’orthographe, ou utilisez votre position.';
     }
-    filter.addEventListener('input', showZones);
-    showZones();
+    input.addEventListener('input', show);
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = zoneSuggestions(city, fold(input.value.trim()), 1)[0];
+      if (first) pick(first.zone);
+    });
+    show();
+    setTimeout(() => input.focus(), 260);
     return [
       el('button', { class: 'zone-drag-handle', type: 'button', 'aria-label': 'Fermer la fenêtre', onclick: close }, el('span', { class: 'grab' })),
       el('h2', { text: `Où livrer à ${city.name} ?` }),
-      el('p', { class: 'sub', text: 'Choisissez votre quartier ou utilisez votre position.' }),
       el('div', { class: 'seg', style: 'grid-template-columns:1fr 1fr;margin-bottom:12px' },
         Object.entries(CITIES).map(([k, c]) => el('button', { type: 'button', class: k === cityKey ? 'on' : '', onclick: () => { close(); setTimeout(() => zoneSheet(k), 220); } }, c.name))),
-      gps, err,
-      el('div', { class: 'divi', text: 'ou un quartier' }),
-      filter, status,
-      cityKey === 'ouaga' ? el('p', { class: 'm zone-source' }, 'Liste non exhaustive ; positions indicatives. Données complémentaires : ',
+      input, status, list, err,
+      el('div', { class: 'divi', text: 'ou' }),
+      gps,
+      cityKey === 'ouaga' ? el('p', { class: 'm zone-source' }, 'Positions indicatives. Données complémentaires : ',
         el('a', { href: 'https://www.geonames.org/', target: '_blank', rel: 'noopener noreferrer' }, 'GeoNames'),
         ' (', el('a', { href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener noreferrer' }, 'CC BY 4.0'), ').') : null,
-      list,
     ];
   }, { label: 'Adresse de livraison', swipeDown: true });
 }
@@ -2929,8 +2973,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=12' });
-    const script = el('script', { src: 'pro.js?v=10' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=13' });
+    const script = el('script', { src: 'pro.js?v=12' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -3043,7 +3087,7 @@ function renderAccount() {
               currentUser = null;
             } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
           }
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar'].forEach((k) => store.remove(k));
+          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
       }, 'Effacer les données de cet appareil')))),
@@ -3106,6 +3150,8 @@ function route() {
   closeAllSheets();
   window.scrollTo({ top: 0, behavior: 'instant' });
   const [a, b] = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
+  // Écran affiché : sur les grands écrans, les formulaires restent en colonne lisible au centre.
+  document.body.dataset.view = a || 'home';
   if (a === 'r' && b) return renderRestaurant(Number(b), alive);
   if (a === 'p' && b) return renderPlace(decodeURIComponent(b), alive);
   if (a === 'cart') return renderCart(alive);
@@ -3125,6 +3171,9 @@ function route() {
   return renderHome(alive);
 }
 
+// L'application remet elle-même chaque écran en haut : sans cela, Safari (iPhone) restaure l'ancienne
+// position de défilement à la réouverture, puis la page saute.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 document.querySelectorAll('#nb a').forEach((a) => a.prepend(I(a.dataset.i)));
 window.addEventListener('hashchange', () => {
   navCount += 1;

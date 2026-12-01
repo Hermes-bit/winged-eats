@@ -341,6 +341,15 @@
         }
       });
 
+      // Tablette : la barre latérale se place juste sous la barre du haut, quelle que soit sa hauteur
+      // (zone de l'heure et de la batterie sur iPad, texte agrandi…).
+      const head = root.querySelector('.rx-top');
+      const measure = () => root.querySelector('.rx')?.style.setProperty('--rx-head', `${head.offsetHeight}px`);
+      measure();
+      if (window.ResizeObserver) { shell.headObserver = new ResizeObserver(measure); shell.headObserver.observe(head, { box: 'border-box' }); }
+      window.addEventListener('resize', measure);
+      shell.unmeasure = () => window.removeEventListener('resize', measure);
+
       paintLogo();
       renderTabs();
       showTab(tab);
@@ -1061,7 +1070,7 @@
 
     return {
       mount(container) { root = container; tab = 'orders'; init(); },
-      stop() { stopTimer(); keepAwake(false); shell = null; document.title = 'Winged Eats'; },
+      stop() { stopTimer(); keepAwake(false); if (shell && shell.headObserver) shell.headObserver.disconnect(); if (shell && shell.unmeasure) shell.unmeasure(); shell = null; document.title = 'Winged Eats'; },
     };
   })();
 
@@ -1096,6 +1105,10 @@
     let mapDeliveryId = null;
     let screenKey = '';
     let offersSeen = null;
+    let headObserver = null;
+    let remeasure = () => {};
+    // Rotation de la tablette : la zone réservée en haut de l'écran change, la barre du haut aussi.
+    window.addEventListener('resize', () => remeasure());
 
     // ---------------------------------------------------------------------
     // Outils
@@ -1557,6 +1570,14 @@
       const running = tab === 'courses' && me.delivery;
       const body = el('main', { class: 'cx-body' });
       fill(root, el('div', { class: running ? 'cx running' : 'cx' }, topBar(), body, tabBar()));
+      // Tablette : la barre latérale se place juste sous la barre du haut, quelle que soit sa hauteur.
+      const head = root.querySelector('.cx-top');
+      const measure = () => root.querySelector('.cx')?.style.setProperty('--cx-head', `${head.offsetHeight}px`);
+      measure();
+      if (headObserver) headObserver.disconnect();
+      headObserver = window.ResizeObserver ? new ResizeObserver(measure) : null;
+      if (headObserver) headObserver.observe(head, { box: 'border-box' });
+      remeasure = measure;
       if (tab === 'gains') { dropMap(); return renderGains(body); }
       if (tab === 'profil') { dropMap(); return renderProfile(body); }
       if (me.delivery) return renderDelivery(body, me.delivery);
