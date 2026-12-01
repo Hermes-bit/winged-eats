@@ -56,7 +56,10 @@ router.get('/photos/items/:id', (req, res) => {
 
 router.post('/orders', (req, res) => {
   checkDemoRestaurant(req, (req.body || {}).restaurant_id);
-  res.status(201).json(orders.createOrder(req.db, req.body || {}));
+  const order = orders.createOrder(req.db, req.body || {});
+  // Le restaurant est prévenu sur ses téléphones (sans attendre l'envoi).
+  req.notifier.newOrder(req.db, order);
+  res.status(201).json(order);
 });
 
 router.get('/orders/:id', (req, res) => {

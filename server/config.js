@@ -33,11 +33,20 @@ module.exports = {
   PARTNER_PRESENCE_MINUTES: process.env.PARTNER_PRESENCE_MINUTES === undefined ? 15 : Number(process.env.PARTNER_PRESENCE_MINUTES),
   // Restaurants de démonstration (marqués « démo ») : SEED_DEMO=1 pour les créer et les afficher.
   SEED_DEMO: process.env.SEED_DEMO === '1',
+  // Codes fixes pour les comptes de test (démo), calculés à partir de ce secret. Sans lui, ils sont
+  // tirés au hasard à chaque création. L'admin les affiche (« Code de test »).
+  DEMO_CODE_SECRET: clean(process.env.DEMO_CODE_SECRET),
   DEFAULT_COMMISSION_RATE: 0.15,
   PICKUP_CODE_DIGITS: 4,
   // Tri des fiches Google : décisions dans un fichier versionné, administration en local seulement.
   CURATION_PATH: process.env.CURATION_PATH || path.join(__dirname, 'curation.json'),
   ADMIN_PASSWORD: clean(process.env.ADMIN_PASSWORD),
+  // Notifications Web Push (restaurateurs, livreurs). Clés à générer une fois : npx web-push generate-vapid-keys
+  VAPID: {
+    publicKey: clean(process.env.VAPID_PUBLIC_KEY),
+    privateKey: clean(process.env.VAPID_PRIVATE_KEY),
+    subject: clean(process.env.VAPID_SUBJECT),
+  },
 
   // Google Maps Platform (facultatif : sans clé, l'application fonctionne avec ses seules données).
   GOOGLE: {

@@ -288,6 +288,13 @@ function showCode(name, code) {
   box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+// Compte de test (démo) dont le code est fixe (DEMO_CODE_SECRET sur le serveur) : code toujours visible.
+function testCodeLine(code) {
+  const line = element('p', 'Code de test : ', 'small test-code');
+  line.append(element('b', code));
+  return line;
+}
+
 async function loadPartners() {
   try {
     const data = await request('/admin/partners');
@@ -301,6 +308,7 @@ async function loadPartners() {
       const info = element('div', null, 'grow');
       info.append(element('b', p.name),
         element('p', [p.category, p.quartier, `${p.dishes} plat${p.dishes > 1 ? 's' : ''}`, `${p.orders} commande${p.orders > 1 ? 's' : ''}`, ago(p.last_seen_at)].join(' · '), 'small'));
+      if (p.test_code) info.append(testCodeLine(p.test_code));
       const reset = element('button', 'Nouveau code', 'secondary');
       reset.type = 'button';
       reset.onclick = async () => {
@@ -368,6 +376,7 @@ async function loadCouriers() {
       const info = element('div', null, 'grow');
       info.append(element('b', c.name),
         element('p', [c.vehicle === 'CAR' ? 'Voiture' : 'Moto', c.phone, `${c.delivered} livraison${c.delivered > 1 ? 's' : ''}`, ago(c.last_seen_at)].join(' · '), 'small'));
+      if (c.test_code) info.append(testCodeLine(c.test_code));
       const reset = element('button', 'Nouveau code', 'secondary');
       reset.type = 'button';
       reset.onclick = async () => {

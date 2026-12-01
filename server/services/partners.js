@@ -4,7 +4,7 @@
 // Le code de connexion est montré une seule fois ; seule son empreinte (SHA-256) est enregistrée.
 
 const { ApiError } = require('../errors');
-const { hashCode, randomCode } = require('../seed');
+const { hashCode, randomCode, testCode } = require('../seed');
 const { partnerPresent } = require('./catalog');
 
 // Catégories proposées (les mêmes libellés que l'application client sait illustrer).
@@ -52,13 +52,15 @@ function validatePartner(body) {
   };
 }
 
-function listPartners(db) {
+// `codeSecret` : les comptes de test (démo) montrent leur code fixe, tant qu'il fonctionne.
+function listPartners(db, { codeSecret = null } = {}) {
   return db.prepare(`SELECT r.id, r.name, r.category, r.quartier, r.address_hint, r.latitude, r.longitude, r.opening_hours,
-      r.prep_minutes, r.is_open, r.delivery_enabled, r.pickup_enabled, r.last_seen_at, r.created_at,
+      r.prep_minutes, r.is_open, r.delivery_enabled, r.pickup_enabled, r.last_seen_at, r.created_at, r.partner_code_hash,
       (SELECT COUNT(*) FROM menu_items i WHERE i.restaurant_id = r.id AND i.archived = 0) AS dishes,
       (SELECT COUNT(*) FROM orders o WHERE o.restaurant_id = r.id) AS orders
-    FROM restaurants r ORDER BY r.name`).all().map((r) => ({
+    FROM restaurants r ORDER BY r.name`).all().map(({ partner_code_hash: hash, ...r }) => ({
     ...r,
+    test_code: testCode(codeSecret, 'restaurant', r.name, hash),
     is_open: r.is_open === 1,
     delivery_enabled: r.delivery_enabled === 1,
     pickup_enabled: r.pickup_enabled === 1,

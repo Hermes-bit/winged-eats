@@ -49,7 +49,7 @@ npm start
 - Restaurateurs et livreurs : dans l'application, **Compte → Espace pro** (code remis par l'administrateur). Les anciennes adresses `/partner/` et `/courier/` y redirigent.
 - Administration du tri des restaurants Google : http://localhost:3000/admin/ (mot de passe `ADMIN_PASSWORD`)
 
-Pour essayer la commande sans vrai restaurant, ajoutez `SEED_DEMO=1` dans `.env` : trois restaurants fictifs marqués « Démo » sont créés et leurs codes partenaires s'affichent une seule fois au démarrage.
+Pour essayer la commande sans vrai restaurant, ajoutez `SEED_DEMO=1` dans `.env` : trois restaurants fictifs et deux livreurs marqués « Démo » sont créés, et leurs codes s'affichent au démarrage. Avec `DEMO_CODE_SECRET` (un secret long, au hasard), ces codes sont **fixes** : ils restent les mêmes à chaque démarrage, même si la base est effacée, et l'admin les affiche (« Code de test »).
 
 ## Structure
 - `server/` : API Express, logique métier (prix, livraison et retrait, statuts), base SQLite.
@@ -102,11 +102,19 @@ Sans `ADMIN_PASSWORD` (cas du serveur en ligne), l'administration est fermée et
 - Site : https://hermes-bit.github.io/winged-eats/ (branche `gh-pages`, fichiers de `web/`).
 - Serveur : https://winged-eats-1.onrender.com (ce dépôt, `npm start`). Le site publié l'appelle pour les restaurants, les commandes et l'espace restaurateur.
 - Attention : sur l'offre gratuite de Render, le disque est effacé à chaque redémarrage. Une base SQLite y perdrait les commandes ; il faut un disque persistant ou une base hébergée avant de prendre de vraies commandes.
+- Variables du serveur Render : `SEED_DEMO=1`, `DEMO_CODE_SECRET` (codes de test fixes), `ADMIN_PASSWORD`, `VAPID_PUBLIC_KEY` et `VAPID_PRIVATE_KEY` (notifications), clés Google. Aucune n'est dans le dépôt.
+- Phase de test : les pages portent `noindex` (absentes des moteurs de recherche). À retirer au lancement public.
+
+## Façon de travailler
+- `main` est toujours publiable : Render déploie automatiquement chaque envoi sur `main`.
+- Chaque évolution se fait sur une branche (`fonction/inscriptions`, `correctif/…`), puis est fusionnée dans `main` quand les tests passent.
+- GitHub lance les tests à chaque envoi (`.github/workflows/tests.yml`) : coche verte = publiable.
+- Chaque version publiée est notée dans [CHANGELOG.md](CHANGELOG.md) et porte une étiquette Git (`v0.7.0`…).
 
 ## Limites actuelles
 - Paiement en espèces uniquement.
 - Distance à vol d'oiseau (pas d'itinéraire routier).
-- Restaurateurs : connexion par code, compte créé par l'administrateur ; pas encore de photos de plats ni d'inscription en libre-service.
+- Restaurateurs et livreurs : connexion par code, compte créé par l'administrateur ; pas encore d'inscription en libre-service.
 - Paiement dans l'application (Orange Money, Moov Money) : nécessite un contrat avec un agrégateur de paiement (CinetPay, Ligdicash…).
 - Clients : connexion par e-mail (Supabase) ; la connexion par téléphone +226 et SMS reste à faire.
 

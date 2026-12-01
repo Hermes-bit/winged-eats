@@ -1,0 +1,98 @@
+# Journal des versions de Winged Eats
+
+Chaque version publiée est notée ici, de la plus récente à la plus ancienne. Le numéro de version
+est aussi dans `package.json`, affiché dans l'application (Compte, en bas) et donné par le serveur
+(`/api/config`). Chaque version publiée porte une étiquette Git (`v0.7.0`…), visible sur GitHub.
+
+## Règles de numérotation : MAJEUR.MINEUR.CORRECTIF
+
+- **CORRECTIF** (0.7.0 → 0.7.1) : correction d'un défaut, sans nouvelle fonction.
+- **MINEUR** (0.7.0 → 0.8.0) : nouvelle fonction, compatible avec ce qui existe.
+- **MAJEUR** (0.9.0 → 1.0.0) : changement qui oblige à agir (ancienne application des stores à
+  mettre à jour, données à migrer à la main), ou lancement public.
+- Tant que Winged Eats est en test, les versions restent en **0.x**. La **1.0.0** sera la version
+  du lancement public (stores, vrais restaurants, base de données qui conserve les données).
+
+L'application des stores (enveloppe Flutter, `mobile/pubspec.yaml`) a son propre numéro, par
+exemple `1.0.0+1` : elle ne change que si son nom, son icône ou ses autorisations changent ; le
+reste (écrans, commandes, menus) est mis à jour en ligne sans passer par les stores. Le nombre
+après `+` augmente à chaque envoi à Google Play ou à l'App Store.
+
+## Façon de travailler
+
+- `main` est toujours publiable : Render déploie automatiquement chaque envoi sur `main`.
+- Chaque évolution se fait sur sa propre branche (`fonction/inscriptions`, `correctif/…`) et n'est
+  fusionnée dans `main` que lorsque les tests passent.
+- GitHub relance tous les tests à chaque envoi (onglet Actions) : coche verte = publiable.
+- Les secrets (clés Google, clés de notification, mots de passe) restent dans `.env` en local et
+  dans les variables de Render en ligne. Jamais dans le dépôt.
+
+## Publier une version
+
+1. `npm test` : tous les tests doivent passer.
+2. Ajouter la version en haut de ce journal (Ajouté, Modifié, Corrigé, Retiré) avec la date.
+3. Mettre le même numéro dans `package.json` (`npm version 0.8.0 --no-git-tag-version`).
+4. Enregistrer : `git commit -m "Version 0.8.0 : …"`, puis l'étiquette : `git tag -a v0.8.0 -m "…"`.
+5. Pousser : `git push origin main --follow-tags` ; Render redéploie le serveur, puis publier le site
+   (branche `gh-pages`).
+6. Vérifier en ligne : le bas de Compte affiche le nouveau numéro.
+7. En cas de problème : Render permet de relancer la version précédente ; dans Git, l'étiquette
+   précédente donne le code exact de chaque version.
+
+## Avant le lancement public (1.0.0)
+
+- Base de données qui conserve les données (aujourd'hui, le serveur gratuit efface tout à chaque
+  redémarrage).
+- Retirer `noindex` des pages (aujourd'hui, le site de test est exclu des moteurs de recherche).
+- Ne plus créer les comptes de démonstration (`SEED_DEMO` vide) ; mot de passe admin changé.
+
+---
+
+## 0.7.0 · 01/12/2026
+### Ajouté
+- Notifications aux restaurateurs : sonnerie et vibration à chaque nouvelle commande, y compris
+  téléphone verrouillé (notifications du téléphone, si le restaurateur les a autorisées).
+- Notifications aux livreurs proches (8 km) dès qu'un restaurant accepte une livraison, et de nouveau
+  si un livreur se désiste.
+- Bouton « Pas intéressé » : un livreur écarte une course qu'il ne veut pas faire.
+- Numéro de version affiché dans l'application et donné par le serveur ; ce journal des versions.
+- Tests automatiques sur GitHub à chaque envoi.
+### Corrigé
+- Codes de test en ligne : ils changeaient à chaque réveil du serveur gratuit. Ils sont désormais
+  fixes (`DEMO_CODE_SECRET`) et affichés dans l'admin.
+- Suppression d'un plat ou d'une photo depuis le site publié (méthode DELETE refusée).
+- Bouton « Activer » des notifications coupé sur téléphone.
+### Modifié
+- Site de test exclu des moteurs de recherche (`noindex`) jusqu'au lancement public.
+
+## 0.6.0 · 01/12/2026
+### Modifié
+- Une seule application : les espaces restaurateur et livreur sont dans Compte → Espace pro.
+  Les anciennes adresses `/partner/` et `/courier/` y redirigent.
+
+## 0.5.0 · 01/12/2026
+### Ajouté
+- Livreurs Winged Eats (moto ou voiture) : courses proches, acceptation, remise avec le code du
+  client. Suivi en direct du livreur sur la carte du client, avec son trajet.
+- Photos des plats ; plat indisponible avec raison et heure de retour.
+- Compte → Mes commandes.
+
+## 0.4.0 · 01/12/2026
+### Ajouté
+- Commande en livraison à domicile ou à emporter (retrait sur place).
+- Indicateur Ouvert / Fermé fondé sur la présence du restaurateur.
+- Menu saisi par le restaurateur ; comptes restaurateurs créés par l'administrateur.
+- Tri et nettoyage des fiches Google Maps ; administration du tri.
+- Application mobile Flutter (enveloppe de l'application web).
+
+## 0.3.0 · 28/11/2026
+### Ajouté
+- Restaurants réels de Google Maps, recherche par quartier, carte, favoris, connexion par e-mail.
+
+## 0.2.0 · 25/11/2026
+### Modifié
+- Design de la maquette appliqué à l'application.
+
+## 0.1.0 · 25/11/2026
+### Ajouté
+- Première version : commande de repas à Ouagadougou, espace restaurateur.

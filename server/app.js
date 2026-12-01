@@ -9,6 +9,7 @@ const courierRoutes = require('./routes/courier');
 const { createPlacesRouter } = require('./routes/places');
 const { createPlacesService } = require('./services/places');
 const { createCuration } = require('./services/curation');
+const { createNotifier } = require('./services/notify');
 const { createAdminRouter } = require('./routes/admin');
 const config = require('./config');
 
@@ -20,10 +21,13 @@ function createApp(db, options = {}) {
   const app = express();
   const places = options.places || createPlacesService(config.GOOGLE);
   const curation = options.curation || createCuration({ file: config.CURATION_PATH, adminPassword: config.ADMIN_PASSWORD });
+  const notifier = options.notifier || createNotifier(config.VAPID);
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
     req.db = db;
     req.hideDemo = Boolean(options.hideDemo);
+    req.demoCodeSecret = options.demoCodeSecret || null;
+    req.notifier = notifier;
     next();
   });
 
@@ -33,7 +37,7 @@ function createApp(db, options = {}) {
     res.vary('Origin');
     if (req.get('Origin') === PAGES_ORIGIN) {
       res.set('Access-Control-Allow-Origin', PAGES_ORIGIN);
-      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.set('Access-Control-Allow-Headers', 'Authorization, Content-Type');
       res.set('Access-Control-Max-Age', '600');
       if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -41,6 +45,8 @@ function createApp(db, options = {}) {
     return next();
   });
 
+  // Clé publique des notifications (le téléphone en a besoin pour s'abonner).
+  app.get('/api/push/key', (req, res) => res.json({ enabled: notifier.enabled, public_key: notifier.publicKey }));
   app.use('/api/partner', partnerRoutes);
   app.use('/api/courier', courierRoutes);
   app.use('/api/admin', createAdminRouter(places, curation));

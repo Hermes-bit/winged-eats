@@ -4,6 +4,7 @@ const express = require('express');
 const { ApiError } = require('../errors');
 const { publicCategories, categoryInfo } = require('../services/categories');
 const { dedupe } = require('../services/place-quality');
+const { version: APP_VERSION } = require('../../package.json');
 
 // Express 4 ne transmet pas les erreurs des fonctions async : on les redirige vers le gestionnaire commun.
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
@@ -62,6 +63,7 @@ function createPlacesRouter(places, google, curation) {
       },
       categories: publicCategories(),
       moderation: { excluded_osm_ids: curation.excludedOsmIds() },
+      version: APP_VERSION,
     });
   });
 

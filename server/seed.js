@@ -10,6 +10,23 @@ function randomCode() {
   return crypto.randomBytes(4).toString('hex').toUpperCase();
 }
 
+const isDemoName = (name) => /\(démo\)\s*$/i.test(name || '');
+
+// Code d'un compte de test (démo). Sans secret : tiré au hasard. Avec DEMO_CODE_SECRET : calculé à
+// partir du secret et du nom, donc identique à chaque démarrage, même sur un serveur dont la base
+// repart de zéro (offre gratuite de Render). Le secret reste dans les variables du serveur.
+function demoCode(secret, kind, name) {
+  if (!secret) return randomCode();
+  return crypto.createHmac('sha256', secret).update(`${kind}:${name}`).digest('hex').slice(0, 8).toUpperCase();
+}
+
+// Code fixe d'un compte de test, s'il fonctionne encore (« Nouveau code » dans l'admin le remplace).
+function testCode(secret, kind, name, storedHash) {
+  if (!secret || !isDemoName(name)) return null;
+  const code = demoCode(secret, kind, name);
+  return hashCode(code) === storedHash ? code : null;
+}
+
 // Données de démonstration. Noms, quartiers et coordonnées sont fictifs ou approximatifs :
 // à remplacer par l'import OpenStreetMap (priorité 2).
 const DEMO_RESTAURANTS = [
@@ -127,7 +144,7 @@ const DEMO_RESTAURANTS = [
 
 // Insère les restaurants de démonstration si la base est vide.
 // Retourne les codes partenaires en clair, une seule fois, pour être notés par l'opérateur.
-function seedDemoData(db) {
+function seedDemoData(db, { codeSecret = null } = {}) {
   const { count } = db.prepare('SELECT COUNT(*) AS count FROM restaurants').get();
   if (count > 0) return [];
 
@@ -135,7 +152,7 @@ function seedDemoData(db) {
   db.exec('BEGIN');
   try {
     for (const r of DEMO_RESTAURANTS) {
-      const code = randomCode();
+      const code = demoCode(codeSecret, 'restaurant', r.name);
       const info = db
         .prepare(`INSERT INTO restaurants
           (name, category, quartier, address_hint, latitude, longitude, opening_hours, prep_minutes, partner_code_hash)
@@ -182,15 +199,15 @@ const DEMO_COURIERS = [
   { name: 'Issa (démo)', phone: '+22670000101', vehicle: 'MOTO' },
   { name: 'Awa (démo)', phone: '+22670000102', vehicle: 'CAR' },
 ];
-function seedDemoCouriers(db) {
+function seedDemoCouriers(db, { codeSecret = null } = {}) {
   const { count } = db.prepare('SELECT COUNT(*) AS count FROM couriers').get();
   if (count > 0) return [];
   return DEMO_COURIERS.map((c) => {
-    const code = randomCode();
+    const code = demoCode(codeSecret, 'courier', c.name);
     const id = Number(db.prepare('INSERT INTO couriers (name, phone, vehicle, code_hash) VALUES (?, ?, ?, ?)')
       .run(c.name, c.phone, c.vehicle, hashCode(code)).lastInsertRowid);
     return { id, name: c.name, vehicle: c.vehicle, courier_code: code };
   });
 }
 
-module.exports = { seedDemoData, seedDemoCouriers, hashCode, randomCode };
+module.exports = { seedDemoData, seedDemoCouriers, hashCode, randomCode, demoCode, testCode, isDemoName };

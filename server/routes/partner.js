@@ -57,7 +57,18 @@ router.get('/orders', (req, res) => {
 
 router.post('/orders/:id/status', (req, res) => {
   const status = (req.body || {}).status;
-  res.json(orders.updatePartnerOrderStatus(req.db, req.restaurant.id, Number(req.params.id), status));
+  const order = orders.updatePartnerOrderStatus(req.db, req.restaurant.id, Number(req.params.id), status);
+  // Livraison acceptée : les livreurs proches sont prévenus qu'une course est à prendre.
+  if (status === 'ACCEPTED') req.notifier.deliveryAvailable(req.db, order.id);
+  res.json(order);
+});
+
+// Notifications sur les téléphones du restaurant (nouvelle commande).
+router.post('/push', (req, res) => {
+  res.json(req.notifier.subscribe(req.db, 'RESTAURANT', req.restaurant.id, (req.body || {}).subscription));
+});
+router.delete('/push', (req, res) => {
+  res.json(req.notifier.unsubscribe(req.db, 'RESTAURANT', req.restaurant.id, (req.body || {}).endpoint));
 });
 
 // Rubriques du menu.

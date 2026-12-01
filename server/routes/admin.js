@@ -72,7 +72,7 @@ function createAdminRouter(places, curation) {
 
   // Restaurants partenaires : comptes créés par l'administrateur, code de connexion montré une fois.
   router.get('/partners', (req, res) => {
-    res.json({ partners: partners.listPartners(req.db), categories: partners.PARTNER_CATEGORIES });
+    res.json({ partners: partners.listPartners(req.db, { codeSecret: req.demoCodeSecret }), categories: partners.PARTNER_CATEGORIES });
   });
   router.post('/partners', (req, res) => {
     res.status(201).json(partners.createPartner(req.db, req.body));
@@ -83,7 +83,7 @@ function createAdminRouter(places, curation) {
 
   // Livreurs : comptes créés par l'administrateur, code de connexion montré une fois.
   router.get('/couriers', (req, res) => {
-    res.json({ couriers: couriers.listCouriers(req.db) });
+    res.json({ couriers: couriers.listCouriers(req.db, { codeSecret: req.demoCodeSecret }) });
   });
   router.post('/couriers', (req, res) => {
     res.status(201).json(couriers.createCourier(req.db, req.body));

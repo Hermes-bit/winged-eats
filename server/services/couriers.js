@@ -12,7 +12,7 @@
 // Pendant la course, ses positions sont enregistrées : c'est le trajet affiché au client.
 
 const { ApiError } = require('../errors');
-const { hashCode, randomCode } = require('../seed');
+const { hashCode, randomCode, testCode } = require('../seed');
 const { distanceKm } = require('./geo');
 const { partnerPresent } = require('./catalog');
 const { normalizePhone, getOrderRow, COURIER_STATUSES } = require('./orders');
@@ -58,12 +58,17 @@ function createCourier(db, body) {
 
 const isOnline = (c) => c.is_online === 1 && partnerPresent(c.last_seen_at);
 
-function listCouriers(db) {
-  return db.prepare(`SELECT c.id, c.name, c.phone, c.vehicle, c.is_online, c.last_seen_at, c.created_at,
+// `codeSecret` : les comptes de test (démo) montrent leur code fixe, tant qu'il fonctionne.
+function listCouriers(db, { codeSecret = null } = {}) {
+  return db.prepare(`SELECT c.id, c.name, c.phone, c.vehicle, c.is_online, c.last_seen_at, c.created_at, c.code_hash,
       (SELECT o.id FROM orders o WHERE o.courier_id = c.id AND o.status IN (${placeholders(COURIER_STATUSES)}) ORDER BY o.id DESC LIMIT 1) AS active_order,
       (SELECT COUNT(*) FROM orders o WHERE o.courier_id = c.id AND o.status = 'DELIVERED') AS delivered
     FROM couriers c ORDER BY c.name`).all(...COURIER_STATUSES)
-    .map(({ is_online: online, ...c }) => ({ ...c, online: isOnline({ is_online: online, last_seen_at: c.last_seen_at }) }));
+    .map(({ is_online: online, code_hash: hash, ...c }) => ({
+      ...c,
+      online: isOnline({ is_online: online, last_seen_at: c.last_seen_at }),
+      test_code: testCode(codeSecret, 'courier', c.name, hash),
+    }));
 }
 
 function resetCourierCode(db, id) {
@@ -169,7 +174,8 @@ function availableDeliveries(db, courier) {
       (SELECT SUM(quantity) FROM order_items WHERE order_id = o.id) AS items_count
     FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
     WHERE o.fulfillment = 'DELIVERY' AND o.courier_id IS NULL AND o.status IN (${placeholders(OPEN_FOR_COURIER)})
-    ORDER BY o.id`).all(...OPEN_FOR_COURIER);
+      AND NOT EXISTS (SELECT 1 FROM courier_declines d WHERE d.order_id = o.id AND d.courier_id = ?)
+    ORDER BY o.id`).all(...OPEN_FOR_COURIER, courier.id);
   const deliveries = rows.map((o) => ({
     id: o.id,
     status: o.status,
@@ -211,6 +217,15 @@ function releaseDelivery(db, courier, orderId) {
   return { released: true };
 }
 
+// « Pas intéressé » : la course n'est plus proposée à ce livreur (les autres la voient toujours).
+function declineDelivery(db, courier, orderId) {
+  const row = Number.isSafeInteger(orderId) ? getOrderRow(db, orderId) : null;
+  if (!row || row.fulfillment !== 'DELIVERY') throw new ApiError(404, 'Course introuvable');
+  if (row.courier_id === courier.id) throw new ApiError(409, 'Vous avez accepté cette course : utilisez « Abandonner la course »');
+  db.prepare('INSERT OR IGNORE INTO courier_declines (order_id, courier_id) VALUES (?, ?)').run(orderId, courier.id);
+  return { declined: true };
+}
+
 function markPickedUp(db, courier, orderId) {
   const row = ownDelivery(db, courier, orderId);
   if (row.status !== 'READY') throw new ApiError(409, row.status === 'IN_DELIVERY' ? 'Commande déjà récupérée' : 'La commande n’est pas encore prête');
@@ -233,6 +248,6 @@ function completeDelivery(db, courier, orderId, code) {
 
 module.exports = {
   createCourier, listCouriers, resetCourierCode, findByCode, markSeen, profile, setOnline, updatePosition,
-  availableDeliveries, acceptDelivery, releaseDelivery, markPickedUp, completeDelivery,
+  availableDeliveries, acceptDelivery, releaseDelivery, declineDelivery, markPickedUp, completeDelivery,
   VEHICLES, SEARCH_RADIUS_KM, MAX_CODE_ATTEMPTS,
 };

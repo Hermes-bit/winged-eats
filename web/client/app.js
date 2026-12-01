@@ -2658,8 +2658,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=4' });
-    const script = el('script', { src: 'pro.js?v=1' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=6' });
+    const script = el('script', { src: 'pro.js?v=2' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -2737,7 +2737,7 @@ function renderAccount() {
         },
       }, 'Effacer les données de cet appareil')))),
     el('div', { class: 'fl', style: 'justify-content:center;gap:8px;margin:24px 0 8px' }, logo(28), el('b', { class: 'unb', text: 'Winged Eats' })),
-    el('p', { class: 'm', style: 'text-align:center', text: 'Ouagadougou · Bobo-Dioulasso · version MVP' }));
+    el('p', { class: 'm', style: 'text-align:center', text: `Ouagadougou · Bobo-Dioulasso · version ${appConfig.version || 'test'}` }));
 }
 const HELP = [
   ['Puis-je commander ?', 'Oui, chez les restaurants partenaires (badge « Livraison » ou « À emporter »). Les autres établissements, affichés depuis Google Maps, ne sont pas encore partenaires : vous pouvez les appeler depuis leur fiche.'],

@@ -88,6 +88,26 @@ CREATE TABLE IF NOT EXISTS courier_positions (
 );
 CREATE INDEX IF NOT EXISTS idx_courier_positions_order ON courier_positions(order_id, id);
 
+-- Téléphones à prévenir (notifications Web Push) : restaurateur ou livreur, un par appareil.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  role TEXT NOT NULL CHECK (role IN ('RESTAURANT', 'COURIER')),
+  owner_id INTEGER NOT NULL,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_push_owner ON push_subscriptions(role, owner_id);
+
+-- Courses qu'un livreur a écartées (« Pas intéressé ») : elles ne lui sont plus proposées.
+CREATE TABLE IF NOT EXISTS courier_declines (
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  courier_id INTEGER NOT NULL REFERENCES couriers(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (order_id, courier_id)
+);
+
 -- Variantes : un groupe (ex. "Accompagnement") contient des options (ex. "Frites", "Alloco +500").
 CREATE TABLE IF NOT EXISTS option_groups (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -49,7 +49,22 @@ router.post('/deliveries/:id/accept', (req, res) => {
   res.json(couriers.acceptDelivery(req.db, req.courier, Number(req.params.id)));
 });
 router.post('/deliveries/:id/release', (req, res) => {
-  res.json(couriers.releaseDelivery(req.db, req.courier, Number(req.params.id)));
+  const result = couriers.releaseDelivery(req.db, req.courier, Number(req.params.id));
+  // La course redevient disponible : les autres livreurs proches sont prévenus.
+  req.notifier.deliveryAvailable(req.db, Number(req.params.id), { exceptCourierId: req.courier.id });
+  res.json(result);
+});
+// « Pas intéressé » : la course n'est plus proposée à ce livreur.
+router.post('/deliveries/:id/decline', (req, res) => {
+  res.json(couriers.declineDelivery(req.db, req.courier, Number(req.params.id)));
+});
+
+// Notifications sur le téléphone du livreur (courses proches).
+router.post('/push', (req, res) => {
+  res.json(req.notifier.subscribe(req.db, 'COURIER', req.courier.id, (req.body || {}).subscription));
+});
+router.delete('/push', (req, res) => {
+  res.json(req.notifier.unsubscribe(req.db, 'COURIER', req.courier.id, (req.body || {}).endpoint));
 });
 router.post('/deliveries/:id/pickup', (req, res) => {
   res.json(couriers.markPickedUp(req.db, req.courier, Number(req.params.id)));

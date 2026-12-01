@@ -80,6 +80,7 @@ code { background: #f1ece7; padding: 1px 5px; border-radius: 5px; font-size: 12.
 .form-error { color: #a22d22; font-weight: 700; margin: 0; }
 .code-box { margin: 14px 0; padding: 16px; border-radius: 14px; background: #e3f4ea; color: #1e5c3a; }
 .code-box p { margin: 0; color: inherit; }
+.test-code b { font-family: "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; color: #12381f; }
 .code-box .code { display: block; margin: 8px 0; font: 800 30px "Cascadia Mono", Consolas, monospace; letter-spacing: .2em; color: #12381f; }
 .partners-list { margin-top: 10px; }
 .partner-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #e8e1db; }

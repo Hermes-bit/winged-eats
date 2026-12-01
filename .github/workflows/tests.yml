@@ -1,0 +1,23 @@
+# Tests automatiques : lancés par GitHub à chaque envoi (push) et à chaque demande de fusion (pull request).
+# Une coche verte à côté du commit sur GitHub = tous les tests passent ; une croix rouge = ne pas publier.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # 22 : version minimale (package.json → engines) ; 24 : version utilisée en développement.
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test

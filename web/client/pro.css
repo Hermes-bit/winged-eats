@@ -323,3 +323,7 @@ body.pro-mode #app { max-width: none; background: transparent; box-shadow: none;
   .pro-r .topbar .sublink { margin-left: 52px; }
   .pro-r .topbar .switch { margin-left: auto; }
 }
+/* Carte « Activer les notifications » : le bouton passe à la ligne sur téléphone. */
+.pro-r .presence-note.warn { flex-wrap: wrap; }
+.pro-r .presence-note .grow { flex: 1 1 220px; }
+.pro-r .presence-note .btn.sm { flex: none; margin-left: auto; }
