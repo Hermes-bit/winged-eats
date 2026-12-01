@@ -106,6 +106,13 @@ router.put('/logo', photoBody, (req, res) => {
 router.delete('/logo', (req, res) => {
   res.json(photos.deletePhoto(req.db, photos.KINDS.RESTAURANT, req.restaurant.id));
 });
+// Photo de couverture (en haut de la page du restaurant et sur sa carte dans la liste).
+router.put('/cover', photoBody, (req, res) => {
+  res.json(photos.savePhoto(req.db, photos.KINDS.COVER, req.restaurant.id, Buffer.isBuffer(req.body) ? req.body : null));
+});
+router.delete('/cover', (req, res) => {
+  res.json(photos.deletePhoto(req.db, photos.KINDS.COVER, req.restaurant.id));
+});
 router.delete('/items/:id/photo', (req, res) => {
   res.json(menu.deletePhoto(req.db, req.restaurant.id, Number(req.params.id)));
 });

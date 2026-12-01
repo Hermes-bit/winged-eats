@@ -63,9 +63,10 @@ CREATE TABLE IF NOT EXISTS item_photos (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Photos de profil des livreurs et logos des restaurants. Adresse publique : jeton aléatoire.
+-- Photos de profil des livreurs, logos et photos de couverture des restaurants. Adresse publique :
+-- jeton aléatoire.
 CREATE TABLE IF NOT EXISTS profile_photos (
-  kind TEXT NOT NULL CHECK (kind IN ('COURIER', 'RESTAURANT')),
+  kind TEXT NOT NULL CHECK (kind IN ('COURIER', 'RESTAURANT', 'COVER')),
   owner_id INTEGER NOT NULL,
   mime TEXT NOT NULL CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')),
   data BLOB NOT NULL,
@@ -220,6 +221,19 @@ function migrate(db) {
   if (!orders.has('picked_up_at')) db.exec('ALTER TABLE orders ADD COLUMN picked_up_at TEXT');
   if (!orders.has('code_attempts')) db.exec('ALTER TABLE orders ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
   if (!orders.has('accepted_at')) db.exec('ALTER TABLE orders ADD COLUMN accepted_at TEXT');
+  // Photos de couverture des restaurants (0.11.0) : la table créée en 0.10.0 n'acceptait que les
+  // photos de livreur et les logos. SQLite ne modifie pas une contrainte : on reconstruit la table.
+  const photos = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'profile_photos'").get();
+  if (photos && !photos.sql.includes("'COVER'")) {
+    db.exec('BEGIN');
+    try {
+      db.exec('ALTER TABLE profile_photos RENAME TO profile_photos_v1');
+      db.exec(photos.sql.replace('profile_photos_v1', 'profile_photos').replace("'RESTAURANT')", "'RESTAURANT', 'COVER')"));
+      db.exec('INSERT INTO profile_photos (kind, owner_id, mime, data, token, updated_at) SELECT kind, owner_id, mime, data, token, updated_at FROM profile_photos_v1');
+      db.exec('DROP TABLE profile_photos_v1');
+      db.exec('COMMIT');
+    } catch (err) { db.exec('ROLLBACK'); throw err; }
+  }
   // Index sur des colonnes ajoutées par migration : créés après elles.
   db.exec('CREATE INDEX IF NOT EXISTS idx_orders_courier ON orders(courier_id, status)');
 }

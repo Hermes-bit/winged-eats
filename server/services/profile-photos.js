@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const { ApiError } = require('../errors');
 const { photoType, MAX_PHOTO_BYTES } = require('./menu');
 
-const KINDS = { COURIER: 'COURIER', RESTAURANT: 'RESTAURANT' };
+const KINDS = { COURIER: 'COURIER', RESTAURANT: 'RESTAURANT', COVER: 'COVER' };
 const TOKEN = /^[0-9a-f]{32}$/;
 
 function savePhoto(db, kind, ownerId, buffer) {

@@ -30,7 +30,7 @@ function isItemAvailable(row, now = Date.now()) {
 function listRestaurants(db, origin) {
   const rows = db.prepare(`SELECT id, name, category, quartier, address_hint, latitude, longitude,
       opening_hours, prep_minutes, is_open, delivery_enabled, pickup_enabled, last_seen_at, always_open,
-      (SELECT token FROM profile_photos p WHERE p.kind = 'RESTAURANT' AND p.owner_id = restaurants.id) AS logo_token FROM restaurants ORDER BY name`).all();
+      (SELECT token FROM profile_photos p WHERE p.kind = 'RESTAURANT' AND p.owner_id = restaurants.id) AS logo_token, (SELECT token FROM profile_photos p WHERE p.kind = 'COVER' AND p.owner_id = restaurants.id) AS cover_token FROM restaurants ORDER BY name`).all();
 
   const result = rows.map((r) => {
     const restaurant = {
@@ -44,6 +44,7 @@ function listRestaurants(db, origin) {
       longitude: r.longitude,
       opening_hours: r.opening_hours,
       logo_url: logoUrl(r.logo_token),
+      cover_url: logoUrl(r.cover_token),
       prep_minutes: r.prep_minutes,
       is_open: isReceiving(r),
       delivery_enabled: r.delivery_enabled === 1,
@@ -69,7 +70,7 @@ function listRestaurants(db, origin) {
 function getRestaurantMenu(db, restaurantId, { partner = false } = {}) {
   const restaurant = db.prepare(`SELECT id, name, category, quartier, address_hint, latitude, longitude, opening_hours,
       prep_minutes, is_open, delivery_enabled, pickup_enabled, last_seen_at, always_open,
-      (SELECT token FROM profile_photos p WHERE p.kind = 'RESTAURANT' AND p.owner_id = restaurants.id) AS logo_token FROM restaurants WHERE id = ?`).get(restaurantId);
+      (SELECT token FROM profile_photos p WHERE p.kind = 'RESTAURANT' AND p.owner_id = restaurants.id) AS logo_token, (SELECT token FROM profile_photos p WHERE p.kind = 'COVER' AND p.owner_id = restaurants.id) AS cover_token FROM restaurants WHERE id = ?`).get(restaurantId);
   if (!restaurant) return null;
 
   const categories = db.prepare('SELECT id, name FROM menu_categories WHERE restaurant_id = ? AND archived = 0 ORDER BY position, id')
@@ -100,10 +101,11 @@ function getRestaurantMenu(db, restaurantId, { partner = false } = {}) {
     groupsByItem.set(g.item_id, list);
   }
 
-  const { last_seen_at: lastSeen, logo_token: logoToken, ...pub } = restaurant;
+  const { last_seen_at: lastSeen, logo_token: logoToken, cover_token: coverToken, ...pub } = restaurant;
   const menu = {
     ...pub,
     logo_url: logoUrl(logoToken),
+    cover_url: logoUrl(coverToken),
     is_open: partner ? restaurant.is_open === 1 : isReceiving(restaurant),
     always_open: restaurant.always_open === 1,
     delivery_enabled: restaurant.delivery_enabled === 1,

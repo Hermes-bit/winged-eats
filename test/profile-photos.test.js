@@ -88,3 +88,37 @@ test('logo du restaurant : visible dans la liste, le menu et l’espace restaura
   assert.equal((await call('DELETE', '/api/partner/logo', undefined, auth)).data.photo_url, null);
   assert.equal((await call('GET', `/api/restaurants/${rose.id}`)).data.logo_url, null);
 });
+
+test('photo de couverture du restaurant : envoi, liste et page du restaurant', async () => {
+  const auth = bearer(rose.partner_code);
+  assert.equal((await call('PUT', '/api/partner/cover', PNG)).status, 401);
+  const saved = await call('PUT', '/api/partner/cover', PNG, auth);
+  assert.equal(saved.status, 200);
+  const list = (await call('GET', `/api/restaurants?lat=${HOME.latitude}&lon=${HOME.longitude}`)).data;
+  assert.equal(list.find((r) => r.id === rose.id).cover_url, saved.data.photo_url);
+  assert.equal((await call('GET', `/api/restaurants/${rose.id}`)).data.cover_url, saved.data.photo_url);
+  assert.equal((await call('GET', '/api/partner/menu', undefined, auth)).data.cover_url, saved.data.photo_url);
+  assert.equal((await call('DELETE', '/api/partner/cover', undefined, auth)).data.photo_url, null);
+  assert.equal((await call('GET', `/api/restaurants/${rose.id}`)).data.cover_url, null);
+});
+
+test('base créée en 0.10.0 : la table des photos accepte les couvertures, les photos sont gardées', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { DatabaseSync } = require('node:sqlite');
+  const file = path.join(os.tmpdir(), `we-photos-${process.pid}-${Date.now()}.db`);
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE profile_photos (
+    kind TEXT NOT NULL CHECK (kind IN ('COURIER', 'RESTAURANT')), owner_id INTEGER NOT NULL,
+    mime TEXT NOT NULL CHECK (mime IN ('image/jpeg', 'image/png', 'image/webp')), data BLOB NOT NULL,
+    token TEXT NOT NULL UNIQUE, updated_at TEXT NOT NULL DEFAULT (datetime('now')), PRIMARY KEY (kind, owner_id))`);
+  old.prepare("INSERT INTO profile_photos (kind, owner_id, mime, data, token) VALUES ('COURIER', 7, 'image/png', ?, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')").run(PNG);
+  old.close();
+  const db2 = openDatabase(file);
+  try {
+    assert.equal(db2.prepare("SELECT COUNT(*) AS n FROM profile_photos WHERE kind = 'COURIER' AND owner_id = 7").get().n, 1, 'photo gardée');
+    db2.prepare("INSERT INTO profile_photos (kind, owner_id, mime, data, token) VALUES ('COVER', 1, 'image/png', ?, 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')").run(PNG);
+    assert.equal(db2.prepare("SELECT COUNT(*) AS n FROM profile_photos WHERE kind = 'COVER'").get().n, 1);
+  } finally { db2.close(); fs.rmSync(file, { force: true }); }
+});

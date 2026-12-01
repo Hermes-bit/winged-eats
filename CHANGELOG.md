@@ -50,6 +50,21 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.11.0 · 01/12/2026
+### Ajouté
+- Espace restaurateur façon application, sur téléphone et tablette : barre du haut (logo, nom,
+  Ouvert / Fermé), onglets Commandes, Menu et Restaurant (en bas sur téléphone, à gauche sur
+  tablette).
+- Onglet Restaurant : photo de couverture et logo à ajouter, changer ou retirer ; modes livraison
+  et retrait ; notifications ; mode client ; déconnexion.
+- Photo de couverture du restaurant : en haut de sa page et sur sa carte dans l'application, à la
+  place de l'illustration de sa catégorie.
+- Application client sur tablette : elle s'élargit (fini la colonne de téléphone au milieu),
+  rangées avec plus de restaurants, listes en grille, menu sur deux colonnes.
+### Modifié
+- Les modes livraison / retrait passent de l'onglet Menu à l'onglet Restaurant.
+- Base : la table des photos accepte les couvertures (mise à jour automatique, photos gardées).
+
 ## 0.10.0 · 01/12/2026
 ### Ajouté
 - Espace livreur façon application, sur téléphone et tablette : barre du haut (photo, nom, bouton

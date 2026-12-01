@@ -434,3 +434,64 @@ body.pro-mode #app { max-width: none; background: transparent; box-shadow: none;
   .pro-c .cx-sheet .grab { display: none; }
   .pro-c .toasts { bottom: calc(24px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------------------------------------------------------------------
+   Espace restaurateur façon application (0.11.0) : barre du haut (logo, nom, Ouvert / Fermé),
+   onglets Commandes / Menu / Restaurant en bas sur téléphone, à gauche sur tablette ;
+   onglet Restaurant avec photo de couverture et logo.
+   --------------------------------------------------------------------- */
+.pro-r .rx { min-height: 100dvh; }
+.pro-r .rx-top .topbar-row { max-width: 1120px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+.pro-r .rx-logo { overflow: hidden; }
+.pro-r .rx-logo.has-img { background: #fff; padding: 0; }
+.pro-r .rx-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pro-r .rx-main { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.pro-r .rx-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; justify-content: space-around; background: #fff; border-top: 1px solid var(--line); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+.pro-r .rx-tabs button { position: relative; flex: 1; max-width: 150px; display: grid; justify-items: center; gap: 2px; border: 0; background: none; padding: 7px 0; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; border-radius: 14px; }
+.pro-r .rx-tabs button svg { width: 24px; height: 24px; }
+.pro-r .rx-tabs button.on { color: var(--pri); background: #FDEDE8; }
+.pro-r .rx-tabs .cnt { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--pri); color: #fff; font-size: 11px; line-height: 20px; text-align: center; }
+.pro-r .toasts { bottom: calc(92px + env(safe-area-inset-bottom)); }
+.pro-r .rx-h { font-size: 24px; margin: 16px 0 12px; }
+.pro-r .rx-identity { background: #fff; border-radius: 22px; overflow: hidden; box-shadow: var(--sh-1), inset 0 0 0 1px var(--line-soft); margin-bottom: 14px; }
+.pro-r .rx-cover { position: relative; height: 190px; background: var(--surface-2); }
+.pro-r .rx-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pro-r .rx-cover-empty { width: 100%; height: 100%; display: grid; place-items: center; align-content: center; gap: 4px; border: 0; background: repeating-linear-gradient(135deg, #F4ECE4 0 14px, #EFE5DA 14px 28px); color: var(--ink-2); cursor: pointer; font: inherit; padding-bottom: 30px; }
+.pro-r .rx-cover-empty svg { width: 28px; height: 28px; }
+.pro-r .rx-cover-empty small { color: var(--muted); }
+.pro-r .rx-cover-actions { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 8px; }
+.pro-r .rx-cover-actions .btn.ghost { background: #fff; }
+.pro-r .rx-id-row { position: relative; display: flex; align-items: flex-end; gap: 14px; padding: 0 16px 6px; margin-top: -38px; }
+.pro-r .rx-id-row .grow { flex: 1; min-width: 0; }
+.pro-r .rx-id-row h2 { font-size: 21px; }
+.pro-r .rx-logo-btn { position: relative; width: 88px; height: 88px; flex: none; border-radius: 50%; border: 4px solid #fff; background: var(--gold-100); box-shadow: var(--sh-2); padding: 0; cursor: pointer; font-weight: 800; font-size: 26px; color: var(--ink); }
+.pro-r .rx-logo-btn img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.pro-r .rx-logo-btn .cam { position: absolute; right: -2px; bottom: -2px; width: 28px; height: 28px; border-radius: 50%; background: var(--pri); color: #fff; font-size: 18px; line-height: 22px; border: 3px solid #fff; }
+.pro-r .rx-hint { padding: 4px 16px 16px; margin: 0; }
+.pro-r .rx-list { background: #fff; border-radius: 20px; overflow: hidden; box-shadow: var(--sh-1), inset 0 0 0 1px var(--line-soft); margin: 14px 0; }
+.pro-r .rx-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 15px 16px; border: 0; background: none; text-align: left; border-bottom: 1px solid var(--line); cursor: pointer; color: var(--ink); font: inherit; font-weight: 700; }
+.pro-r .rx-row:last-child { border-bottom: 0; }
+.pro-r .rx-row svg { width: 22px; height: 22px; flex: none; }
+.pro-r .rx-row span { flex: 1; min-width: 0; }
+.pro-r .rx-row small { display: block; color: var(--muted); font-weight: 500; font-size: 13px; }
+@media (min-width: 768px) {
+  .pro-r .rx { display: grid; grid-template-columns: 104px 1fr; grid-template-rows: auto 1fr; }
+  .pro-r .rx-top { grid-column: 1 / -1; }
+  .pro-r .rx-tabs { position: sticky; top: 72px; grid-column: 1; grid-row: 2; align-self: start; flex-direction: column; justify-content: flex-start; gap: 8px; height: calc(100dvh - 72px); border-top: 0; border-right: 1px solid var(--line); padding: 14px 10px; }
+  .pro-r .rx-tabs button { flex: none; padding: 12px 0; max-width: none; }
+  .pro-r .rx-main { grid-column: 2; grid-row: 2; width: 100%; padding: 8px 24px 32px; }
+  .pro-r .rx-cover { height: 240px; }
+  .pro-r .toasts { bottom: calc(24px + env(safe-area-inset-bottom)); }
+}
+/* Téléphone : la nouvelle barre garde l'interrupteur sur la même ligne ; nom sous la couverture. */
+@media (max-width: 640px) {
+  .pro-r .rx-top .topbar-row { flex-wrap: nowrap; }
+  .pro-r .rx-top .who { flex: 1 1 auto; }
+  .pro-r .rx-top .who small { display: block; }
+}
+.pro-r .rx-cover-actions { top: 12px; bottom: auto; }
+.pro-r .rx-id-row .grow { padding-top: 46px; }
+.pro-r .rx-link { border: 0; background: none; color: var(--pri2); font: inherit; font-weight: 700; padding: 6px 0; cursor: pointer; }
+.pro-r .rx-top .topbar-row { width: 100%; box-sizing: border-box; }
+.pro-r .rx-top .who { flex: 1 1 auto; }
+
