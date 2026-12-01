@@ -609,3 +609,33 @@ img.av { object-fit: cover; }
   body[data-view="order"] .tsheet { max-width: 760px; margin-left: auto; margin-right: auto; }
 }
 
+/* Panier flottant (visible dès qu'un plat est choisi) et bouton panier en haut à droite. */
+.minicart { position: fixed; z-index: 36; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); bottom: calc(var(--nav) + 10px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 6px; background: var(--ink); color: #fff; border-radius: 18px; padding: 6px 6px 6px 8px; box-shadow: 0 14px 30px -12px rgba(42, 23, 18, .55); animation: mc-in .25s ease-out; }
+.minicart .mc-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; padding: 4px; }
+.minicart .mc-ic { position: relative; width: 40px; height: 40px; border-radius: 12px; background: var(--red); display: grid; place-items: center; flex: none; }
+.minicart .mc-ic .ic { width: 20px; height: 20px; }
+.minicart .mc-ic b { position: absolute; top: -5px; right: -5px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--gold); color: var(--ink); font-size: 11px; line-height: 19px; text-align: center; }
+.minicart .grow { flex: 1; min-width: 0; display: grid; }
+.minicart .t { font-weight: 800; font-size: 14.5px; color: #fff; }
+.minicart .m { color: #d7c8b9; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.minicart .mc-total { font-weight: 800; white-space: nowrap; margin-right: 4px; }
+.minicart .mc-x { width: 40px; height: 40px; border: 0; border-radius: 12px; background: #4a3e36; color: #fff; display: grid; place-items: center; cursor: pointer; flex: none; }
+.minicart .mc-x .ic { width: 18px; height: 18px; }
+@keyframes mc-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .minicart { animation: none; } }
+body.has-minicart .live { bottom: calc(var(--nav) + 76px + env(safe-area-inset-bottom)); }
+body.has-minicart .toasts { bottom: calc(var(--nav) + 80px + env(safe-area-inset-bottom)); }
+body.has-minicart #app { padding-bottom: calc(var(--nav) + 96px + env(safe-area-inset-bottom)); }
+.cartbtn { position: relative; }
+.cart-badge { position: absolute; top: -4px; right: -4px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 99px; background: var(--red); color: #fff; font: 800 11px/19px Inter, sans-serif; text-align: center; border: 2px solid #fff; }
+.home-header .cart-badge { border-color: #29231f; }
+.linkbtn { border: 0; background: none; padding: 4px 0; color: var(--red2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+/* Suivi sur tablette : la carte occupe tout l'écran, la fiche de suivi flotte dessus (inchangée). */
+@media (min-width: 900px) {
+  body[data-view="order"] #app { background: transparent; pointer-events: none; }
+  body[data-view="order"] #app > * { pointer-events: auto; }
+  body[data-view="order"] .trackw { position: fixed; inset: 0; height: auto; z-index: 0; }
+  body[data-view="order"] .tsheet { margin-top: 60vh; border-radius: 24px 24px 0 0; box-shadow: 0 -12px 34px -14px rgba(42, 23, 18, .4); }
+}
+
