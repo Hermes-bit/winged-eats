@@ -6,6 +6,42 @@
 // (pro.css : .pro-r pour le restaurateur, .pro-c pour le livreur).
 
 (function attach(global) {
+  // Sonnerie et vibration quand l'application est ouverte : nouvelle commande ou nouvelle course.
+  function ring() {
+    try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]); } catch { /* pas de vibreur */ }
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = ring.ctx || (ring.ctx = new Ctx());
+      [0, 0.35, 0.7].forEach((t) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.28);
+        o.connect(g).connect(ctx.destination);
+        o.start(ctx.currentTime + t);
+        o.stop(ctx.currentTime + t + 0.3);
+      });
+    } catch { /* son indisponible */ }
+  }
+
+  // Notifications du téléphone, même application fermée (Web Push). Renvoie l'abonnement à enregistrer.
+  const urlB64 = (v) => Uint8Array.from(atob((v + '='.repeat((4 - (v.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  async function pushSubscription(server) {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      throw new Error('Ce navigateur ne permet pas les notifications. Sur iPhone, ajoutez d’abord l’application à l’écran d’accueil.');
+    }
+    const key = await (await fetch(`${server}/api/push/key`)).json();
+    if (!key.enabled) throw new Error('Les notifications ne sont pas encore activées sur le serveur Winged Eats.');
+    if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications refusées : autorisez-les dans les réglages du navigateur.');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(key.public_key) });
+    return sub.toJSON();
+  }
+  const pushOn = (flag) => { try { return localStorage.getItem(flag) === '1' && 'Notification' in window && Notification.permission === 'granted'; } catch { return false; } };
+
   // ===================================================================
   // Espace restaurateur
   // ===================================================================
@@ -449,6 +485,23 @@
           : el('div', { class: 'empty' }, el('div', { class: 'e', text: '🍽️' }), el('b', { text: emptyText.title }), el('p', { text: emptyText.text })));
     }
 
+    // Notifications du téléphone pour ce restaurant (nouvelle commande, même écran verrouillé).
+    function pushCard() {
+      if (pushOn('we_push_r')) return null;
+      const btn = el('button', { class: 'btn sm', type: 'button' }, icon('bell'), 'Activer');
+      btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+          await api('/push', { method: 'POST', body: { subscription: await pushSubscription(API_SERVER) } });
+          localStorage.setItem('we_push_r', '1');
+          toast('Notifications activées : votre téléphone sonnera à chaque commande', 'bell');
+          loadOrders();
+        } catch (err) { toast(err.message, 'alert'); btn.disabled = false; }
+      };
+      return el('div', { class: 'presence-note warn' }, icon('bell'),
+        el('span', { class: 'grow' }, el('b', { text: 'Soyez prévenu de chaque commande. ' }), 'Activez les notifications : le téléphone sonne même écran verrouillé.'), btn);
+    }
+
     function renderOrders() {
       const content = shell.content;
       fill(content,
@@ -469,7 +522,7 @@
           const today = new Date().toDateString();
           const earned = by('DELIVERED').filter((o) => orderDate(o.created_at).toDateString() === today)
             .reduce((s, o) => s + o.net_to_restaurant, 0);
-          if (shell.loadedOnce && pending.length > shell.pending) toast('Nouvelle commande à accepter', 'bell');
+          if (shell.loadedOnce && pending.length > shell.pending) { toast('Nouvelle commande à accepter', 'bell'); ring(); }
           shell.pending = pending.length;
           shell.loadedOnce = true;
           renderTabs();
@@ -483,6 +536,7 @@
               : el('div', { class: 'presence-note' }, icon('info'),
                 el('span', null, el('b', { text: 'Votre restaurant apparaît « Ouvert » aux clients tant que cette page reste ouverte. ' }),
                   `Si elle reste fermée plus de ${info.presence_minutes || 15} minutes, il apparaît fermé pour éviter des commandes que personne ne verrait.`)),
+            pushCard(),
             !countItems(info) ? el('div', { class: 'presence-note warn' }, icon('alert'),
               el('span', null, el('b', { text: 'Votre menu est vide. ' }), 'Ajoutez vos plats dans l’onglet « Mon menu » pour recevoir des commandes.')) : null,
             el('div', { class: 'kpis' },
@@ -939,6 +993,7 @@
     let map = null;
     let mapDeliveryId = null;
     let screenKey = '';
+    let offersSeen = null;
 
     // ---------------------------------------------------------------------
     // Outils
@@ -1096,12 +1151,35 @@
         }, 'Utiliser une position de démonstration') : null, extra);
     }
 
+    // Notifications du téléphone pour les courses proches (même application fermée).
+    function pushNote() {
+      if (pushOn('we_push_c')) return null;
+      return el('div', { class: 'note' },
+        el('b', { text: 'Soyez prévenu des courses près de vous. ' }), 'Votre téléphone sonnera même écran verrouillé.',
+        el('button', {
+          class: 'btn ghost', type: 'button',
+          onclick: async (e) => {
+            e.currentTarget.disabled = true;
+            try {
+              await api('/push', { method: 'POST', body: { subscription: await pushSubscription(API_SERVER) } });
+              localStorage.setItem('we_push_c', '1');
+              toast('Notifications activées');
+              refresh(true);
+            } catch (err) { toast(err.message); refresh(true); }
+          },
+        }, 'Activer les notifications'));
+    }
+
     async function renderOffers(body) {
       let data;
       try { data = await api('/deliveries'); } catch (err) { fill(body, el('div', { class: 'alert', text: err.message })); return; }
       if (!me || me.delivery) return;
       if (data.position_required) { fill(body, positionHelp()); return; }
+      const ids = data.deliveries.map((d) => d.id);
+      if (offersSeen && ids.some((i) => !offersSeen.has(i))) { ring(); toast('Nouvelle course près de vous'); }
+      offersSeen = new Set(ids);
       fill(body,
+        pushNote(),
         el('h2', { style: 'margin-top:16px', text: data.deliveries.length ? `Courses disponibles · ${data.deliveries.length}` : 'En attente de courses…' }),
         data.deliveries.length ? null : el('p', { class: 'muted', text: 'Les livraisons acceptées par un restaurant à moins de 8 km apparaîtront ici. Gardez cette page ouverte.' }),
         data.deliveries.map((d) => el('div', { class: 'card' },
@@ -1120,7 +1198,16 @@
               try { await api(`/deliveries/${d.id}/accept`, { method: 'POST' }); toast('Course acceptée : direction le restaurant'); await refresh(true); }
               catch (err) { toast(err.message); refresh(true); }
             },
-          }, 'Accepter la course'))));
+          }, 'Accepter la course'),
+          el('button', {
+            class: 'btn link', type: 'button',
+            onclick: async (e) => {
+              e.currentTarget.disabled = true;
+              try { await api(`/deliveries/${d.id}/decline`, { method: 'POST' }); toast('Course écartée : elle reste proposée aux autres livreurs'); }
+              catch (err) { toast(err.message); }
+              refresh(true);
+            },
+          }, 'Pas intéressé'))));
     }
 
     async function showMap(host, d) {
