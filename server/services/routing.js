@@ -15,7 +15,7 @@ const CACHE_MS = 15 * 60 * 1000;
 const CACHE_MAX = 500;
 const TIMEOUT_MS = 4000;
 const MAX_POINTS = 400;
-const ON_ROUTE_M = 80; // au-delà, le livreur a quitté l'itinéraire : on en recalcule un
+const ON_ROUTE_M = 40; // au-delà, le livreur a quitté l'itinéraire : on en recalcule un
 const round = (v, digits) => Number(v.toFixed(digits));
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,27 +30,30 @@ function thin(coords) {
 const meters = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180), (b[1] - a[1]) * 110540);
 const pathLength = (pts) => pts.reduce((sum, q, k) => (k ? sum + meters(pts[k - 1], q) : 0), 0);
 
-// Point du tracé le plus proche de `p` : distance (m) et segment.
+// Projection de `p` sur le tracé : distance (m), segment et point de la rue le plus proche.
 function nearest(coords, p) {
   const kx = 111320 * Math.cos((p.latitude * Math.PI) / 180);
   const ky = 110540;
-  let best = { d: Infinity, i: 0 };
+  let best = { d: Infinity, i: 0, point: coords[0] };
   for (let i = 0; i < coords.length - 1; i += 1) {
-    const ax = (coords[i][0] - p.longitude) * kx;
-    const ay = (coords[i][1] - p.latitude) * ky;
-    const dx = (coords[i + 1][0] - coords[i][0]) * kx;
-    const dy = (coords[i + 1][1] - coords[i][1]) * ky;
+    const a = coords[i];
+    const b = coords[i + 1];
+    const ax = (a[0] - p.longitude) * kx;
+    const ay = (a[1] - p.latitude) * ky;
+    const dx = (b[0] - a[0]) * kx;
+    const dy = (b[1] - a[1]) * ky;
     const len2 = dx * dx + dy * dy;
     const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
     const d = Math.hypot(ax + t * dx, ay + t * dy);
-    if (d < best.d) best = { d, i };
+    if (d < best.d) best = { d, i, point: [round(a[0] + (b[0] - a[0]) * t, 6), round(a[1] + (b[1] - a[1]) * t, 6)] };
   }
   return best;
 }
 
-// Reste du trajet depuis `p` (sur le tracé) : distance et durée au prorata de ce qui reste.
+// Reste du trajet depuis le point de la rue où se trouve le livreur, puis chaque virage du tracé :
+// distance et durée au prorata de ce qui reste.
 function remainder(route, p, near) {
-  const coordinates = [[p.longitude, p.latitude], ...route.coordinates.slice(near.i + 1)];
+  const coordinates = [near.point, ...route.coordinates.slice(near.i + 1)];
   const share = pathLength(coordinates) / (pathLength(route.coordinates) || 1);
   return { coordinates, distance_m: Math.round(route.distance_m * share), duration_s: Math.round(route.duration_s * share) };
 }
@@ -99,9 +102,9 @@ function createRouting({ url = null, fetchImpl = (...a) => fetch(...a), now = ()
       if (near.d <= ON_ROUTE_M) return remainder(known.value, from, near);
     }
 
-    // Départ arrondi à ~100 m : un même trajet sert plusieurs positions proches.
-    const a = { latitude: round(from.latitude, 3), longitude: round(from.longitude, 3) };
-    const key = `${a.latitude},${a.longitude};${destination}`;
+    // Départ exact (à ~1 m) ; mémoire partagée par les positions à ~10 m près.
+    const a = { latitude: round(from.latitude, 5), longitude: round(from.longitude, 5) };
+    const key = `${round(from.latitude, 4)},${round(from.longitude, 4)};${destination}`;
     const hit = cache.get(key);
     if (hit && now() - hit.at < CACHE_MS) { remember(byDestination, destination, hit.value); return hit.value; }
     if (pending.has(key)) return pending.get(key);

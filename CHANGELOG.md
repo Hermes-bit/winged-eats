@@ -50,6 +50,22 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.9.1 · 01/12/2026
+### Modifié
+- Nouveau logo du livreur à moto, vu de dessus, sur la carte de suivi, la fiche du livreur, l'en-tête
+  et la carte de l'espace livreur ; il se tourne dans la direction où le livreur roule. Les livreurs
+  en voiture ont une voiture vue de dessus aux mêmes couleurs.
+### Corrigé
+- Précision des itinéraires :
+  - le trajet restant ne coupe plus les virages : il repart du point de la rue où se trouve le livreur ;
+  - entre deux positions reçues, le véhicule roule le long des rues, même quand une nouvelle position
+    arrive avant la fin de son déplacement ;
+  - l'itinéraire part de la position exacte du livreur (à ~1 m, au lieu de ~100 m), et il est
+    recalculé dès que le livreur s'en écarte de 40 m ;
+  - la trace du livreur est enregistrée tous les 8 m ;
+  - « Simuler le trajet » passe par chaque virage (un point tous les ~40 m, une position par seconde).
+- Vue d'ensemble du suivi : l'épingle « Votre livraison » n'est plus cachée par les mentions de la carte.
+
 ## 0.9.0 · 01/12/2026
 ### Ajouté
 - Suivi de livraison façon application : grande carte avec le restaurant et « Votre livraison »

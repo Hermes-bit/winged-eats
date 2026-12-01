@@ -981,10 +981,6 @@
     const SEND_EVERY_MS = 5000;
     let root = null;
 
-    const VEHICLE_SVG = {
-      MOTO: '<svg viewBox="0 0 64 44" aria-hidden="true"><rect x="5" y="9" width="15" height="13" rx="2.5" fill="#E8B654" stroke="#30231D" stroke-width="1.6"/><circle cx="14" cy="34" r="7.5" fill="#30231D"/><circle cx="14" cy="34" r="2.6" fill="#D9CFC6"/><circle cx="51" cy="34" r="7.5" fill="#30231D"/><circle cx="51" cy="34" r="2.6" fill="#D9CFC6"/><path d="M14 34l8-9h17l6-9" stroke="#30231D" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M45 16l6 18" stroke="#30231D" stroke-width="3.2" stroke-linecap="round"/><path d="M41 15h8" stroke="#30231D" stroke-width="3" stroke-linecap="round"/><rect x="20" y="22" width="22" height="7" rx="3.5" fill="#D74331"/><path d="M27 23l9-11" stroke="#30231D" stroke-width="6.5" stroke-linecap="round"/><path d="M33 14l10 2" stroke="#30231D" stroke-width="3.6" stroke-linecap="round"/><path d="M28 24l7 6h5" stroke="#3F5D8A" stroke-width="4.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="38" cy="8" r="5.6" fill="#D74331" stroke="#30231D" stroke-width="1.4"/></svg>',
-      CAR: '<svg viewBox="0 0 64 44" aria-hidden="true"><path d="M4 33v-8c0-3 2-4.6 4.6-5.2l7.4-1.6 7-7.4c1-1 2-1.6 3.4-1.6h16.4c1.4 0 2.6.5 3.6 1.5l7 7.6 4.8.9C61 19.8 62 21.4 62 24v9z" fill="#D74331" stroke="#30231D" stroke-width="1.6" stroke-linejoin="round"/><path d="M19 18.4l5.6-6c.5-.6 1.2-.8 1.9-.8h7.5v6.8zM36 11.6h6.6c.7 0 1.4.3 1.9.8l5.4 6H36z" fill="#CFE6F2" stroke="#30231D" stroke-width="1.2"/><circle cx="17" cy="33" r="6.6" fill="#30231D"/><circle cx="17" cy="33" r="2.4" fill="#D9CFC6"/><circle cx="49" cy="33" r="6.6" fill="#30231D"/><circle cx="49" cy="33" r="2.4" fill="#D9CFC6"/></svg>',
-    };
     const VEHICLE_LABEL = { MOTO: 'moto', CAR: 'voiture' };
 
     let me = null;
@@ -1022,7 +1018,6 @@
     const km = (v) => `${String(Math.round(v * 10) / 10).replace('.', ',')} km`;
     const displayName = (s) => String(s || '').replace(/\s*\(démo\)\s*$/i, '');
     const isDemo = () => me && /\(démo\)\s*$/i.test(me.name || '');
-    const vehicleIcon = (v) => { const s = el('span'); s.innerHTML = VEHICLE_SVG[v] || VEHICLE_SVG.MOTO; return s.firstChild; };
     const directions = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
     function toast(text) {
       const t = el('div', { class: 'toast', role: 'status', text });
@@ -1078,18 +1073,13 @@
       watchId = null;
     }
 
-    // Itinéraire à partir de la position actuelle : on reprend le tracé au point le plus proche.
-    function trimPath(coords, pos) {
-      if (!coords || coords.length < 2) return [];
-      if (!pos) return coords;
-      let best = 0;
-      let bestD = Infinity;
-      coords.forEach((c, i) => { const d = (c[0] - pos[0]) ** 2 + (c[1] - pos[1]) ** 2; if (d < bestD) { bestD = d; best = i; } });
-      return [pos, ...coords.slice(best + 1)];
-    }
+    // Calculs sur les rues et logo du livreur : partagés avec le suivi client (app.js).
+    const T = window.WETrack;
+    // Itinéraire à partir de la position actuelle : on repart du point de la rue où l'on est.
+    const trimPath = (coords, pos) => T.trimRoute(coords, pos);
 
-    // Démonstration : le véhicule suit l'itinéraire par les rues (ligne droite à défaut), en une minute
-    // environ, une position toutes les 2 s : le client le voit rouler sur sa carte.
+    // Démonstration : le véhicule suit l'itinéraire par les rues (ligne droite à défaut). Il passe par
+    // chaque virage et envoie une position par seconde, tous les ~40 m : la trace suit exactement la rue.
     function simulateTo(target, route) {
       stopSimulation();
       stopGps();
@@ -1097,23 +1087,20 @@
       const from = [start.longitude, start.latitude];
       const end = [target.longitude, target.latitude];
       const pts = route && route.length > 1 ? [...trimPath(route, from), end] : [from, end];
-      const meters = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180), (b[1] - a[1]) * 110540);
-      const cum = [0];
-      for (let k = 1; k < pts.length; k += 1) cum.push(cum[k - 1] + meters(pts[k - 1], pts[k]));
-      const total = cum[cum.length - 1];
-      const steps = Math.max(12, Math.min(40, Math.round(total / 90)));
+      const seq = [];
+      for (let k = 1; k < pts.length; k += 1) {
+        const n = Math.max(1, Math.ceil(T.metersBetween(pts[k - 1], pts[k]) / 40));
+        for (let j = 1; j <= n; j += 1) {
+          seq.push([pts[k - 1][0] + ((pts[k][0] - pts[k - 1][0]) * j) / n, pts[k - 1][1] + ((pts[k][1] - pts[k - 1][1]) * j) / n, T.bearingOf(pts[k - 1], pts[k])]);
+        }
+      }
       let i = 0;
       simulation = setInterval(() => {
+        const [lon, lat, cap] = seq[i];
+        sendPosition(lat, lon, cap, true);
         i += 1;
-        const dist = Math.min(total, (total * i) / steps);
-        let k = 1;
-        while (k < cum.length - 1 && cum[k] < dist) k += 1;
-        const t = cum[k] > cum[k - 1] ? (dist - cum[k - 1]) / (cum[k] - cum[k - 1]) : 1;
-        const lon = pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * t;
-        const lat = pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t;
-        sendPosition(lat, lon, null, true);
-        if (i >= steps) { stopSimulation(); toast('Arrivé à destination (simulation)'); refresh(); }
-      }, 2000);
+        if (i >= seq.length) { stopSimulation(); toast('Arrivé à destination (simulation)'); refresh(); }
+      }, 1000);
       toast('Simulation lancée : le véhicule suit les rues, regardez la carte du client');
     }
     function stopSimulation() { if (simulation) clearInterval(simulation); simulation = null; }
@@ -1168,7 +1155,7 @@
         catch (err) { toast(err.message); sw.disabled = false; }
       };
       return el('header', { class: 'top' }, el('div', { class: 'row' },
-        el('span', { class: 'veh' }, vehicleIcon(me.vehicle)),
+        el('span', { class: 'veh' }, T.vehicleTop(me.vehicle)),
         el('div', { class: 'who' }, el('small', { text: `Livreur · ${VEHICLE_LABEL[me.vehicle]}` }), el('b', { text: displayName(me.name) })),
         sw,
         el('a', { class: 'icon-btn', href: '#/', style: 'width:auto;padding:0 10px;font-size:13px;font-weight:800;display:grid;place-items:center;text-decoration:none', title: 'Revenir au mode client', text: 'Client' }),
@@ -1275,15 +1262,27 @@
         });
         new lib.Marker({ element: el('div', { class: 'store-pin' }) }).setLngLat([d.restaurant.longitude, d.restaurant.latitude]).addTo(m);
         new lib.Marker({ color: '#D74331' }).setLngLat([d.customer.longitude, d.customer.latitude]).addTo(m);
-        const self = new lib.Marker({ element: el('div', { class: 'vehicle-marker' }, vehicleIcon(me.vehicle)) }).setLngLat(center).addTo(m);
+        const self = new lib.Marker({ element: el('div', { class: 'tcourier self' }, T.vehicleTop(me.vehicle)), anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(center).addTo(m);
         const route = (d.route && d.route.coordinates) || [];
         const pts = [center, [d.restaurant.longitude, d.restaurant.latitude], [d.customer.longitude, d.customer.latitude], ...route];
         m.fitBounds(pts.reduce((b, p) => b.extend(p), new lib.LngLatBounds(pts[0], pts[0])), { padding: 50, maxZoom: 16, duration: 0 });
         map = { map: m, self, host };
+        shownPos = center;
+        // Orienté dès le départ dans le sens de l'itinéraire.
+        const cap = T.startBearing(route);
+        if (cap !== null) self.setRotation(cap - 90);
         drawRoutes(d);
       } catch (err) { host.replaceChildren(el('div', { class: 'alert', text: err.message })); }
     }
-    function updateMap() { if (map && lastPos) map.self.setLngLat([lastPos.longitude, lastPos.latitude]); }
+    // Le logo du livreur suit sa position et se tourne dans sa direction (dès qu'il a bougé de 3 m).
+    let shownPos = null;
+    function updateMap() {
+      if (!map || !lastPos) return;
+      const p = [lastPos.longitude, lastPos.latitude];
+      if (shownPos && T.metersBetween(shownPos, p) > 3) map.self.setRotation(T.bearingOf(shownPos, p) - 90);
+      if (!shownPos || T.metersBetween(shownPos, p) > 3) shownPos = p;
+      map.self.setLngLat(p);
+    }
 
     function renderDelivery(body, d) {
       const picked = d.status === 'IN_DELIVERY';

@@ -60,12 +60,14 @@ test('service d’itinéraires : trajet par les rues, livreur suivi sur son trac
   const first = await r.route(a, b);
   assert.equal(first.duration_s, 600);
   assert.equal(first.coordinates.length, 3, 'le trajet suit les rues (plusieurs points)');
-  assert.match(fake.calls[0], /\/route\/v1\/driving\/-1\.51,12\.365;-1\.504,12\.358\?overview=full&geometries=geojson/, 'départ arrondi à ~100 m');
+  assert.match(fake.calls[0], /\/route\/v1\/driving\/-1\.51003,12\.36521;-1\.504,12\.358\?overview=full&geometries=geojson/, 'départ exact (à ~1 m)');
 
-  // Le livreur avance sur son itinéraire : tracé raccourci depuis sa position, durée au prorata, aucune demande.
+  // Le livreur avance sur son itinéraire : le reste repart du point de la rue où il se trouve,
+  // durée au prorata, aucune demande.
   const onRoute = await r.route({ latitude: 12.3615, longitude: -1.51005 }, b);
   assert.equal(fake.calls.length, 1);
-  assert.deepEqual(onRoute.coordinates[0], [-1.51005, 12.3615]);
+  assert.deepEqual(onRoute.coordinates[0], [-1.51003, 12.3615], 'projeté sur la rue');
+  assert.deepEqual(onRoute.coordinates[1], [-1.51003, 12.358], 'puis le virage, sans le couper');
   assert.deepEqual(onRoute.coordinates.at(-1), [-1.504, 12.358]);
   assert.ok(onRoute.duration_s > 0 && onRoute.duration_s < 600);
 

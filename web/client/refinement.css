@@ -513,18 +513,17 @@ body .nb .badge { top: 2px; left: auto; right: 2px; }
 .tpin.home .tdot { background: var(--red); }
 .tpin .ic { width: 18px; height: 18px; }
 .tpin .tlbl { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; background: #fff; color: var(--ink); font: 800 12px Inter, sans-serif; padding: 4px 9px; border-radius: 9px; box-shadow: 0 2px 8px rgba(42, 23, 18, .18); }
-.tcourier { position: relative; width: 60px; height: 60px; pointer-events: none; }
-.tcourier .tdisc { position: absolute; inset: 0; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 4px 16px rgba(42, 23, 18, .32); }
-.tcourier .tdisc .vehicle-icon { display: block; width: 42px; height: 29px; }
-.tcourier .tdisc svg { display: block; width: 100%; height: 100%; transition: transform .35s ease; }
-.tcourier.west .tdisc svg { transform: scaleX(-1); }
-.tcourier .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(48, 35, 29, .3); background: rgba(48, 35, 29, .05); animation: tring 2.6s ease-out infinite; }
+/* Livreur vu de dessus (logo), tourné par la carte dans sa direction ; halo autour. */
+.tcourier { position: relative; width: 66px; height: 66px; pointer-events: none; }
+.tcourier .vtop { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(42, 23, 18, .4)); }
+.tcourier .vtop svg { display: block; width: 100%; height: 100%; }
+.tcourier .ring { position: absolute; inset: 6px; border-radius: 50%; border: 2px solid rgba(48, 35, 29, .3); background: rgba(48, 35, 29, .05); animation: tring 2.6s ease-out infinite; }
 .tcourier .ring.r2 { animation-delay: 1.3s; }
 @keyframes tring { from { transform: scale(1); opacity: .9; } to { transform: scale(2.4); opacity: 0; } }
 .tsheet .tcard { display: flex; align-items: center; gap: 12px; margin: 6px 0 2px; padding: 4px 0 14px; background: none; border-radius: 0; border-bottom: 1px solid var(--line); }
 .tcard .tav { width: 50px; height: 50px; border-radius: 50%; background: var(--sand); display: grid; place-items: center; overflow: hidden; flex: none; }
-.tcard .tav .vehicle-icon { display: block; width: 38px; height: 26px; }
-.tcard .tav svg { display: block; width: 100%; height: 100%; }
+.tcard .tav .vtop { display: block; width: 46px; height: 46px; object-fit: contain; }
+.tcard .tav .vtop svg { display: block; width: 100%; height: 100%; }
 .tcard .who { flex: 1; min-width: 0; }
 .tcard .who b { display: block; font: 800 16px Inter, sans-serif; }
 .tcard .who span { display: block; color: var(--mute); font-size: 13px; }
@@ -539,7 +538,7 @@ body .nb .badge { top: 2px; left: auto; right: 2px; }
 .tbar-l { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 11px; color: var(--mute); margin-top: 6px; }
 .tstate { margin-top: 12px; font-size: 14px; }
 .tstate b { display: block; font-size: 15px; }
-@media (prefers-reduced-motion: reduce) { .tcourier .ring, .tbar i.now::after { animation: none; } .tcourier .tdisc svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tcourier .ring, .tbar i.now::after { animation: none; } }
 /* Point de livraison précis à la commande (remplace le repère). */
 .drop-map { position: relative; height: 200px; border-radius: 16px; overflow: hidden; background: #F3EBDD; }
 .drop-map .maplibregl-map { position: absolute; inset: 0; }

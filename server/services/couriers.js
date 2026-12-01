@@ -24,7 +24,7 @@ const MAX_CODE_ATTEMPTS = 5;
 const TRAIL_LIMIT = 400;
 // Un point de trajet toutes les 4 s au plus, ou dès 15 m parcourus.
 const TRAIL_MIN_MS = 4000;
-const TRAIL_MIN_KM = 0.015;
+const TRAIL_MIN_KM = 0.008; // un point tous les 8 m au moins : la trace suit chaque virage
 // Livreur de test (démo) qui essaie l'application loin du Burkina, depuis l'Europe par exemple : sa
 // position réelle est remplacée par une position de test à Ouagadougou, pour qu'il voie les courses.
 const TEST_AREA_KM = 50;
