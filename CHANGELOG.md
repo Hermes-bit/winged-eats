@@ -50,6 +50,17 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.12.0 · 01/12/2026
+### Ajouté
+- Panier flottant : dès qu'un plat est choisi (par exemple dans « Bons plans »), le panier s'affiche
+  au-dessus de la barre du bas (restaurant, nombre d'articles, total) ; une touche l'ouvre, la croix
+  le vide après confirmation.
+- Bouton panier en haut à droite (accueil et page du restaurant), avec le nombre d'articles.
+- « Vider le panier » sur l'écran du panier.
+### Modifié
+- Suivi sur tablette : la carte occupe tout l'écran et la fiche de suivi flotte dessus (plus de zones
+  blanches sur les côtés) ; le trajet se cadre dans la partie visible de la carte.
+
 ## 0.11.1 · 01/12/2026
 ### Modifié
 - Où livrer : on tape son quartier et l'application propose les quartiers qui correspondent (début

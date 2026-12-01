@@ -562,6 +562,41 @@ function updateCartBadge() {
   const n = cartCount();
   const b = $('#cart-count');
   if (b) { b.textContent = String(n); b.hidden = n === 0; }
+  document.querySelectorAll('.cart-badge').forEach((x) => { x.textContent = String(n); x.hidden = n === 0; });
+  paintMiniCart();
+}
+// Bouton panier (en haut à droite), avec le nombre d'articles.
+const cartButton = (cls = 'circ') => el('a', { class: `${cls} cartbtn`, href: '#/cart', 'aria-label': 'Voir le panier' },
+  I('bag'), el('span', { class: 'cart-badge', hidden: cartCount() === 0, text: String(cartCount()) }));
+// Panier flottant : visible dès qu'un plat est choisi, sur les écrans de navigation (accueil, recherche…).
+let miniCartAllowed = false;
+function paintMiniCart() {
+  let box = document.getElementById('minicart');
+  const c = store.get('we_cart', null);
+  const n = cartCount();
+  if (!miniCartAllowed || !c || !n) {
+    if (box) box.remove();
+    document.body.classList.remove('has-minicart');
+    return;
+  }
+  if (!box) { box = el('div', { id: 'minicart', class: 'minicart', role: 'region', 'aria-label': 'Votre panier' }); document.body.append(box); }
+  document.body.classList.add('has-minicart');
+  fill(box,
+    el('a', { class: 'mc-open', href: '#/cart', 'aria-label': `Voir le panier : ${plural(n, 'article')}, ${fmtF(cartTotal())}` },
+      el('span', { class: 'mc-ic' }, I('bag'), el('b', { text: String(n) })),
+      el('span', { class: 'grow' }, el('span', { class: 't', text: 'Voir le panier' }), el('span', { class: 'm', text: `${displayName(c.restaurant_name)} · ${plural(n, 'article')}` })),
+      el('b', { class: 'mc-total', text: fmtF(cartTotal()) })),
+    el('button', { class: 'mc-x', type: 'button', 'aria-label': 'Vider le panier', onclick: () => clearCart() }, I('x')));
+}
+// Annuler : vider le panier (après confirmation).
+async function clearCart() {
+  const ok = await confirmSheet({ title: 'Vider le panier ?', text: 'Les articles choisis seront retirés. Vous pourrez en choisir d’autres.', ok: 'Vider le panier', cancel: 'Garder mon panier' });
+  if (!ok) return;
+  store.remove('we_cart');
+  updateCartBadge();
+  if (typeof paintCartBar === 'function' && cartBarSlot) paintCartBar();
+  toast('Panier vidé', 'bag');
+  if (location.hash.startsWith('#/cart')) route();
 }
 const favs = () => store.get('we_favs', []);
 const isFav = (id) => favs().includes(id);
@@ -987,7 +1022,7 @@ function homeView(list, origin, redraw) {
     el('div', { class: 'pad fl sp', style: 'padding-top:calc(14px + env(safe-area-inset-top))' },
       el('button', { class: 'addr', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga'), 'aria-label': `Adresse : ${origin.label}. Modifier` },
         el('div', { class: 'm', text: 'Livrer à' }), el('div', { class: 't' }, `${origin.label}, ${city.name}`, I('down'))),
-      el('a', { class: 'circ', href: '#/favorites', 'aria-label': 'Mes favoris' }, I('heart'))),
+      el('div', { class: 'fl', style: 'gap:8px' }, el('a', { class: 'circ', href: '#/favorites', 'aria-label': 'Mes favoris' }, I('heart')), cartButton())),
     el('div', { class: 'pad home-intro' },
       el('h1', null, firstName ? `Bonjour ${firstName},` : 'Bonjour,', el('br'), el('em', { text: 'on se régale ?' })),
       el('p', { class: 'm', text: 'Les bonnes adresses de votre quartier, ici.' }),
@@ -1210,7 +1245,8 @@ async function renderRestaurant(id, alive) {
   cartBarSlot = el('div');
   setView(
     el('div', { class: 'hero' }, coverFrame(menu, 220), restoLogo(menu, 'rlogo big'),
-      el('div', { class: 'acts' }, el('button', { class: 'circ w', type: 'button', 'aria-label': 'Retour', onclick: () => goBack('#/') }, I('back')), favBtn(id, 'circ w'))),
+      el('div', { class: 'acts' }, el('button', { class: 'circ w', type: 'button', 'aria-label': 'Retour', onclick: () => goBack('#/') }, I('back')),
+        el('div', { class: 'fl', style: 'gap:8px' }, favBtn(id, 'circ w'), cartButton('circ w')))),
     el('div', { class: 'pad restaurant-intro' },
       el('h1', { class: 'rname', style: 'margin-bottom:0' }, name, isDemo(menu.name) ? el('span', { class: 'soonp', style: 'font-size:12px', text: ' · Démo' }) : null),
       el('div', { class: 'm', text: [menu.category, menu.quartier, menu.address_hint].filter(Boolean).join(' · ') }),
@@ -1461,7 +1497,9 @@ function renderCart(alive) {
     where,
     el('div', { class: 't', style: 'margin:14px 0 4px' }, `Votre commande · ${displayName(cart.restaurant_name)}`),
     lines,
-    el('a', { class: 'm', href: `#/r/${cart.restaurant_id}`, style: 'display:inline-block;margin:2px 0 6px;color:var(--red);font-weight:700' }, '+ Ajouter des articles'),
+    el('div', { class: 'fl sp', style: 'margin:2px 0 6px' },
+      el('a', { class: 'm', href: `#/r/${cart.restaurant_id}`, style: 'color:var(--red);font-weight:700' }, '+ Ajouter des articles'),
+      el('button', { class: 'linkbtn', type: 'button', onclick: () => clearCart() }, 'Vider le panier')),
     tipSlot,
     el('div', { class: 't', style: 'margin:12px 0 6px' }, 'Payer avec'),
     el('div', { style: 'display:grid;gap:7px' }, pms),
@@ -1695,7 +1733,10 @@ async function createTrackMap(host, o, r) {
     const sw = b.getSouthWest();
     if (ne.lng === sw.lng && ne.lat === sw.lat) { map.jumpTo({ center: b.getCenter(), zoom: 15 }); return; }
     // En bas : place pour les mentions de la carte et le haut de la fiche, sans cacher « Votre livraison ».
-    map.fitBounds(b, { padding: { top: 100, bottom: 150, left: 80, right: 96 }, maxZoom: 16, duration: animate ? 600 : 0 });
+    // Tablette : la fiche flotte sur la carte ; le trajet se cadre dans la partie visible au-dessus.
+    const floating = window.matchMedia('(min-width: 900px)').matches;
+    const bottom = floating ? Math.round(window.innerHeight * 0.4) + 40 : 150;
+    map.fitBounds(b, { padding: { top: 100, bottom, left: 80, right: 96 }, maxZoom: 16, duration: animate ? 600 : 0 });
   };
   return {
     update(order) {
@@ -3138,6 +3179,8 @@ function chrome(mode, section) {
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  // Panier flottant sur les écrans avec la barre de navigation (pas sur le panier lui-même).
+  miniCartAllowed = mode === 'nav' && section !== 'cart';
   updateCartBadge();
 }
 
