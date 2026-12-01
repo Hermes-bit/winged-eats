@@ -18,6 +18,7 @@ const { partnerPresent } = require('./catalog');
 const { normalizePhone, getOrderRow, COURIER_STATUSES, PHONE_HELP } = require('./orders');
 const photos = require('./profile-photos');
 const { badgesOf } = require('./badges');
+const { SUPPORT_PHONE } = require('../config');
 
 const VEHICLES = ['MOTO', 'CAR'];
 const OPEN_FOR_COURIER = ['ACCEPTED', 'PREPARING', 'READY'];
@@ -30,6 +31,10 @@ const TRAIL_MIN_KM = 0.008; // un point tous les 8 m au moins : la trace suit ch
 // Livreur de test (démo) qui essaie l'application loin du Burkina, depuis l'Europe par exemple : sa
 // position réelle est remplacée par une position de test à Ouagadougou, pour qu'il voie les courses.
 const TEST_AREA_KM = 50;
+// Livreur à moins de 100 m du point du client : le client est prévenu de son arrivée.
+const ARRIVAL_KM = 0.1;
+// Client injoignable : le livreur l'attend 10 minutes ; Winged Eats (assistance) est prévenu.
+const WAIT_MINUTES = 10;
 const TEST_SPOT = { latitude: 12.3700, longitude: -1.5200 }; // centre de Ouagadougou
 
 const placeholders = (list) => list.map(() => '?').join(',');
@@ -124,6 +129,10 @@ function deliveryView(db, row) {
     trip_km: row.distance_km,
     picked_up_at: row.picked_up_at,
     accepted_at: row.accepted_at,
+    arrived_at: row.arrived_at,
+    unreachable_at: row.unreachable_at,
+    wait_minutes: WAIT_MINUTES,
+    support_phone: SUPPORT_PHONE || null,
     code_attempts_left: Math.max(0, MAX_CODE_ATTEMPTS - row.code_attempts),
   };
 }
@@ -194,6 +203,11 @@ function updatePosition(db, courier, body, now = Date.now()) {
     .run(latitude, longitude, heading, courier.id);
 
   const active = activeOrderRow(db, courier.id);
+  let arrived = null;
+  if (active && active.status === 'IN_DELIVERY' && !active.arrived_at
+    && distanceKm(latitude, longitude, active.latitude, active.longitude) <= ARRIVAL_KM) {
+    arrived = setArrived(db, active.id) ? active.id : null;
+  }
   if (active) {
     const last = db.prepare('SELECT latitude, longitude, recorded_at FROM courier_positions WHERE order_id = ? ORDER BY id DESC LIMIT 1').get(active.id);
     const moved = !last || distanceKm(last.latitude, last.longitude, latitude, longitude) >= TRAIL_MIN_KM;
@@ -205,7 +219,25 @@ function updatePosition(db, courier, body, now = Date.now()) {
     }
   }
   // `test_position` : l'application du livreur de test arrête son GPS et affiche cette position.
-  return { ok: true, tracking: Boolean(active), ...(substituted ? { test_position: { latitude, longitude } } : {}) };
+  return { ok: true, tracking: Boolean(active), ...(arrived ? { arrived } : {}), ...(substituted ? { test_position: { latitude, longitude } } : {}) };
+}
+
+// Une seule écriture : l'arrivée n'est annoncée qu'une fois.
+const setArrived = (db, orderId) => db.prepare("UPDATE orders SET arrived_at = datetime('now') WHERE id = ? AND arrived_at IS NULL").run(orderId).changes === 1;
+
+// « Je suis arrivé » (si la position GPS ne l'a pas déjà détecté).
+function markArrived(db, courier, orderId) {
+  const row = ownDelivery(db, courier, orderId);
+  if (row.status !== 'IN_DELIVERY') throw new ApiError(409, 'Récupérez d’abord la commande au restaurant');
+  return { arrived: setArrived(db, row.id), order_id: row.id };
+}
+
+// « Client injoignable » : le livreur attend ; le client est relancé, l'assistance prévenue.
+function markUnreachable(db, courier, orderId) {
+  const row = ownDelivery(db, courier, orderId);
+  if (row.status !== 'IN_DELIVERY') throw new ApiError(409, 'Récupérez d’abord la commande au restaurant');
+  const first = db.prepare("UPDATE orders SET unreachable_at = datetime('now') WHERE id = ? AND unreachable_at IS NULL").run(row.id).changes === 1;
+  return { first, ...deliveryView(db, getOrderRow(db, row.id)) };
 }
 
 // ---------------------------------------------------------------------
@@ -293,8 +325,23 @@ function completeDelivery(db, courier, orderId, code) {
   return { delivered: true, collected: row.total };
 }
 
+// Assistance : livraisons où le livreur n'arrive pas à joindre le client (numéros visibles de l'admin).
+function assistanceList(db) {
+  return db.prepare(`SELECT o.id, o.status, o.unreachable_at, o.arrived_at, o.customer_name, o.customer_phone, o.total,
+      r.name AS restaurant, c.name AS courier_name, c.phone AS courier_phone
+    FROM orders o JOIN restaurants r ON r.id = o.restaurant_id LEFT JOIN couriers c ON c.id = o.courier_id
+    WHERE o.unreachable_at IS NOT NULL AND o.status IN (${placeholders(COURIER_STATUSES)}) ORDER BY o.unreachable_at`).all(...COURIER_STATUSES);
+}
+function resolveAssistance(db, orderId) {
+  const row = Number.isSafeInteger(orderId) ? getOrderRow(db, orderId) : null;
+  if (!row || !row.unreachable_at) throw new ApiError(404, 'Aucune difficulté signalée pour cette commande');
+  db.prepare('UPDATE orders SET unreachable_at = NULL WHERE id = ?').run(orderId);
+  return row;
+}
+
 module.exports = {
-  createCourier, listCouriers, resetCourierCode, findByCode, markSeen, profile, setOnline, updatePosition,
+  assistanceList, resolveAssistance,
+  createCourier, listCouriers, resetCourierCode, findByCode, markSeen, profile, setOnline, updatePosition, markArrived, markUnreachable,
   availableDeliveries, acceptDelivery, releaseDelivery, declineDelivery, markPickedUp, completeDelivery,
-  VEHICLES, SEARCH_RADIUS_KM, MAX_CODE_ATTEMPTS,
+  VEHICLES, SEARCH_RADIUS_KM, MAX_CODE_ATTEMPTS, ARRIVAL_KM, WAIT_MINUTES,
 };

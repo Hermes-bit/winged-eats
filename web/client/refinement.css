@@ -797,3 +797,19 @@ button.badges > .ic { width: 16px; height: 16px; }
 @keyframes talk-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(30, 138, 76, .55); } 50% { box-shadow: 0 0 0 16px rgba(30, 138, 76, 0); } }
 @media (prefers-reduced-motion: reduce) { .talk-bg, .talk, .tcall, .tcall-btn.accept .ic { animation: none; } }
 
+/* Coupures de réseau : présence, accusés « Reçu » / « Lu », messages en attente, suivi hors connexion */
+.talk-pres.on { color: #1E7544; font-weight: 700; }
+.talk-offline { display: flex; gap: 8px; align-items: flex-start; align-self: stretch; padding: 10px 12px; border-radius: 14px; background: #FFF1CC; color: #5C4200; font-size: 13px; line-height: 1.4; }
+.talk-offline .ic { flex: none; width: 17px; height: 17px; }
+.tm small .tm-st { margin-left: 6px; font-weight: 800; }
+.tm.mine .tm-st.read { color: #FFE08A; }
+.tm.mine .tm-st.wait { color: #FFD6CC; font-weight: 700; }
+.tm.call.event span { background: #E3F4EA; color: #17663D; }
+.offline-bar { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: #FFF1CC; color: #5C4200; font-size: 13px; line-height: 1.4; }
+.offline-bar .ic { flex: none; width: 17px; height: 17px; }
+.alert.unreach { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; background: #FDEDED; color: #8F2A1F; }
+.alert.unreach .ic { flex: none; }
+.alert.unreach span { flex: 1; }
+.alert.unreach .chip { flex: none; background: #fff; color: #8F2A1F; font-weight: 800; }
+.map-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--mute); font-size: 14px; background: #F1EADF; }
+.map-off .ic { width: 28px; height: 28px; }

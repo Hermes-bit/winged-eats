@@ -69,6 +69,8 @@ function courierInfo(db, row, { trail = false, phone = false } = {}) {
   if (!c) return null;
   const info = {
     name: c.name, ...(phone ? { phone: c.phone } : {}), vehicle: c.vehicle, badges: badgesOf(c), assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null,
+    // Arrivé au point du client ; client signalé injoignable (le livreur l'attend).
+    arrived_at: row.arrived_at || null, unreachable_at: row.unreachable_at || null,
     // Photo du livreur : le client la voit avec sa commande (pour le reconnaître à la remise).
     photo_url: photos.photoUrl(db, photos.KINDS.COURIER, row.courier_id),
   };

@@ -106,6 +106,16 @@ function createAdminRouter(places, curation) {
     res.json(badges.setBadges(req.db, 'COURIER', Number(req.params.id), req.body));
   });
 
+  // Assistance : livraisons où le livreur n'arrive pas à joindre le client (avec les deux numéros).
+  router.get('/assistance', (req, res) => {
+    res.json({ orders: couriers.assistanceList(req.db), wait_minutes: couriers.WAIT_MINUTES });
+  });
+  router.post('/assistance/:id/resolve', (req, res) => {
+    const row = couriers.resolveAssistance(req.db, Number(req.params.id));
+    req.talk.event(req.db, row, 'Winged Eats a pris le relais : la situation est réglée');
+    res.json({ resolved: true });
+  });
+
   // Candidatures envoyées depuis l'application : à accepter (le compte est créé) ou à refuser.
   router.get('/applications', (req, res) => {
     res.json({ ...applications.listApplications(req.db, req.query.status), categories: partners.PARTNER_CATEGORIES, plans: badges.PLANS });

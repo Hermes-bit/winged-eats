@@ -346,7 +346,7 @@ async function api(path, options = {}) {
   try {
     res = await fetch(`${API_SERVER}/api${path}`, { ...options, headers: options.body ? { 'Content-Type': 'application/json' } : undefined, body: options.body ? JSON.stringify(options.body) : undefined });
   } catch {
-    throw new Error('Connexion impossible. Vérifiez votre réseau puis réessayez.');
+    throw Object.assign(new Error('Connexion impossible. Vérifiez votre réseau puis réessayez.'), { offline: true });
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Erreur réseau, réessayez');
@@ -1924,6 +1924,8 @@ function trackPhrase(o) {
     if (TERMINAL.includes(o.status)) return statusOf(o).text;
     return 'Le restaurant prépare votre commande.';
   }
+  if (o.status === 'IN_DELIVERY' && c && c.unreachable_at) return `${who} n’arrive pas à vous joindre et vous attend : répondez-lui.`;
+  if (o.status === 'IN_DELIVERY' && c && c.arrived_at) return `${who} est à votre point de livraison : donnez-lui votre code.`;
   switch (o.status) {
     case 'PENDING': return 'Le restaurant va confirmer votre commande.';
     case 'IN_DELIVERY': return o.eta && Date.parse(o.eta.at) - Date.now() < 180000 ? `${who} arrive : préparez votre code.` : `${who} approche avec votre commande.`;
@@ -1982,6 +1984,11 @@ function trackView(o, r, host, onCancel, controls, talk = null) {
         el('button', { type: 'button', onclick: controls.overview, 'aria-label': 'Voir tout le trajet' }, I('search'), 'Trajet'))),
     el('div', { class: 'tsheet', 'aria-live': 'polite' },
       el('div', { class: 'grab' }),
+      el('div', { 'data-offline': '' }),
+      o.status === 'IN_DELIVERY' && o.courier && o.courier.unreachable_at
+        ? el('div', { class: 'alert unreach' }, I('phone'), el('span', null, el('b', { text: 'Votre livreur vous attend. ' }), 'Il n’arrive pas à vous joindre : répondez-lui, ou rejoignez-le à votre point de livraison.'),
+          talk ? el('button', { class: 'chip', type: 'button', onclick: () => talk.openChat() }, 'Répondre') : null)
+        : null,
       courierCard(o, talk),
       el('div', { class: 'teta', 'data-eta': '', text: etaText(o) }),
       !failed ? trackBar(o) : null,
@@ -2062,6 +2069,21 @@ async function renderOrder(id, alive) {
     if (!ok) return;
     try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { phone } }); toast('Commande annulée'); draw(); } catch (err) { toast(err.message, 'info'); }
   };
+  // Sans réseau : la dernière version de la commande (code de remise, livreur, détail) reste affichée.
+  let lastOkAt = null;
+  const cacheGet = () => (store.get('we_order_cache', {})[id] || null);
+  const cachePut = (o) => {
+    if (TERMINAL.includes(o.status)) { const all = store.get('we_order_cache', {}); delete all[id]; store.set('we_order_cache', all); return; }
+    const { route: _a, next_route: _b, ...light } = o;
+    const keep = Object.entries(store.get('we_order_cache', {})).filter(([k]) => Number(k) !== id).slice(-2);
+    store.set('we_order_cache', Object.fromEntries([...keep, [id, { o: { ...light, courier: light.courier && { ...light.courier, trail: [] } }, r, at: Date.now() }]]));
+  };
+  const offlineBar = (at) => {
+    const slot = main.querySelector('[data-offline]');
+    if (!slot) return;
+    fill(slot, at ? el('div', { class: 'offline-bar' }, I('info'), el('span', null, el('b', { text: 'Pas de connexion. ' }),
+      `Informations du ${new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} : votre code de remise reste valable.`)) : null);
+  };
   const draw = async () => {
     try {
       const o = await api(`/orders/${id}?phone=${encodeURIComponent(phone)}`);
@@ -2069,10 +2091,12 @@ async function renderOrder(id, alive) {
       if (!r) r = await restaurantMeta(o);
       if (!alive()) return stop();
       latest = o;
+      lastOkAt = Date.now();
+      cachePut(o);
       syncTalk(o);
       // L'écran n'est redessiné qu'au changement d'étape ; la position du livreur, elle, met juste la carte à jour.
       const { courier, route: _route, next_route: _next, eta: _eta, ...rest } = o;
-      const sig = JSON.stringify({ ...rest, courier: courier && { name: courier.name, vehicle: courier.vehicle, picked_up_at: courier.picked_up_at, seen: Boolean(courier.position) }, talk: Boolean(talk) });
+      const sig = JSON.stringify({ ...rest, courier: courier && { name: courier.name, vehicle: courier.vehicle, picked_up_at: courier.picked_up_at, seen: Boolean(courier.position), arrived: courier.arrived_at, unreachable: courier.unreachable_at }, talk: Boolean(talk) });
       if (sig !== lastSig) {
         lastSig = sig;
         setView(trackView(o, r, host, cancel, controls, talk));
@@ -2088,6 +2112,7 @@ async function renderOrder(id, alive) {
       }
       if (mapState === 'none') {
         mapState = 'creating';
+        host.replaceChildren();
         createTrackMap(host, o, r).then((t) => {
           if (mapState === 'closed' || !alive()) { t.remove(); return; }
           track = t;
@@ -2101,9 +2126,25 @@ async function renderOrder(id, alive) {
       } else if (track) {
         track.update(o);
       }
+      offlineBar(null);
       if (TERMINAL.includes(o.status)) stop();
     } catch (e) {
       if (!alive()) return stop();
+      // Coupure de réseau : on garde (ou on réaffiche) la dernière version, et on réessaie tout seul.
+      const cached = e.offline ? cacheGet() : null;
+      if (e.offline && (latest || cached)) {
+        if (!latest) {
+          latest = cached.o;
+          r = r || cached.r;
+          lastSig = 'hors-connexion';
+          // La messagerie reste utilisable : les messages attendent le retour du réseau.
+          syncTalk(cached.o);
+          if (mapState === 'none') host.replaceChildren(el('div', { class: 'map-off' }, I('pin'), el('span', { text: 'Carte indisponible sans connexion' })));
+          setView(trackView(cached.o, r, host, cancel, controls, talk));
+        }
+        offlineBar(lastOkAt || (cached && cached.at) || Date.now());
+        return;
+      }
       setView(topbar(`Commande n°${id}`, { back: '#/orders' }), el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn', type: 'button', onclick: () => route() }, 'Réessayer')));
       stop();
     }
@@ -3369,7 +3410,7 @@ function renderAccount() {
               currentUser = null;
             } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
           }
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join', 'we_order_keys'].forEach((k) => store.remove(k));
+          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join', 'we_order_keys', 'we_order_cache'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
       }, 'Effacer les données de cet appareil')))),

@@ -51,7 +51,31 @@ router.patch('/me', (req, res) => {
   res.json(couriers.setOnline(req.db, req.courier, (req.body || {}).is_online));
 });
 router.post('/position', (req, res) => {
-  res.json(couriers.updatePosition(req.db, req.courier, req.body));
+  const result = couriers.updatePosition(req.db, req.courier, req.body);
+  if (result.arrived) announceArrival(req, result.arrived);
+  res.json(result);
+});
+
+// Arrivée au point du client (détectée par la position, ou « Je suis arrivé ») : le client est prévenu.
+function announceArrival(req, orderId) {
+  const row = getOrderRow(req.db, orderId);
+  req.talk.event(req.db, row, 'Livreur arrivé au point de livraison');
+  req.notifier.toCustomer(req.db, row.id, { title: 'Votre livreur est arrivé', body: 'Rejoignez votre livreur à votre point de livraison et préparez votre code de remise.', tag: `arrive-${row.id}` });
+}
+router.post('/deliveries/:id/arrived', (req, res) => {
+  const result = couriers.markArrived(req.db, req.courier, Number(req.params.id));
+  if (result.arrived) announceArrival(req, result.order_id);
+  res.json(result);
+});
+// Client injoignable : il est relancé (message et notification) ; l'assistance le voit dans l'admin.
+router.post('/deliveries/:id/unreachable', (req, res) => {
+  const { first, ...delivery } = couriers.markUnreachable(req.db, req.courier, Number(req.params.id));
+  if (first) {
+    const row = getOrderRow(req.db, delivery.id);
+    req.talk.event(req.db, row, `Livreur sur place, sans réponse du client : attente de ${couriers.WAIT_MINUTES} minutes`);
+    req.notifier.toCustomer(req.db, row.id, { title: 'Votre livreur n’arrive pas à vous joindre', body: `Votre livreur attend ${couriers.WAIT_MINUTES} minutes à votre point de livraison : répondez-lui dans l’application.`, tag: `unreachable-${row.id}` });
+  }
+  res.json(delivery);
 });
 
 router.get('/deliveries', (req, res) => {
@@ -103,9 +127,13 @@ router.get('/deliveries/:id/talk', (req, res) => {
 });
 router.post('/deliveries/:id/talk/messages', (req, res) => {
   const row = ownOrder(req);
-  const message = req.talk.send(req.db, row, 'COURIER', (req.body || {}).body);
+  const message = req.talk.send(req.db, row, 'COURIER', (req.body || {}).body, (req.body || {}).client_id);
+  if (message.duplicate) { res.json(message); return; }
   req.notifier.toCustomer(req.db, row.id, { title: `Message de ${courierName(req)}, votre livreur`, body: message.body.slice(0, 140), tag: `talk-${row.id}` });
   res.status(201).json(message);
+});
+router.post('/deliveries/:id/talk/read', (req, res) => {
+  res.json(req.talk.markRead(req.db, ownOrder(req), 'COURIER', (req.body || {}).up_to));
 });
 router.post('/deliveries/:id/talk/call', (req, res) => {
   const row = ownOrder(req);

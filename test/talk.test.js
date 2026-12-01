@@ -192,3 +192,89 @@ test('le restaurant garde le numéro du livreur (échange entre professionnels)'
   const list = (await call('GET', '/api/partner/orders', undefined, bearer(rose.partner_code))).data;
   assert.equal(list.find((o) => o.id === order.id).courier.phone, '+22670112233');
 });
+
+// ---------------------------------------------------------------------
+// Coupures de réseau : présence, messages renvoyés sans doublon, « Reçu » / « Lu », arrivée, client injoignable
+// ---------------------------------------------------------------------
+
+test('présence et accusés : en ligne, reçu, lu ; un message renvoyé après une coupure n’est enregistré qu’une fois', async () => {
+  const { order, courier, customer } = await deliveryWithCourier('76 66 66 66');
+  const base = `/api/orders/${order.id}/talk`;
+  const courierBase = `/api/courier/deliveries/${order.id}/talk`;
+  let mine = (await call('GET', base, undefined, customer)).data;
+  assert.equal(mine.peer_online, false, 'le livreur n’a pas encore ouvert la conversation');
+  assert.equal(mine.peer_seen_at, null);
+  assert.equal(mine.peer_notified, false);
+
+  const first = await call('POST', `${base}/messages`, { body: 'Je suis au 2e étage', client_id: 'tel-client-0001' }, customer);
+  assert.equal(first.status, 201);
+  assert.equal(first.data.client_id, 'tel-client-0001');
+  const again = await call('POST', `${base}/messages`, { body: 'Je suis au 2e étage', client_id: 'tel-client-0001' }, customer);
+  assert.equal(again.data.id, first.data.id, 'renvoi après coupure : même message');
+  mine = (await call('GET', base, undefined, customer)).data;
+  assert.equal(mine.messages.filter((m) => m.kind === 'TEXT').length, 1);
+  assert.deepEqual(mine.receipts, { delivered: 0, read: 0 }, 'pas encore reçu');
+
+  // Le livreur ouvre l'application : le message est reçu, puis lu.
+  await call('POST', '/api/courier/push', { subscription: { endpoint: 'https://push.example.org/livreur-p', keys: { p256dh: 'BPclePubliqueLivreurP', auth: 'authLivreurP' } } }, courier.auth);
+  await call('GET', courierBase, undefined, courier.auth);
+  mine = (await call('GET', base, undefined, customer)).data;
+  assert.equal(mine.peer_online, true);
+  assert.equal(mine.peer_notified, true);
+  assert.deepEqual(mine.receipts, { delivered: first.data.id, read: 0 });
+  assert.equal((await call('POST', `${courierBase}/read`, { up_to: 'x' }, courier.auth)).status, 400);
+  await call('POST', `${courierBase}/read`, { up_to: first.data.id }, courier.auth);
+  mine = (await call('GET', base, undefined, customer)).data;
+  assert.deepEqual(mine.receipts, { delivered: first.data.id, read: first.data.id });
+
+  // Le livreur perd le réseau : au bout de 20 s, il n'est plus « en ligne ».
+  clock += 25000;
+  mine = (await call('GET', base, undefined, customer)).data;
+  assert.equal(mine.peer_online, false);
+  assert.ok(mine.peer_seen_at);
+});
+
+test('arrivée : le client est prévenu une seule fois, par la position (moins de 100 m) ou « Je suis arrivé »', async () => {
+  const { order, courier, customer } = await deliveryWithCourier('76 77 77 77');
+  await call('POST', `/api/orders/${order.id}/push`, { subscription: { endpoint: 'https://push.example.org/client-a', keys: { p256dh: 'BPclePubliqueClientA', auth: 'authClientA0' } } }, customer);
+  assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/arrived`, undefined, courier.auth)).status, 409, 'commande pas encore récupérée');
+  db.prepare("UPDATE orders SET status = 'IN_DELIVERY' WHERE id = ?").run(order.id);
+  pushed.length = 0;
+  await call('POST', '/api/courier/position', { latitude: HOME.latitude + 0.003, longitude: HOME.longitude }, courier.auth);
+  assert.equal((await call('GET', `/api/orders/${order.id}?phone=76777777`)).data.courier.arrived_at, null, 'à 330 m : pas encore arrivé');
+  const near = await call('POST', '/api/courier/position', { latitude: HOME.latitude + 0.0005, longitude: HOME.longitude }, courier.auth);
+  assert.equal(near.data.arrived, order.id);
+  await call('POST', '/api/courier/position', { latitude: HOME.latitude, longitude: HOME.longitude }, courier.auth);
+  assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/arrived`, undefined, courier.auth)).data.arrived, false, 'déjà annoncé');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(pushed.filter((p) => p.endpoint.endsWith('client-a')).map((p) => p.title), ['Votre livreur est arrivé']);
+  const seen = (await call('GET', `/api/orders/${order.id}?phone=76777777`)).data;
+  assert.ok(seen.courier.arrived_at);
+  const talk = (await call('GET', `/api/orders/${order.id}/talk`, undefined, customer)).data;
+  assert.deepEqual(talk.messages.filter((m) => m.kind === 'EVENT').map((m) => m.body), ['Livreur arrivé au point de livraison']);
+});
+
+test('client injoignable : il est relancé, l’assistance voit les deux numéros, puis règle la situation', async () => {
+  const { order, courier, customer } = await deliveryWithCourier('76 88 88 88');
+  assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/unreachable`, undefined, courier.auth)).status, 409);
+  db.prepare("UPDATE orders SET status = 'IN_DELIVERY' WHERE id = ?").run(order.id);
+  const flagged = await call('POST', `/api/courier/deliveries/${order.id}/unreachable`, undefined, courier.auth);
+  assert.equal(flagged.status, 200);
+  assert.ok(flagged.data.unreachable_at);
+  assert.equal(flagged.data.wait_minutes, 10);
+  await call('POST', `/api/courier/deliveries/${order.id}/unreachable`, undefined, courier.auth);
+  const talk = (await call('GET', `/api/orders/${order.id}/talk`, undefined, customer)).data;
+  assert.equal(talk.messages.filter((m) => m.kind === 'EVENT').length, 1, 'un seul signalement');
+  assert.ok((await call('GET', `/api/orders/${order.id}?phone=76888888`)).data.courier.unreachable_at);
+
+  assert.equal((await call('GET', '/api/admin/assistance')).status, 401);
+  const help = (await call('GET', '/api/admin/assistance', undefined, admin)).data;
+  const row = help.orders.find((o) => o.id === order.id);
+  assert.equal(row.customer_phone, '+22676888888');
+  assert.equal(row.courier_phone, '+22670112233');
+  assert.equal((await call('POST', `/api/admin/assistance/${order.id}/resolve`, undefined, admin)).status, 200);
+  assert.equal((await call('GET', '/api/admin/assistance', undefined, admin)).data.orders.some((o) => o.id === order.id), false);
+  assert.equal((await call('POST', `/api/admin/assistance/${order.id}/resolve`, undefined, admin)).status, 404);
+  const after = (await call('GET', `/api/orders/${order.id}/talk`, undefined, customer)).data;
+  assert.equal(after.messages.at(-1).body, 'Winged Eats a pris le relais : la situation est réglée');
+});

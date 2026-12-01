@@ -203,6 +203,10 @@ CREATE TABLE IF NOT EXISTS orders (
   accepted_at TEXT,
   -- Empreinte de la clé secrète remise au téléphone du client : messagerie et appels avec le livreur.
   customer_key_hash TEXT,
+  -- Livreur arrivé au point du client (position à moins de 100 m, ou « Je suis arrivé »).
+  arrived_at TEXT,
+  -- Le livreur n'arrive pas à joindre le client : il attend, Winged Eats est prévenu (assistance).
+  unreachable_at TEXT,
   code_attempts INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -211,13 +215,18 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE INDEX IF NOT EXISTS idx_orders_restaurant_status ON orders(restaurant_id, status);
 
 -- Messages entre le client et son livreur (dans l'application : aucun numéro n'est échangé).
--- kind CALL : trace d'un appel (« Appel · 1 min 05 », « Appel manqué »).
+-- kind CALL : trace d'un appel (« Appel · 1 min 05 », « Appel manqué ») ; EVENT : arrivée du livreur,
+-- client injoignable… client_id : identifiant donné par le téléphone (un message renvoyé après une
+-- coupure de réseau n'est enregistré qu'une fois). delivered_at / read_at : « Reçu », « Lu ».
 CREATE TABLE IF NOT EXISTS order_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   sender TEXT NOT NULL CHECK (sender IN ('CUSTOMER', 'COURIER')),
-  kind TEXT NOT NULL DEFAULT 'TEXT' CHECK (kind IN ('TEXT', 'CALL')),
+  kind TEXT NOT NULL DEFAULT 'TEXT' CHECK (kind IN ('TEXT', 'CALL', 'EVENT')),
   body TEXT NOT NULL,
+  client_id TEXT,
+  delivered_at TEXT,
+  read_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_order_messages ON order_messages(order_id, id);
@@ -289,6 +298,24 @@ function migrate(db) {
   if (!orders.has('accepted_at')) db.exec('ALTER TABLE orders ADD COLUMN accepted_at TEXT');
   // Clé secrète de la commande, gardée par le téléphone du client : messagerie et appels (0.14.0).
   if (!orders.has('customer_key_hash')) db.exec('ALTER TABLE orders ADD COLUMN customer_key_hash TEXT');
+  // Livreur arrivé au point du client ; client signalé injoignable (0.14.0).
+  if (!orders.has('arrived_at')) db.exec('ALTER TABLE orders ADD COLUMN arrived_at TEXT');
+  if (!orders.has('unreachable_at')) db.exec('ALTER TABLE orders ADD COLUMN unreachable_at TEXT');
+  // Messagerie créée sans accusés de réception ni événements (essais de la 0.14.0) : table reconstruite.
+  const talk = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'order_messages'").get();
+  if (talk && !talk.sql.includes("'EVENT'")) {
+    db.exec('BEGIN');
+    try {
+      db.exec('ALTER TABLE order_messages RENAME TO order_messages_v1');
+      db.exec('DROP INDEX IF EXISTS idx_order_messages');
+      db.exec(SCHEMA.slice(SCHEMA.indexOf('CREATE TABLE IF NOT EXISTS order_messages'), SCHEMA.indexOf('CREATE INDEX IF NOT EXISTS idx_order_messages')));
+      db.exec('INSERT INTO order_messages (id, order_id, sender, kind, body, created_at) SELECT id, order_id, sender, kind, body, created_at FROM order_messages_v1');
+      db.exec('DROP TABLE order_messages_v1');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_order_messages ON order_messages(order_id, id)');
+      db.exec('COMMIT');
+    } catch (err) { db.exec('ROLLBACK'); throw err; }
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_order_messages_client ON order_messages(order_id, client_id) WHERE client_id IS NOT NULL');
   // Photos de couverture des restaurants (0.11.0) : la table créée en 0.10.0 n'acceptait que les
   // photos de livreur et les logos. SQLite ne modifie pas une contrainte : on reconstruit la table.
   const photos = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'profile_photos'").get();

@@ -46,6 +46,8 @@ module.exports = {
   // Tri des fiches Google : décisions dans un fichier versionné, administration en local seulement.
   CURATION_PATH: process.env.CURATION_PATH || path.join(__dirname, 'curation.json'),
   ADMIN_PASSWORD: clean(process.env.ADMIN_PASSWORD),
+  // Numéro de l'assistance Winged Eats, montré aux livreurs quand un client est injoignable (facultatif).
+  SUPPORT_PHONE: clean(process.env.SUPPORT_PHONE),
   // Appels client ↔ livreur dans l'application (WebRTC). STUN : trouve l'adresse publique de chaque
   // téléphone. TURN (facultatif, recommandé avant le lancement) : relaie la voix quand les réseaux
   // mobiles empêchent la liaison directe. TURN_URL accepte plusieurs adresses séparées par des virgules.

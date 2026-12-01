@@ -58,6 +58,15 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
   micro coupé, durée ; la conversation garde la trace (« Appel · 1 min 05 », « Appel manqué »).
 - Notifications des messages et appels : le livreur (s'il les a activées), le client (« Activer » dans
   la conversation), même application fermée.
+- Coupures de réseau (niveau 1, sans frais) :
+  - présence de l'autre (« en ligne », « hors de l'application depuis 3 min · prévenu par notification ») ;
+  - messages écrits sans réseau gardés sur le téléphone (« En attente du réseau ») et envoyés tout seuls
+    au retour du réseau, sans doublon ; accusés « Envoyé », « Reçu », « Lu » ;
+  - suivi de commande affiché sans réseau (dernière version, code de remise compris) ; course du livreur
+    affichée sans réseau ; code du client saisi sans réseau vérifié au retour du réseau ;
+  - « Votre livreur est arrivé » automatique (à moins de 100 m du point du client) ou « Je suis arrivé » ;
+  - « Client injoignable » : le client est relancé, le livreur l'attend 10 minutes, et le panneau
+    « Assistance » de l'admin affiche la livraison avec les numéros du client et du livreur.
 ### Modifié
 - Aucun numéro n'est plus échangé entre le client et le livreur : le bouton « Contacter » (appel,
   WhatsApp, SMS) est remplacé par Message et Appeler dans l'application. Le restaurant garde le numéro

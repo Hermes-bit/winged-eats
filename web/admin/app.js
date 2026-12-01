@@ -75,6 +75,8 @@ function logout() {
   $('#results').replaceChildren();
   $('#decisions').replaceChildren();
   $('#applications-list').replaceChildren();
+  $('#assistance-list').replaceChildren();
+  clearInterval(assistanceTimer);
   $('#app-filters').replaceChildren();
   $('#app-notice').hidden = true;
   $('#filters').hidden = true;
@@ -317,6 +319,40 @@ function badgeEditor(path, id, kind, badges) {
   return box;
 }
 const signupLine = (signup) => (signup ? element('p', signup === 'given' ? 'Inscrit depuis l’application · code remis' : 'Inscrit depuis l’application · code pas encore récupéré par le candidat', 'small') : null);
+
+// Assistance : livraisons où le livreur n'arrive pas à joindre le client (actualisée toutes les 30 s).
+let assistanceTimer = null;
+async function loadAssistance() {
+  if (!token) return;
+  try {
+    const data = await request('/admin/assistance');
+    const list = $('#assistance-list');
+    if (!data.orders.length) { list.replaceChildren(element('p', 'Aucune livraison en difficulté pour le moment.', 'small')); return; }
+    list.replaceChildren(...data.orders.map((o) => {
+      const card = element('article', null, 'help-card');
+      const since = Math.max(0, Math.round((Date.now() - Date.parse(`${o.unreachable_at.replace(' ', 'T')}Z`)) / 60000));
+      const head = element('div', null, 'card-head');
+      head.append(element('h3', `Commande n°${o.id} · ${o.restaurant}`), element('span', since >= data.wait_minutes ? `Attente dépassée · ${since} min` : `Attend depuis ${since} min`, `badge ${since >= data.wait_minutes ? 'bad' : 'warn'}`));
+      const line = (label, name, phone) => {
+        const p = element('p', `${label} : ${name} · `, 'small');
+        const a = element('a', prettyPhone(phone));
+        a.href = `tel:${phone}`;
+        p.append(a);
+        return p;
+      };
+      const resolve = element('button', 'Marquer comme réglé', 'secondary');
+      resolve.type = 'button';
+      resolve.onclick = async () => {
+        resolve.disabled = true;
+        try { await request(`/admin/assistance/${o.id}/resolve`, { method: 'POST' }); loadAssistance(); }
+        catch (error) { message(error.message); resolve.disabled = false; }
+      };
+      card.append(head, line('Client', o.customer_name, o.customer_phone), line('Livreur', o.courier_name || '—', o.courier_phone || ''),
+        element('p', `${o.total} F à encaisser · ${o.arrived_at ? 'livreur arrivé au point du client' : 'arrivée non confirmée'}`, 'small muted'), resolve);
+      return card;
+    }));
+  } catch (error) { message(error.message); }
+}
 
 let appFilter = 'PENDING';
 async function loadApplications() {
@@ -595,7 +631,9 @@ $('#login-form').onsubmit = async (event) => {
     $('#login').hidden = true;
     $('#dashboard').hidden = false;
     $('#logout').hidden = false;
-    await Promise.all([loadSummary(), loadApplications(), loadPartners(), loadCouriers()]);
+    await Promise.all([loadSummary(), loadAssistance(), loadApplications(), loadPartners(), loadCouriers()]);
+    clearInterval(assistanceTimer);
+    assistanceTimer = setInterval(loadAssistance, 30000);
   } catch (error) { message(error.message); }
   finally { button.disabled = false; }
 };

@@ -28,6 +28,9 @@ Chaque plat peut avoir une **photo** (prise avec le téléphone ou choisie dans 
 2. Le livreur se connecte dans l'application (**Compte → Livrer avec Winged Eats**), se met **en ligne** et partage sa position GPS. Il voit les livraisons acceptées par un restaurant à moins de 8 km, avec son gain, et en accepte une (une seule course à la fois ; si deux livreurs acceptent en même temps, un seul l'obtient).
 3. Le client voit « Recherche d'un livreur… », puis le livreur trouvé et **sa moto ou sa voiture se déplacer sur la carte**, avec le trajet parcouru et le reste du chemin (vers le restaurant, puis vers son domicile).
 4. Client et livreur se joignent **uniquement dans l'application** : messages (avec réponses rapides) et **appels audio** de téléphone à téléphone. Aucun numéro n'est échangé entre eux. Chacun est prévenu par une notification, même application fermée (le client l'active depuis la conversation).
+   - **Coupures de réseau** : chacun voit si l'autre est dans l'application ; un message écrit sans réseau part tout seul au retour du réseau (« Reçu », « Lu ») ; le suivi et la course restent affichés sans réseau ; le code du client saisi sans réseau est vérifié au retour du réseau.
+   - **Arrivée** : à moins de 100 m du point du client (ou « Je suis arrivé »), le client est prévenu.
+   - **Client injoignable** : le livreur le signale, le client est relancé, et la livraison apparaît dans le panneau « Assistance » de l'admin, avec les deux numéros (`SUPPORT_PHONE` : numéro de l'assistance montré au livreur, facultatif).
 5. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
 6. Chez le client, le livreur saisit le **code à 4 chiffres** du client pour terminer la livraison (5 essais au plus) et encaisse en espèces.
 

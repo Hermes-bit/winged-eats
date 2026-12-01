@@ -97,9 +97,13 @@ router.get('/orders/:id/talk', (req, res) => {
 });
 router.post('/orders/:id/talk/messages', (req, res) => {
   const row = customerRow(req);
-  const message = req.talk.send(req.db, row, 'CUSTOMER', (req.body || {}).body);
+  const message = req.talk.send(req.db, row, 'CUSTOMER', (req.body || {}).body, (req.body || {}).client_id);
+  if (message.duplicate) { res.json(message); return; }
   req.notifier.toCourier(req.db, row.courier_id, { title: `Message de ${shortName(row.customer_name)}`, body: message.body.slice(0, 140), tag: `talk-${row.id}` });
   res.status(201).json(message);
+});
+router.post('/orders/:id/talk/read', (req, res) => {
+  res.json(req.talk.markRead(req.db, customerRow(req), 'CUSTOMER', (req.body || {}).up_to));
 });
 router.post('/orders/:id/talk/call', (req, res) => {
   const row = customerRow(req);

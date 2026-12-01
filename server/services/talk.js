@@ -21,6 +21,8 @@ const RING_MS = 45000; // sans réponse au bout de 45 s : appel manqué
 const LOST_MS = 25000; // un des deux ne donne plus signe de vie : appel coupé
 const KEEP_ENDED_MS = 60000; // l'appel terminé reste visible une minute (les deux côtés le voient finir)
 const MAX_SDP = 30000;
+const ONLINE_MS = 20000; // vu dans l'application il y a moins de 20 s : « en ligne »
+const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 const isOpen = (row) => Boolean(row.courier_id) && COURIER_STATUSES.includes(row.status);
 const duration = (ms) => {
@@ -30,11 +32,22 @@ const duration = (ms) => {
 
 function createTalk({ now = () => Date.now() } = {}) {
   const calls = new Map(); // id de commande → appel le plus récent
+  const presence = new Map(); // id de commande → dernière visite de chacun dans la conversation
 
-  function addMessage(db, orderId, sender, kind, body) {
-    const id = Number(db.prepare('INSERT INTO order_messages (order_id, sender, kind, body) VALUES (?, ?, ?, ?)')
-      .run(orderId, sender, kind, body).lastInsertRowid);
+  function addMessage(db, orderId, sender, kind, body, clientId = null) {
+    const id = Number(db.prepare('INSERT INTO order_messages (order_id, sender, kind, body, client_id) VALUES (?, ?, ?, ?, ?)')
+      .run(orderId, sender, kind, body, clientId).lastInsertRowid);
     return id;
+  }
+  const messageView = (m, role) => ({
+    id: m.id, mine: m.sender === role, kind: m.kind, body: m.body, at: m.created_at,
+    ...(m.sender === role && m.client_id ? { client_id: m.client_id } : {}),
+  });
+
+  // L'autre peut-il être prévenu (notifications activées sur son téléphone) ?
+  function notifiable(db, row, peerRole) {
+    if (peerRole === 'CUSTOMER') return Boolean(db.prepare('SELECT 1 FROM order_push WHERE order_id = ?').get(row.id));
+    return Boolean(row.courier_id && db.prepare("SELECT 1 FROM push_subscriptions WHERE role = 'COURIER' AND owner_id = ?").get(row.courier_id));
   }
 
   // Fin d'un appel : trace dans la conversation (sauf si elle a déjà été écrite).
@@ -84,18 +97,59 @@ function createTalk({ now = () => Date.now() } = {}) {
     return { name: row.customer_name };
   }
 
-  // Ce que voit l'un des deux : messages depuis `after`, appel en cours, interlocuteur.
+  // Ce que voit l'un des deux : messages depuis `after`, accusés de réception de ses propres messages,
+  // présence de l'autre (« en ligne », ou depuis quand il n'est plus dans l'application), appel en cours.
   function view(db, row, role, after = 0) {
+    const t = now();
     const call = current(db, row);
-    if (call && call.state !== 'ended') call.seen[role] = now();
+    if (call && call.state !== 'ended') call.seen[role] = t;
+    const seen = presence.get(row.id) || {};
+    seen[role] = t;
+    presence.set(row.id, seen);
+    const peerRole = PEER[role];
+    // Les messages de l'autre arrivent sur ce téléphone : ils sont « reçus ».
+    db.prepare("UPDATE order_messages SET delivered_at = datetime('now') WHERE order_id = ? AND sender = ? AND delivered_at IS NULL").run(row.id, peerRole);
     const since = Number.isSafeInteger(Number(after)) && Number(after) > 0 ? Number(after) : 0;
-    const messages = db.prepare('SELECT id, sender, kind, body, created_at FROM order_messages WHERE order_id = ? AND id > ? ORDER BY id LIMIT 200')
-      .all(row.id, since)
-      .map((m) => ({ id: m.id, mine: m.sender === role, kind: m.kind, body: m.body, at: m.created_at }));
-    return { open: isOpen(row), status: row.status, peer: peerOf(db, row, role), messages, call: callView(call, role) };
+    const messages = db.prepare('SELECT id, sender, kind, body, client_id, created_at FROM order_messages WHERE order_id = ? AND id > ? ORDER BY id LIMIT 200')
+      .all(row.id, since).map((m) => messageView(m, role));
+    const receipts = db.prepare(`SELECT MAX(CASE WHEN delivered_at IS NOT NULL THEN id END) AS delivered, MAX(CASE WHEN read_at IS NOT NULL THEN id END) AS read
+      FROM order_messages WHERE order_id = ? AND sender = ? AND kind = 'TEXT'`).get(row.id, role);
+    const peerSeen = seen[peerRole] || null;
+    return {
+      open: isOpen(row),
+      status: row.status,
+      peer: peerOf(db, row, role),
+      peer_online: Boolean(peerSeen && t - peerSeen < ONLINE_MS),
+      peer_seen_at: peerSeen ? new Date(peerSeen).toISOString() : null,
+      peer_notified: notifiable(db, row, peerRole),
+      receipts: { delivered: receipts.delivered || 0, read: receipts.read || 0 },
+      messages,
+      call: callView(call, role),
+    };
   }
 
-  function send(db, row, role, rawBody) {
+  // Messages de l'autre lus jusqu'à `upTo` (conversation ouverte sur ce téléphone).
+  function markRead(db, row, role, upTo) {
+    const id = Number(upTo);
+    if (!Number.isSafeInteger(id) || id < 1) throw new ApiError(400, 'Message invalide');
+    db.prepare(`UPDATE order_messages SET read_at = datetime('now'), delivered_at = COALESCE(delivered_at, datetime('now'))
+      WHERE order_id = ? AND sender = ? AND id <= ? AND read_at IS NULL`).run(row.id, PEER[role], id);
+    return { read: id };
+  }
+
+  // Événement de la livraison, visible des deux dans la conversation (arrivée, client injoignable…).
+  function event(db, row, body) {
+    const id = addMessage(db, row.id, 'COURIER', 'EVENT', body);
+    return { id };
+  }
+
+  function send(db, row, role, rawBody, rawClientId = null) {
+    // Message renvoyé après une coupure de réseau (même identifiant) : déjà enregistré, on le redonne.
+    const clientId = typeof rawClientId === 'string' && CLIENT_ID.test(rawClientId) ? rawClientId : null;
+    if (clientId) {
+      const known = db.prepare('SELECT id, sender, kind, body, client_id, created_at FROM order_messages WHERE order_id = ? AND client_id = ? AND sender = ?').get(row.id, clientId, role);
+      if (known) return { ...messageView(known, role), duplicate: true };
+    }
     if (!isOpen(row)) throw new ApiError(409, 'La conversation est fermée : la livraison est terminée');
     const body = typeof rawBody === 'string' ? rawBody.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim() : '';
     if (!body) throw new ApiError(400, 'Message vide');
@@ -105,8 +159,8 @@ function createTalk({ now = () => Date.now() } = {}) {
       FROM order_messages WHERE order_id = ?`).get(role, row.id);
     if (counts.total >= MAX_MESSAGES) throw new ApiError(429, 'Trop de messages pour cette commande');
     if ((counts.recent || 0) >= MAX_PER_MINUTE) throw new ApiError(429, 'Trop de messages d’affilée : patientez un instant');
-    const id = addMessage(db, row.id, role, 'TEXT', body);
-    return { id, mine: true, kind: 'TEXT', body, at: db.prepare('SELECT created_at FROM order_messages WHERE id = ?').get(id).created_at };
+    const id = addMessage(db, row.id, role, 'TEXT', body, clientId);
+    return messageView(db.prepare('SELECT id, sender, kind, body, client_id, created_at FROM order_messages WHERE id = ?').get(id), role);
   }
 
   const sdp = (value) => {
@@ -145,7 +199,7 @@ function createTalk({ now = () => Date.now() } = {}) {
     return { call: callView(call, role) };
   }
 
-  return { view, send, callAction, isOpen, PEER };
+  return { view, send, markRead, event, callAction, isOpen, PEER };
 }
 
-module.exports = { createTalk, RING_MS, LOST_MS, MAX_BODY };
+module.exports = { createTalk, RING_MS, LOST_MS, ONLINE_MS, MAX_BODY };
