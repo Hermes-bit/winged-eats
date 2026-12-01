@@ -99,8 +99,8 @@ function formatOrder(db, row, { internal = false } = {}) {
     updated_at: row.updated_at,
     accepted_at: row.accepted_at,
     items,
-    // Position du restaurant : point de départ de la course sur la carte de suivi.
-    restaurant: restaurant || null,
+    // Position du restaurant : point de départ de la course sur la carte de suivi ; et son logo.
+    restaurant: restaurant ? { ...restaurant, logo_url: photos.photoUrl(db, photos.KINDS.RESTAURANT, row.restaurant_id) } : null,
     courier: courierInfo(db, row, { trail: !internal }),
     // Livraison acceptée par le restaurant, mais aucun livreur Winged Eats ne l'a encore prise.
     searching_courier: row.fulfillment === 'DELIVERY' && !row.courier_id && ['ACCEPTED', 'PREPARING', 'READY'].includes(row.status),
