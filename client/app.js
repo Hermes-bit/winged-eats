@@ -267,6 +267,14 @@ function F(k, h, ...children) {
 // Serveur Winged Eats : le même site quand l'application est servie par `npm start` (local ou Render),
 // le serveur Render quand elle est publiée sur GitHub Pages (site statique, sans serveur).
 const API_SERVER = location.hostname.endsWith('github.io') ? 'https://winged-eats-1.onrender.com' : '';
+// Photo de couverture du restaurant (envoyée par le restaurateur), sinon l'illustration de sa catégorie.
+function coverFrame(r, h, ...children) {
+  if (!r || !r.cover_url) return F(restoKey(r), h, ...children);
+  const frame = el('div', { class: 'ft cover', style: h ? `height:${h}px` : null });
+  const fallback = () => frame.replaceWith(F(restoKey(r), h, ...children));
+  frame.append(el('img', { class: 'ph', src: photoSrc(r.cover_url), alt: '', loading: 'lazy', decoding: 'async', onerror: fallback }), ...children.flat().filter(Boolean));
+  return frame;
+}
 function photoFrame(h, ...children) {
   const status = el('span', { class: 'photo-status', text: 'Photo indisponible' });
   const frame = el('div', { class: 'ft place-photo', style: h ? `height:${h}px` : null }, status, ...children);
@@ -600,7 +608,7 @@ function partnerCard(r, onFavoriteChange = null) {
     : r.delivery_fee <= 400 ? [`Livraison ${fmtF(r.delivery_fee)}`, 'g'] : null;
   const name = displayName(r.name);
   return el('article', { class: out ? 'rc dim' : 'rc' },
-    F(restoKey(r), null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange), restoLogo(r)),
+    coverFrame(r, null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange), restoLogo(r)),
     el('div', { class: 't ell', text: name }),
     el('div', { class: 'm ell' }, openPill(r.is_open), ` ${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}`),
     el('div', { class: 'm ell' }, modesText(r), isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
@@ -1157,7 +1165,7 @@ async function renderRestaurant(id, alive) {
   const tabs = menu.categories.map((c, i) => el('button', { class: i === 0 ? 'chip on' : 'chip', type: 'button', 'data-t': `c${c.id}`, onclick: () => document.getElementById(`c${c.id}`).scrollIntoView({ behavior: scrollBehavior() }) }, c.name));
   cartBarSlot = el('div');
   setView(
-    el('div', { class: 'hero' }, F(restoKey(menu), 220), restoLogo(menu, 'rlogo big'),
+    el('div', { class: 'hero' }, coverFrame(menu, 220), restoLogo(menu, 'rlogo big'),
       el('div', { class: 'acts' }, el('button', { class: 'circ w', type: 'button', 'aria-label': 'Retour', onclick: () => goBack('#/') }, I('back')), favBtn(id, 'circ w'))),
     el('div', { class: 'pad restaurant-intro' },
       el('h1', { class: 'rname', style: 'margin-bottom:0' }, name, isDemo(menu.name) ? el('span', { class: 'soonp', style: 'font-size:12px', text: ' · Démo' }) : null),
@@ -2921,8 +2929,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=9' });
-    const script = el('script', { src: 'pro.js?v=8' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=12' });
+    const script = el('script', { src: 'pro.js?v=10' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);

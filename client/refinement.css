@@ -556,3 +556,29 @@ img.av { object-fit: cover; }
 .av.me img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
 .av.me .cam { position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: #fff; font: 800 14px/20px Inter, sans-serif; text-align: center; border: 2px solid #fff; }
 
+/* ---------------------------------------------------------------------
+   Tablette (768 px et plus) : l'application s'élargit au lieu de rester une colonne de téléphone.
+   Rangées avec plus de cartes, listes en grille, menu sur deux colonnes ; barre du bas, panier et
+   fenêtres centrés à une largeur confortable.
+   --------------------------------------------------------------------- */
+@media (min-width: 768px) {
+  #app { max-width: min(1100px, 100%); }
+  .pad { padding-left: 28px; padding-right: 28px; }
+  .nb, .live, .toasts, .cartbar { width: min(640px, calc(100% - 48px)); }
+  .bsheet { width: min(640px, 100%); }
+  .hs { grid-auto-columns: calc((100% - 56px - 36px) / 4); padding-left: 28px; padding-right: 28px; }
+  .rc .ft { height: 150px; }
+  .vlist { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; padding-left: 28px; padding-right: 28px; }
+  .vlist .rc .ft { height: 170px; }
+  .cats { padding-left: 28px; padding-right: 28px; }
+  .hero { height: 300px; }
+  .hero > .ft, .hero > .cover { height: 300px !important; }
+  .msec { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; padding: 0 12px; }
+  .msec h3 { grid-column: 1 / -1; }
+  .trackw { height: min(66vh, 720px); }
+  .tsheet { padding-left: 28px; padding-right: 28px; }
+}
+@media (min-width: 1100px) {
+  .hs { grid-auto-columns: calc((100% - 56px - 48px) / 5); }
+}
+

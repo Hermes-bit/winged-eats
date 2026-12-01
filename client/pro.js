@@ -297,28 +297,29 @@
     // Tableau de bord
     // ---------------------------------------------------------------------
 
+    // Application du restaurateur : barre du haut (logo, nom, Ouvert / Fermé), onglets Commandes, Menu,
+    // Restaurant ; en bas sur téléphone, à gauche sur tablette.
+    const AI = window.WETrack.icon;
     function start() {
       showAllDone = false;
       const name = displayName(restaurant.name);
       const openSwitch = el('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': 'true', disabled: true },
         el('span', { class: 'track' }), el('span', { class: 'lbl', text: '…' }));
-      const tabs = el('div', { class: 'segctl', role: 'tablist' });
-      const content = el('main', { class: 'wrap' });
-      shell = { openSwitch, tabs, content, isOpen: null, pending: 0, loadedOnce: false };
+      const tabs = el('nav', { class: 'rx-tabs', 'aria-label': 'Espace restaurateur' });
+      const content = el('main', { class: 'wrap rx-main' });
+      const mark = el('span', { class: 'lsq rx-logo', 'aria-hidden': 'true', text: initials(restaurant.name) });
+      shell = { openSwitch, tabs, content, mark, isOpen: null, pending: 0, loadedOnce: false };
 
-      fill(root,
-        el('header', { class: 'topbar' },
-          el('div', { class: 'wrap' },
-            el('div', { class: 'topbar-row' },
-              el('span', { class: 'lsq', 'aria-hidden': 'true', text: initials(restaurant.name) }),
-              el('div', { class: 'who' },
-                el('small', { text: 'Espace restaurateur · sans abonnement' }),
-                el('b', null, name, isDemo(restaurant.name) ? el('span', { class: 'demo-chip', text: 'Démo' }) : null)),
-              el('a', { class: 'sublink', href: '#/' }, '← Mode client'),
-              openSwitch,
-              el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Se déconnecter', title: 'Se déconnecter', onclick: logout }, icon('logout'))),
-            tabs)),
-        content);
+      fill(root, el('div', { class: 'rx' },
+        el('header', { class: 'topbar rx-top' },
+          el('div', { class: 'topbar-row' },
+            mark,
+            el('div', { class: 'who' },
+              el('small', { text: 'Espace restaurateur' }),
+              el('b', null, name, isDemo(restaurant.name) ? el('span', { class: 'demo-chip', text: 'Démo' }) : null)),
+            openSwitch)),
+        content,
+        tabs));
 
       openSwitch.addEventListener('click', async () => {
         if (shell.isOpen === null) return;
@@ -340,8 +341,17 @@
         }
       });
 
+      paintLogo();
       renderTabs();
       showTab(tab);
+    }
+
+    // Logo du restaurant dans la barre du haut (sinon ses initiales).
+    async function paintLogo(url) {
+      if (url === undefined) { try { url = (await api('/menu')).logo_url; } catch { return; } }
+      if (!shell) return;
+      fill(shell.mark, url ? el('img', { src: `${API_SERVER}${url}`, alt: '' }) : document.createTextNode(initials(restaurant.name)));
+      shell.mark.classList.toggle('has-img', Boolean(url));
     }
 
     // Tant que le restaurant est ouvert, l'écran reste allumé : si la page s'endort, les commandes ne sont
@@ -372,17 +382,18 @@
 
     function renderTabs() {
       if (!shell) return;
-      const tabBtn = (key, label, count) => el('button', {
-        class: tab === key ? 'on' : '', type: 'button', role: 'tab', 'aria-selected': String(tab === key),
+      const tabBtn = (key, label, count, ic) => el('button', {
+        class: tab === key ? 'on' : '', type: 'button', 'aria-current': tab === key ? 'page' : null,
         onclick: () => { if (tab !== key) { tab = key; renderTabs(); showTab(key); } },
-      }, label, count ? el('span', { class: 'cnt', text: String(count) }) : null);
-      fill(shell.tabs, tabBtn('orders', 'Commandes', shell.pending), tabBtn('menu', 'Mon menu'));
+      }, ic, el('span', { text: label }), count ? el('span', { class: 'cnt', text: String(count) }) : null);
+      fill(shell.tabs, tabBtn('orders', 'Commandes', shell.pending, icon('bag')), tabBtn('menu', 'Menu', 0, icon('note')), tabBtn('restaurant', 'Restaurant', 0, AI('store')));
     }
 
     function showTab(key) {
       stopTimer();
       window.scrollTo({ top: 0 });
       if (key === 'menu') return renderMenu();
+      if (key === 'restaurant') return renderRestaurantTab();
       return renderOrders();
     }
 
@@ -928,7 +939,7 @@
         const menu = await api('/menu');
         if (tab !== 'menu' || !shell) return;
         paintOpen(menu.is_open);
-        fill(content, intro, modesPanel(menu),
+        fill(content, intro,
           el('div', { class: 'menu-toolbar' },
             el('h3', { text: 'Rubriques et plats' }),
             el('button', { class: 'btn sm', type: 'button', onclick: () => categoryModal(null) }, icon('plus'), 'Ajouter une rubrique')),
@@ -945,6 +956,96 @@
     // ---------------------------------------------------------------------
     // Démarrage
     // ---------------------------------------------------------------------
+
+    // ---------------------------------------------------------------------
+    // Onglet Restaurant : photo de couverture, logo, modes de commande, notifications, compte
+    // ---------------------------------------------------------------------
+
+    // Logo : recadré en carré de 512 px ; couverture : réduite à 1400 px de large au plus.
+    function squareLogo(file, size = 512) {
+      return new Promise((resolve, reject) => {
+        if (!file || !/^image\//.test(file.type)) { reject(new Error('Choisissez une image.')); return; }
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const side = Math.min(img.naturalWidth, img.naturalHeight);
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          canvas.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Image illisible.'))), 'image/jpeg', 0.86);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible : essayez une autre photo.')); };
+        img.src = url;
+      });
+    }
+    async function sendImage(kind, blob) {
+      let res;
+      try {
+        res = await fetch(`${API_SERVER}/api/partner/${kind}`, {
+          method: blob ? 'PUT' : 'DELETE',
+          headers: { ...(blob ? { 'Content-Type': blob.type || 'image/jpeg' } : {}), Authorization: `Bearer ${localStorage.getItem(KEY)}` },
+          body: blob || undefined,
+        });
+      } catch { throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Envoi impossible, réessayez.');
+      return data;
+    }
+    function imagePicker(onFile) {
+      return el('input', {
+        type: 'file', accept: 'image/*', hidden: true,
+        onchange: (e) => { const file = e.currentTarget.files && e.currentTarget.files[0]; e.currentTarget.value = ''; if (file) onFile(file); },
+      });
+    }
+
+    async function renderRestaurantTab() {
+      const content = shell.content;
+      fill(content, el('div', { class: 'skel', style: 'height:260px;margin-top:14px' }));
+      let menu;
+      try { menu = await api('/menu'); } catch (err) { if (shell && tab === 'restaurant') fill(content, alertBox(err.message)); return; }
+      if (!shell || tab !== 'restaurant') return;
+      paintOpen(menu.is_open);
+      const save = async (kind, task, done) => {
+        try { const r = await task(); toast(done); if (kind === 'logo') paintLogo(r.photo_url); } catch (err) { toast(err.message, 'alert'); }
+        if (shell && tab === 'restaurant') renderRestaurantTab();
+      };
+      const coverPick = imagePicker((file) => save('cover', async () => sendImage('cover', await shrinkPhoto(file, 1400)), 'Photo de couverture enregistrée'));
+      const logoPick = imagePicker((file) => save('logo', async () => sendImage('logo', await squareLogo(file)), 'Logo enregistré'));
+      const row = (ic, title, sub, onclick) => el('button', { class: 'rx-row', type: 'button', onclick }, ic,
+        el('span', null, title, sub ? el('small', { text: sub }) : null), AI('right'));
+      fill(content,
+        el('h1', { class: 'rx-h', text: 'Votre restaurant' }),
+        el('section', { class: 'rx-identity' },
+          el('div', { class: 'rx-cover' },
+            menu.cover_url
+              ? el('img', { src: `${API_SERVER}${menu.cover_url}`, alt: 'Photo de couverture' })
+              : el('button', { class: 'rx-cover-empty', type: 'button', onclick: () => coverPick.click() }, icon('plus'), el('b', { text: 'Ajoutez une photo de couverture' }),
+                el('small', { text: 'Votre salle, votre façade ou votre plat vedette' })),
+            menu.cover_url ? el('div', { class: 'rx-cover-actions' },
+              el('button', { class: 'btn sm', type: 'button', onclick: () => coverPick.click() }, icon('edit'), 'Changer'),
+              el('button', { class: 'btn sm ghost', type: 'button', onclick: () => save('cover', () => sendImage('cover', null), 'Photo de couverture retirée') }, icon('trash'), 'Retirer')) : null),
+          el('div', { class: 'rx-id-row' },
+            el('button', { class: 'rx-logo-btn', type: 'button', 'aria-label': menu.logo_url ? 'Changer le logo' : 'Ajouter un logo', onclick: () => logoPick.click() },
+              menu.logo_url ? el('img', { src: `${API_SERVER}${menu.logo_url}`, alt: '' }) : el('span', { text: initials(menu.name) }),
+              el('span', { class: 'cam', 'aria-hidden': 'true', text: '+' })),
+            el('div', { class: 'grow' },
+              el('h2', { text: displayName(menu.name) }),
+              el('p', { class: 'muted', text: [menu.category, menu.quartier].filter(Boolean).join(' · ') }),
+              menu.logo_url
+                ? el('button', { class: 'rx-link', type: 'button', onclick: () => save('logo', () => sendImage('logo', null), 'Logo retiré') }, 'Retirer le logo')
+                : el('p', { class: 'small muted', text: 'Touchez le rond pour ajouter votre logo.' }))),
+          coverPick, logoPick,
+          el('p', { class: 'small muted rx-hint', text: 'Dans l’application, la photo de couverture s’affiche en haut de votre page et sur votre carte ; le logo, dans un rond.' })),
+        modesPanel(menu),
+        pushCard(),
+        el('div', { class: 'rx-list' },
+          row(AI('home'), 'Mode client', 'Voir l’application comme vos clients', () => { location.hash = '#/'; }),
+          row(icon('logout'), 'Se déconnecter', 'Le code sera redemandé', async () => {
+            if (await confirmModal('Se déconnecter ?', 'Les commandes ne seront plus reçues sur cet appareil.', 'Se déconnecter')) logout();
+          })));
+    }
 
     async function init() {
       const code = localStorage.getItem(KEY);
