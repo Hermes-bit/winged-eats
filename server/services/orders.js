@@ -73,7 +73,7 @@ function courierInfo(db, row, { trail = false } = {}) {
 function formatOrder(db, row, { internal = false } = {}) {
   const items = db.prepare(`SELECT item_name, unit_price, quantity, options_label, line_total
     FROM order_items WHERE order_id = ? ORDER BY id`).all(row.id);
-  const restaurant = db.prepare('SELECT name, quartier, address_hint, latitude, longitude FROM restaurants WHERE id = ?').get(row.restaurant_id);
+  const restaurant = db.prepare('SELECT name, quartier, address_hint, latitude, longitude, prep_minutes FROM restaurants WHERE id = ?').get(row.restaurant_id);
   const order = {
     id: row.id,
     restaurant_id: row.restaurant_id,
@@ -92,6 +92,7 @@ function formatOrder(db, row, { internal = false } = {}) {
     pickup_code: row.pickup_code,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    accepted_at: row.accepted_at,
     items,
     // Position du restaurant : point de départ de la course sur la carte de suivi.
     restaurant: restaurant || null,
@@ -123,8 +124,8 @@ function createOrder(db, body) {
   const customerName = requireText(body.customer_name, 'customer_name', 80);
   const phone = normalizePhone(body.customer_phone);
   if (!phone) throw new ApiError(400, 'Numéro de téléphone invalide (8 chiffres, +226)');
-  // Le repère n'est utile qu'au livreur : il n'est pas demandé pour un retrait sur place.
-  const repere = isPickup ? '' : requireText(body.repere, 'repere', 200);
+  // Repère facultatif (anciennes versions de l'application) : le livreur a le point exact sur la carte.
+  const repere = !isPickup && typeof body.repere === 'string' ? body.repere.trim().slice(0, 200) : '';
   const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 300) : null;
   const point = requireCoordinates(body);
 
@@ -261,6 +262,8 @@ function updatePartnerOrderStatus(db, restaurantId, id, nextStatus) {
   }
   if (nextStatus === 'IN_DELIVERY') {
     db.prepare("UPDATE orders SET status = 'IN_DELIVERY', picked_up_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
+  } else if (nextStatus === 'ACCEPTED') {
+    db.prepare("UPDATE orders SET status = 'ACCEPTED', accepted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
   } else {
     db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(nextStatus, id);
   }

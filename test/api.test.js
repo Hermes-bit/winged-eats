@@ -263,7 +263,7 @@ test('partenaire : rupture et fermeture', async () => {
 // À 15 km du restaurant : hors zone de livraison (6 km) mais acceptable pour un retrait (30 km).
 const KOUBRI_POINT = { latitude: 12.2300, longitude: -1.5100 };
 
-test('livraison par défaut : mode, position et repère enregistrés', async () => {
+test('livraison par défaut : mode et position enregistrés ; repère facultatif', async () => {
   const menu = await menuOf(rose().id);
   const jus = findItem(menu, 'Jus de bissap 50 cl');
   const { status, data } = await call('POST', '/api/orders', {
@@ -276,10 +276,12 @@ test('livraison par défaut : mode, position et repère enregistrés', async () 
   assert.equal(data.repere, 'Portail bleu');
   assert.ok(data.delivery_fee > 0);
 
-  const missingRepere = await call('POST', '/api/orders', {
-    ...customer, repere: '', restaurant_id: rose().id, items: [{ item_id: jus.id, quantity: 1, option_ids: [] }],
+  // Le livreur a le point exact sur la carte : le repère n'est plus demandé (gardé s'il est envoyé).
+  const noRepere = await call('POST', '/api/orders', {
+    ...customer, repere: undefined, restaurant_id: rose().id, items: [{ item_id: jus.id, quantity: 1, option_ids: [] }],
   });
-  assert.equal(missingRepere.status, 400, 'le repère reste obligatoire pour une livraison');
+  assert.equal(noRepere.status, 201);
+  assert.equal(noRepere.data.repere, '');
 });
 
 test('retrait sur place : sans frais ni repère, possible hors zone de livraison', async () => {

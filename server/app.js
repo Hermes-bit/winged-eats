@@ -10,6 +10,7 @@ const { createPlacesRouter } = require('./routes/places');
 const { createPlacesService } = require('./services/places');
 const { createCuration } = require('./services/curation');
 const { createNotifier } = require('./services/notify');
+const { createRouting } = require('./services/routing');
 const { createAdminRouter } = require('./routes/admin');
 const config = require('./config');
 
@@ -22,12 +23,14 @@ function createApp(db, options = {}) {
   const places = options.places || createPlacesService(config.GOOGLE);
   const curation = options.curation || createCuration({ file: config.CURATION_PATH, adminPassword: config.ADMIN_PASSWORD });
   const notifier = options.notifier || createNotifier(config.VAPID);
+  const routing = options.routing || createRouting(config.ROUTING);
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
     req.db = db;
     req.hideDemo = Boolean(options.hideDemo);
     req.demoCodeSecret = options.demoCodeSecret || null;
     req.notifier = notifier;
+    req.routing = routing;
     next();
   });
 

@@ -1,12 +1,12 @@
 {
   "name": "winged-eats",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Winged Eats : plateforme de commande de restaurants et maquis (Ouagadougou, Burkina Faso)",
   "main": "server/index.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test"
+    "test": "node --disable-warning=ExperimentalWarning --env-file=test/test.env --test"
   },
   "engines": {
     "node": ">=22.13"

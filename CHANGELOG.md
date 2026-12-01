@@ -45,8 +45,27 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
   redémarrage).
 - Retirer `noindex` des pages (aujourd'hui, le site de test est exclu des moteurs de recherche).
 - Ne plus créer les comptes de démonstration (`SEED_DEMO` vide) ; mot de passe admin changé.
+- Notre propre serveur d'itinéraires (OSRM avec la carte du Burkina, `ROUTING_URL`) : le serveur
+  public de FOSSGIS n'accepte qu'un usage léger (une demande par seconde au plus).
 
 ---
+
+## 0.9.0 · 01/12/2026
+### Ajouté
+- Suivi de livraison façon application : grande carte avec le restaurant et « Votre livraison »
+  nommés, livreur au centre d'un halo, boutons Localiser et Trajet, fiche du bas avec le livreur,
+  bouton Contacter (appel, WhatsApp, SMS), « Arrivée dans X min » et barre en trois étapes.
+- Itinéraires par les rues (données OpenStreetMap) au lieu de lignes droites, pour le client et le
+  livreur : trajet restant en trait plein, étape suivante en pointillé, chemin parcouru en rouge.
+  Le trajet suit le livreur ; s'il quitte l'itinéraire, un nouveau est calculé.
+- Heure d'arrivée estimée : préparation restante, trajet jusqu'au restaurant, remise, trajet
+  jusqu'au client. À emporter : heure à laquelle la commande sera prête.
+- Point de livraison précis à la commande : position GPS ou épingle déplacée sur la porte.
+- « Simuler le trajet » (livreurs de test) : le véhicule suit les rues.
+### Retiré
+- Le repère obligatoire à la commande : le livreur a le point exact sur sa carte.
+### Modifié
+- Les tests n'utilisent plus le fichier `.env` local ni le service d'itinéraires (`test/test.env`).
 
 ## 0.8.0 · 01/12/2026
 ### Ajouté

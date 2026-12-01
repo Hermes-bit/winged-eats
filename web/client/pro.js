@@ -454,7 +454,7 @@
             el('a', { href: `tel:${tel}` }, icon('phone'), prettyPhone(o.customer_phone)),
             pickup
               ? el('div', null, icon('bag'), el('span', { text: 'Le client vient chercher sa commande au comptoir' }))
-              : el('div', null, icon('pin'), el('span', { text: o.repere }))),
+              : el('div', null, icon('pin'), el('span', { text: o.repere || 'Livraison au point exact du client (carte du livreur)' }))),
           courierLine(o),
           o.note ? el('div', { class: 'note' }, icon('note'), el('span', { text: `Remarque : ${o.note}` })) : null,
           el('ul', { class: 'items' }, o.items.map((it) => el('li', null,
@@ -1078,22 +1078,43 @@
       watchId = null;
     }
 
-    // Démonstration : le véhicule roule en ligne droite jusqu'à la destination (une position toutes les 2 s).
-    function simulateTo(target, from) {
+    // Itinéraire à partir de la position actuelle : on reprend le tracé au point le plus proche.
+    function trimPath(coords, pos) {
+      if (!coords || coords.length < 2) return [];
+      if (!pos) return coords;
+      let best = 0;
+      let bestD = Infinity;
+      coords.forEach((c, i) => { const d = (c[0] - pos[0]) ** 2 + (c[1] - pos[1]) ** 2; if (d < bestD) { bestD = d; best = i; } });
+      return [pos, ...coords.slice(best + 1)];
+    }
+
+    // Démonstration : le véhicule suit l'itinéraire par les rues (ligne droite à défaut), en une minute
+    // environ, une position toutes les 2 s : le client le voit rouler sur sa carte.
+    function simulateTo(target, route) {
       stopSimulation();
       stopGps();
-      const start = from || lastPos || { latitude: target.latitude + 0.012, longitude: target.longitude - 0.01 };
-      const steps = 25;
+      const start = lastPos || { latitude: target.latitude + 0.012, longitude: target.longitude - 0.01 };
+      const from = [start.longitude, start.latitude];
+      const end = [target.longitude, target.latitude];
+      const pts = route && route.length > 1 ? [...trimPath(route, from), end] : [from, end];
+      const meters = (a, b) => Math.hypot((b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180), (b[1] - a[1]) * 110540);
+      const cum = [0];
+      for (let k = 1; k < pts.length; k += 1) cum.push(cum[k - 1] + meters(pts[k - 1], pts[k]));
+      const total = cum[cum.length - 1];
+      const steps = Math.max(12, Math.min(40, Math.round(total / 90)));
       let i = 0;
       simulation = setInterval(() => {
         i += 1;
-        const t = Math.min(1, i / steps);
-        const lat = start.latitude + (target.latitude - start.latitude) * t;
-        const lon = start.longitude + (target.longitude - start.longitude) * t;
+        const dist = Math.min(total, (total * i) / steps);
+        let k = 1;
+        while (k < cum.length - 1 && cum[k] < dist) k += 1;
+        const t = cum[k] > cum[k - 1] ? (dist - cum[k - 1]) / (cum[k] - cum[k - 1]) : 1;
+        const lon = pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * t;
+        const lat = pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * t;
         sendPosition(lat, lon, null, true);
-        if (t >= 1) { stopSimulation(); toast('Arrivé à destination (simulation)'); refresh(); }
+        if (i >= steps) { stopSimulation(); toast('Arrivé à destination (simulation)'); refresh(); }
       }, 2000);
-      toast('Simulation du trajet lancée : regardez la carte du client');
+      toast('Simulation lancée : le véhicule suit les rues, regardez la carte du client');
     }
     function stopSimulation() { if (simulation) clearInterval(simulation); simulation = null; }
 
@@ -1226,19 +1247,40 @@
           }, 'Pas intéressé'))));
     }
 
+    // Itinéraire par les rues sur la carte du livreur : étape en cours en trait plein, suivante en pointillé.
+    const lineData = (coords) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords || [] } });
+    function drawRoutes(d) {
+      if (!map || !d) return;
+      const m = map.map;
+      if (!m.getSource('ahead')) {
+        m.addSource('next', { type: 'geojson', data: lineData([]) });
+        m.addLayer({ id: 'next-line', type: 'line', source: 'next', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#30231D', 'line-width': 3, 'line-opacity': 0.45, 'line-dasharray': [1.2, 1.6] } });
+        m.addSource('ahead', { type: 'geojson', data: lineData([]) });
+        m.addLayer({ id: 'ahead-casing', type: 'line', source: 'ahead', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#FFFFFF', 'line-width': 9 } });
+        m.addLayer({ id: 'ahead-line', type: 'line', source: 'ahead', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#30231D', 'line-width': 5 } });
+      }
+      const pos = lastPos ? [lastPos.longitude, lastPos.latitude] : null;
+      m.getSource('ahead').setData(lineData(d.route ? trimPath(d.route.coordinates, pos) : []));
+      m.getSource('next').setData(lineData(d.next_route ? d.next_route.coordinates : []));
+    }
+
     async function showMap(host, d) {
-      if (map && mapDeliveryId === d.id) { host.replaceWith(map.host); map.map.resize(); updateMap(d); return; }
+      if (map && mapDeliveryId === d.id) { host.replaceWith(map.host); map.map.resize(); updateMap(); drawRoutes(d); return; }
       if (map) { map.map.remove(); map = null; }
       mapDeliveryId = d.id;
       try {
         const center = lastPos ? [lastPos.longitude, lastPos.latitude] : [d.restaurant.longitude, d.restaurant.latitude];
-        const { map: m, lib } = await window.WEMap.create(host, center);
+        const { map: m, lib } = await window.WEMap.create(host, center, {
+          attribution: 'Itinéraires OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Corriger la carte</a>',
+        });
         new lib.Marker({ element: el('div', { class: 'store-pin' }) }).setLngLat([d.restaurant.longitude, d.restaurant.latitude]).addTo(m);
         new lib.Marker({ color: '#D74331' }).setLngLat([d.customer.longitude, d.customer.latitude]).addTo(m);
         const self = new lib.Marker({ element: el('div', { class: 'vehicle-marker' }, vehicleIcon(me.vehicle)) }).setLngLat(center).addTo(m);
-        const pts = [center, [d.restaurant.longitude, d.restaurant.latitude], [d.customer.longitude, d.customer.latitude]];
+        const route = (d.route && d.route.coordinates) || [];
+        const pts = [center, [d.restaurant.longitude, d.restaurant.latitude], [d.customer.longitude, d.customer.latitude], ...route];
         m.fitBounds(pts.reduce((b, p) => b.extend(p), new lib.LngLatBounds(pts[0], pts[0])), { padding: 50, maxZoom: 16, duration: 0 });
         map = { map: m, self, host };
+        drawRoutes(d);
       } catch (err) { host.replaceChildren(el('div', { class: 'alert', text: err.message })); }
     }
     function updateMap() { if (map && lastPos) map.self.setLngLat([lastPos.longitude, lastPos.latitude]); }
@@ -1257,13 +1299,13 @@
         el('div', { class: 'card' },
           picked
             ? [el('b', { text: d.customer.name }),
-              el('div', { class: 'muted', text: `Repère : ${d.customer.repere}` }),
+              d.customer.repere ? el('div', { class: 'muted', text: `Repère : ${d.customer.repere}` }) : el('div', { class: 'muted', text: 'Point exact du client sur la carte' }),
               el('a', { class: 'btn ghost', href: `tel:${d.customer.phone}` }, `Appeler le client · ${d.customer.phone}`)]
             : [el('b', { text: displayName(d.restaurant.name) }),
               el('div', { class: 'muted', text: [d.restaurant.quartier, d.restaurant.address_hint].filter(Boolean).join(' · ') }),
               el('ul', { class: 'items' }, d.items.map((it) => el('li', { text: `${it.quantity} × ${it.item_name}${it.options_label ? ` (${it.options_label})` : ''}` })))],
           el('a', { class: 'btn ghost', href: directions(target.latitude, target.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire GPS'),
-          isDemo() ? el('button', { class: 'btn ghost', type: 'button', onclick: () => simulateTo(target) }, simulation ? 'Simulation en cours…' : 'Simuler le trajet (démo)') : null),
+          isDemo() ? el('button', { class: 'btn ghost', type: 'button', onclick: () => simulateTo(target, d.route && d.route.coordinates) }, simulation ? 'Simulation en cours…' : 'Simuler le trajet (démo)') : null),
         picked
           ? el('div', { class: 'card' },
             el('div', { class: 'lr' }, el('span', { text: 'À encaisser en espèces' }), el('b', { style: 'font-size:20px', text: fmt(d.to_collect) })),
@@ -1306,6 +1348,8 @@
       try { me = await api('/me'); } catch (err) { if (localStorage.getItem(KEY)) toast(err.message); return; }
       if (me.position && !lastPos) lastPos = me.position;
       if (me.is_online || me.delivery) startGps(); else { stopGps(); stopSimulation(); }
+      // Itinéraire recalculé par le serveur à chaque actualisation : la carte suit le livreur.
+      if (me.delivery && mapDeliveryId === me.delivery.id) drawRoutes(me.delivery);
       // L'écran n'est redessiné qu'au changement d'état (pas à chaque actualisation).
       const key = JSON.stringify([me.is_online, me.delivery && me.delivery.id, me.delivery && me.delivery.status, me.delivery && me.delivery.code_attempts_left, Boolean(simulation)]);
       if (!force && key === screenKey && !(me.is_online && !me.delivery)) { updateMap(); return; }

@@ -1244,7 +1244,60 @@ function renderCart(alive) {
   const where = el('div');
   const tipSlot = el('div');
   const submit = el('button', { class: 'btn', type: 'submit' });
-  const repere = el('textarea', { id: 'repere', name: 'repere', rows: 2, maxlength: 200, placeholder: 'Ex. portail bleu, en face de la pharmacie' });
+  // Point de livraison précis, à la place du repère : position GPS, ou épingle placée sur la porte.
+  // Le centre d'un quartier choisi dans la liste ne suffit pas au livreur.
+  let drop = { latitude: origin.latitude, longitude: origin.longitude };
+  let dropOk = origin.label === 'Ma position' || Boolean(origin.precise);
+  const dropNote = el('div', { class: 'hint' });
+  const paintDropNote = () => {
+    dropNote.className = dropOk ? 'hint' : 'hint warn';
+    dropNote.textContent = dropOk
+      ? 'Le livreur reçoit ce point exact sur sa carte, avec l’itinéraire. Déplacez l’épingle si besoin.'
+      : 'Placez l’épingle sur votre porte : le centre du quartier n’est pas assez précis pour le livreur.';
+  };
+  const saveDrop = (latitude, longitude) => {
+    drop = { latitude, longitude };
+    dropOk = true;
+    store.set('we_origin', { ...store.get('we_origin', origin), latitude, longitude, precise: true });
+    paintDropNote();
+    fill(errorSlot);
+  };
+  function dropPicker() {
+    const host = el('div', { class: 'drop-map', 'aria-label': 'Point de livraison : touchez la carte ou déplacez l’épingle sur votre porte' });
+    let map = null;
+    let marker = null;
+    const moveTo = (lat, lon) => {
+      if (marker) marker.setLngLat([lon, lat]);
+      if (map) map.easeTo({ center: [lon, lat], zoom: 17, duration: 500 });
+      saveDrop(lat, lon);
+    };
+    const gps = el('button', {
+      class: 'chip', type: 'button',
+      onclick: () => {
+        if (!navigator.geolocation) { toast('Localisation indisponible sur cet appareil', 'info'); return; }
+        gps.disabled = true;
+        navigator.geolocation.getCurrentPosition(
+          (p) => { gps.disabled = false; moveTo(p.coords.latitude, p.coords.longitude); },
+          () => { gps.disabled = false; toast('Position refusée : placez l’épingle sur la carte', 'info'); },
+          { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+        );
+      },
+    }, I('loc'), 'Ma position');
+    WEMap.create(host, [drop.longitude, drop.latitude], { compact: true }).then(({ map: m, lib }) => {
+      map = m;
+      // La carte est créée avant d'être affichée : on la redimensionne une fois à l'écran.
+      requestAnimationFrame(() => { map.resize(); map.jumpTo({ center: [drop.longitude, drop.latitude], zoom: 16 }); });
+      map.jumpTo({ zoom: 16 });
+      marker = new lib.Marker({ color: '#D74331', draggable: true }).setLngLat([drop.longitude, drop.latitude]).addTo(map);
+      marker.on('dragend', () => { const p = marker.getLngLat(); saveDrop(p.lat, p.lng); });
+      map.on('click', (e) => moveTo(e.lngLat.lat, e.lngLat.lng));
+      onCleanup(() => map.remove());
+    }).catch(() => host.replaceChildren(el('div', { class: 'hint', style: 'padding:12px', text: 'Carte indisponible : utilisez « Ma position ».' })));
+    paintDropNote();
+    return el('div', { class: 'field' },
+      el('div', { class: 'fl sp', style: 'align-items:center;margin-bottom:6px' }, el('label', { text: 'Point de livraison' }), gps),
+      host, dropNote);
+  }
   const tipBtns = [0, 200, 500, 1000].map((v) => el('button', { type: 'button', class: v === 0 ? 'on' : '', onclick: (e) => { tip = v; tipBtns.forEach((b) => b.classList.toggle('on', b === e.currentTarget)); paint(); } }, v ? fmtF(v) : 'Non'));
   const cashSub = el('span', { class: 'm', text: 'À la livraison' });
   const pmBtn = (key, badge, cls, title, sub) => el('button', { class: key === 'cash' ? 'pm on' : 'pm', type: 'button', 'data-pm': key }, el('span', { class: `om ${cls}` }, badge), el('span', null, el('b', { text: title }), el('br'), typeof sub === 'string' ? el('span', { class: 'm', text: sub }) : sub), el('span', { class: 'rd' }));
@@ -1261,7 +1314,6 @@ function renderCart(alive) {
         type: 'button', class: mode === key ? 'on' : '', 'aria-pressed': String(mode === key), disabled: resto ? !ok : false,
         onclick: () => { mode = key; cart.fulfillment = key; save(); paintMode(); paint(); },
       }, label))));
-    repere.required = !pickup();
     cashSub.textContent = pickup() ? 'Au retrait, au comptoir' : 'À la livraison';
     if (pickup()) {
       tip = 0;
@@ -1282,7 +1334,7 @@ function renderCart(alive) {
           el('span', { class: 'circ' }, I('pin')),
           el('div', { style: 'flex:1' }, el('div', { class: 't', text: `${origin.label}, ${cityOf(origin).name}` }), el('div', { class: 'm', text: 'Adresse de livraison' })),
           el('button', { class: 'chip', type: 'button', onclick: () => zoneSheet(origin.city || 'ouaga') }, 'Changer')),
-        el('div', { class: 'field' }, el('label', { for: 'repere' }, 'Repère pour le livreur (obligatoire)'), repere));
+        dropPicker());
       fill(tipSlot,
         el('div', { class: 't', style: 'margin:8px 0 6px' }, 'Pourboire pour le livreur'),
         el('div', { class: 'tip' }, tipBtns),
@@ -1317,12 +1369,17 @@ function renderCart(alive) {
     onsubmit: async (e) => {
       e.preventDefault();
       if (submitting || !resto || blocked) return;
+      if (!pickup() && !dropOk) {
+        fill(errorSlot, alertBox('Placez l’épingle sur votre porte (ou touchez « Ma position ») pour que le livreur vous trouve.'));
+        where.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
       const f = e.target.elements;
+      const point = pickup() ? origin : drop;
       const body = {
         restaurant_id: cart.restaurant_id, fulfillment: mode, customer_name: f.name.value, customer_phone: f.phone.value,
-        ...(pickup() ? {} : { repere: repere.value }),
         note: [f.note.value, tip && !pickup() ? `Pourboire prévu pour le livreur : ${tip} F` : ''].filter(Boolean).join(' · '),
-        latitude: origin.latitude, longitude: origin.longitude,
+        latitude: point.latitude, longitude: point.longitude,
         items: cart.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, option_ids: l.option_ids })),
       };
       submitting = true;
@@ -1456,57 +1513,84 @@ function glide(marker, from, to, ms = 3500) {
   return () => cancelAnimationFrame(raf);
 }
 
-// Carte de suivi : restaurant, domicile (livraison), livreur animé, trajet parcouru et reste à faire.
+// Itinéraire restant : depuis la position du livreur, en reprenant le tracé au point le plus proche.
+function trimRoute(coords, pos) {
+  if (!coords || coords.length < 2) return [];
+  if (!pos) return coords;
+  let best = 0;
+  let bestD = Infinity;
+  coords.forEach((c, i) => { const d = (c[0] - pos[0]) ** 2 + (c[1] - pos[1]) ** 2; if (d < bestD) { bestD = d; best = i; } });
+  return [pos, ...coords.slice(best + 1)];
+}
+
+// Épingle nommée (restaurant, domicile) : le rond est centré sur le point, le nom s'affiche dessous.
+const trackPin = (cls, icon, label) => el('div', { class: `tpin ${cls}` }, el('span', { class: 'tdot' }, I(icon)), label ? el('span', { class: 'tlbl', text: label }) : null);
+
+// Carte de suivi : restaurant, domicile, livreur au centre d'un halo, trajet par les rues
+// (restant en trait plein, étape suivante en pointillé) et chemin déjà parcouru.
 async function createTrackMap(host, o, r) {
   const resto = hasPoint(o.restaurant) ? o.restaurant : hasPoint(r) ? r : null;
   const home = !isPickupOrder(o) && hasPoint(o) ? o : null;
   const start = o.courier?.position || home || resto;
   if (!start) throw new Error(isPickupOrder(o) ? 'Position du restaurant indisponible.' : 'Adresse de livraison indisponible pour cette commande.');
-  const { map, lib } = await WEMap.create(host, [start.longitude, start.latitude]);
-  if (resto) {
-    new lib.Marker({ element: el('div', { class: 'store-pin', 'aria-label': 'Restaurant' }, I('store')) })
-      .setLngLat([resto.longitude, resto.latitude])
-      .setPopup(new lib.Popup({ offset: 20 }).setText(isPickupOrder(o) ? `${displayName(resto.name || r.name)} : retrait ici` : displayName(resto.name || r.name)))
-      .addTo(map);
-  }
-  if (home) new lib.Marker({ color: '#d74331' }).setLngLat([home.longitude, home.latitude]).setPopup(new lib.Popup({ offset: 25 }).setText('Votre adresse de livraison')).addTo(map);
-  map.addSource('trail', { type: 'geojson', data: lineData([]) });
-  map.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#D74331', 'line-width': 4.5, 'line-opacity': 0.9 } });
-  map.addSource('ahead', { type: 'geojson', data: lineData([]) });
-  map.addLayer({ id: 'ahead', type: 'line', source: 'ahead', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#30231D', 'line-width': 2.5, 'line-opacity': 0.55, 'line-dasharray': [1.5, 1.8] } });
+  // Itinéraires calculés avec les données OpenStreetMap : lien « Corriger la carte » demandé par le service.
+  const { map, lib } = await WEMap.create(host, [start.longitude, start.latitude], {
+    attribution: 'Itinéraires OSRM · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Corriger la carte</a>',
+  });
+  const restoPt = resto ? [resto.longitude, resto.latitude] : null;
+  const homePt = home ? [home.longitude, home.latitude] : null;
+  if (restoPt) new lib.Marker({ element: trackPin('resto', 'cutlery', displayName(resto.name || r.name)), anchor: 'center' }).setLngLat(restoPt).addTo(map);
+  if (homePt) new lib.Marker({ element: trackPin('home', 'home', 'Votre livraison'), anchor: 'center' }).setLngLat(homePt).addTo(map);
+
+  let layerCount = 0;
+  const line = (id, paint) => {
+    if (!map.getSource(id)) map.addSource(id, { type: 'geojson', data: lineData([]) });
+    layerCount += 1;
+    map.addLayer({ id: `${id}-${layerCount}`, type: 'line', source: id, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint });
+  };
+  line('next', { 'line-color': '#30231D', 'line-width': 3, 'line-opacity': 0.45, 'line-dasharray': [1.2, 1.6] });
+  line('trail', { 'line-color': '#D74331', 'line-width': 4, 'line-opacity': 0.55 });
+  line('ahead', { 'line-color': '#FFFFFF', 'line-width': 9 });
+  line('ahead', { 'line-color': '#30231D', 'line-width': 5 });
+  const setLine = (id, coords) => map.getSource(id).setData(lineData(coords || []));
 
   let marker = null;
   let markerEl = null;
   let current = null;
   let stopGlide = () => {};
-  let fitted = false;
-  const fit = (points) => {
-    if (fitted) return;
+  let lastLeg = null;
+  let latest = o;
+  const bounds = (points) => {
     const pts = points.filter(Boolean);
-    if (pts.length < 2) return;
-    fitted = true;
-    const bounds = pts.reduce((b, p) => b.extend(p), new lib.LngLatBounds(pts[0], pts[0]));
-    map.fitBounds(bounds, { padding: { top: 70, bottom: 50, left: 50, right: 50 }, maxZoom: 16, duration: 0 });
+    if (!pts.length) return null;
+    return pts.reduce((b, p) => b.extend(p), new lib.LngLatBounds(pts[0], pts[0]));
+  };
+  const overview = (animate) => {
+    const ord = latest;
+    const picked = ord.status === 'IN_DELIVERY';
+    const route = (ord.route && ord.route.coordinates) || [];
+    const next = (ord.next_route && ord.next_route.coordinates) || [];
+    const b = bounds([current, picked ? null : restoPt, homePt, ...route, ...next]);
+    if (!b) return;
+    const ne = b.getNorthEast();
+    const sw = b.getSouthWest();
+    if (ne.lng === sw.lng && ne.lat === sw.lat) { map.jumpTo({ center: b.getCenter(), zoom: 15 }); return; }
+    map.fitBounds(b, { padding: { top: 100, bottom: 80, left: 70, right: 96 }, maxZoom: 16, duration: animate ? 600 : 0 });
   };
   return {
     update(order) {
+      latest = order;
       const c = order.courier;
-      map.getSource('trail').setData(lineData(((c && c.trail) || []).map(([lat, lon]) => [lon, lat])));
-      const homePt = home ? [home.longitude, home.latitude] : null;
-      const restoPt = resto ? [resto.longitude, resto.latitude] : null;
-      if (!c || !c.position) {
+      setLine('trail', ((c && c.trail) || []).map(([lat, lon]) => [lon, lat]));
+      const pos = c && c.position ? [c.position.longitude, c.position.latitude] : null;
+      setLine('ahead', order.route ? trimRoute(order.route.coordinates, pos) : []);
+      setLine('next', order.next_route ? order.next_route.coordinates : []);
+      if (!pos) {
         if (marker) { marker.remove(); marker = null; current = null; }
-        map.getSource('ahead').setData(lineData([]));
-        fit([restoPt, homePt]);
-        return;
-      }
-      const pos = [c.position.longitude, c.position.latitude];
-      // Avant la récupération : vers le restaurant ; ensuite : vers le domicile du client.
-      const target = order.status === 'IN_DELIVERY' ? homePt : restoPt;
-      map.getSource('ahead').setData(lineData(target ? [pos, target] : []));
-      if (!marker) {
-        markerEl = el('div', { class: 'vehicle-marker', 'aria-label': `Livreur ${VEHICLE_LABEL[c.vehicle] || ''}` }, vehicleIcon(c.vehicle));
-        marker = new lib.Marker({ element: markerEl }).setLngLat(pos).addTo(map);
+      } else if (!marker) {
+        markerEl = el('div', { class: 'tcourier', 'aria-label': `Livreur ${VEHICLE_LABEL[c.vehicle] || ''}` },
+          el('span', { class: 'ring' }), el('span', { class: 'ring r2' }), el('span', { class: 'tdisc' }, vehicleIcon(c.vehicle)));
+        marker = new lib.Marker({ element: markerEl, anchor: 'center' }).setLngLat(pos).addTo(map);
         current = pos;
       } else if (pos[0] !== current[0] || pos[1] !== current[1]) {
         // Tourné vers la gauche quand il roule vers l'ouest.
@@ -1515,11 +1599,78 @@ async function createTrackMap(host, o, r) {
         stopGlide = glide(marker, current, pos);
         current = pos;
       }
-      fit([pos, target, restoPt, homePt]);
+      // Vue d'ensemble au début, puis à chaque nouvelle étape (vers le restaurant, vers le client).
+      const leg = `${order.route ? order.route.leg : 'none'}:${Boolean(pos)}`;
+      if (leg !== lastLeg) { lastLeg = leg; overview(false); }
     },
+    locate() {
+      const target = current || homePt || restoPt;
+      if (target) map.easeTo({ center: target, zoom: Math.max(map.getZoom(), 16), duration: 600 });
+    },
+    overview() { overview(true); },
     resize() { map.resize(); },
     remove() { stopGlide(); map.remove(); },
   };
+}
+
+// Heure d'arrivée affichée en grand : « Arrivée dans 6 min », recalculée chaque minute côté client.
+function etaText(o, now = Date.now()) {
+  if (o.status === 'DELIVERED') return isPickupOrder(o) ? 'Commande retirée' : 'Commande livrée';
+  if (TERMINAL.includes(o.status)) return statusOf(o).title;
+  if (o.status === 'PENDING') return 'En attente du restaurant';
+  const at = o.eta && Date.parse(o.eta.at);
+  if (!Number.isFinite(at)) return statusOf(o).title;
+  const min = Math.max(1, Math.round((at - now) / 60000));
+  if (isPickupOrder(o)) return o.status === 'READY' ? 'Prête : venez la récupérer' : `Prête dans ${min} min`;
+  if (min <= 1) return 'Arrivée imminente';
+  if (min < 60) return `Arrivée dans ${min} min`;
+  return `Arrivée vers ${new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+// Barre en trois étapes : préparation, récupération (ou « prête »), livraison (ou retrait).
+function trackBar(o) {
+  const pick = isPickupOrder(o);
+  const labels = pick ? ['Préparation', 'Prête', 'Retirée'] : ['Préparation', 'Récupération', 'Livraison'];
+  const done = o.status === 'DELIVERED' ? 3 : o.status === 'IN_DELIVERY' ? 2 : o.status === 'READY' ? (pick ? 2 : 1) : 0;
+  return [
+    el('div', { class: 'tbar', 'aria-hidden': 'true' }, labels.map((_, i) => el('i', { class: i < done ? 'on' : i === done && o.status !== 'PENDING' ? 'now' : '' }))),
+    el('div', { class: 'tbar-l' }, labels.map((l) => el('span', { text: l }))),
+  ];
+}
+
+// Phrase d'état sous la barre : « Commande n°12 · Issa approche avec votre commande. »
+function trackPhrase(o) {
+  const c = o.courier;
+  const who = c ? displayName(c.name) : 'Votre livreur';
+  if (isPickupOrder(o)) {
+    if (o.status === 'PENDING') return 'Le restaurant va confirmer. Ne vous déplacez pas encore.';
+    if (o.status === 'READY') return 'Elle vous attend : présentez votre code au comptoir.';
+    if (o.status === 'DELIVERED') return 'Bon appétit !';
+    if (TERMINAL.includes(o.status)) return statusOf(o).text;
+    return 'Le restaurant prépare votre commande.';
+  }
+  switch (o.status) {
+    case 'PENDING': return 'Le restaurant va confirmer votre commande.';
+    case 'IN_DELIVERY': return o.eta && Date.parse(o.eta.at) - Date.now() < 180000 ? `${who} arrive : préparez votre code.` : `${who} approche avec votre commande.`;
+    case 'DELIVERED': return 'Bon appétit !';
+    case 'REFUSED': case 'CANCELLED': return statusOf(o).text;
+    default:
+      if (c) return o.status === 'READY' ? `Votre commande est prête : ${who} la récupère.` : `${who} va chercher votre commande au restaurant.`;
+      return o.searching_courier ? 'En préparation · recherche d’un livreur à proximité.' : 'Le restaurant prépare votre commande.';
+  }
+}
+
+// Contacter le livreur : appel, WhatsApp ou SMS.
+function contactSheet(c) {
+  const digits = String(c.phone || '').replace(/\D/g, '');
+  openSheet((close) => [
+    el('div', { class: 'grab' }), el('h2', { text: `Contacter ${displayName(c.name)}` }),
+    el('div', { class: 'list' },
+      el('a', { href: `tel:${c.phone}`, onclick: close }, I('phone'), el('span', { class: 'grow', text: 'Appeler' }), I('right')),
+      el('a', { href: `https://wa.me/${digits}`, target: '_blank', rel: 'noopener noreferrer', onclick: close }, I('chat'), el('span', { class: 'grow', text: 'WhatsApp' }), I('right')),
+      el('a', { href: `sms:${c.phone}`, onclick: close }, I('chat'), el('span', { class: 'grow', text: 'SMS' }), I('right'))),
+    el('button', { class: 'btn lt', type: 'button', style: 'margin-top:14px', onclick: close }, 'Fermer'),
+  ], { label: 'Contacter le livreur' });
 }
 
 function courierCard(o) {
@@ -1528,49 +1679,41 @@ function courierCard(o) {
   if (c) {
     const seen = c.position && c.position.at ? Math.round((Date.now() - Date.parse(`${c.position.at.replace(' ', 'T')}Z`)) / 1000) : null;
     const fresh = seen === null ? 'position en attente' : seen < 60 ? 'position en direct' : `position d’il y a ${Math.round(seen / 60)} min`;
-    return el('div', { class: 'courier-card' },
-      el('div', { class: 'courier-av' }, vehicleIcon(c.vehicle)),
-      el('div', { style: 'flex:1;min-width:0' }, el('div', { class: 't', text: displayName(c.name) }),
-        el('div', { class: 'm', text: `Votre livreur · ${VEHICLE_LABEL[c.vehicle] || ''} · ${fresh}` })),
-      c.phone ? el('a', { class: 'circ', href: `tel:${c.phone}`, 'aria-label': `Appeler ${displayName(c.name)}` }, I('phone')) : null);
+    return el('div', { class: 'tcard courier-card' },
+      el('div', { class: 'tav' }, vehicleIcon(c.vehicle)),
+      el('div', { class: 'who' }, el('b', { text: displayName(c.name) }), el('span', { text: `${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
+      c.phone ? el('button', { class: 'tcontact', type: 'button', onclick: () => contactSheet(c) }, 'Contacter') : null);
   }
   if (o.searching_courier) {
-    return el('div', { class: 'courier-card searching' }, el('span', { class: 'search-dot', 'aria-hidden': 'true' }),
+    return el('div', { class: 'tcard courier-card searching' }, el('span', { class: 'search-dot', 'aria-hidden': 'true' }),
       el('span', { text: 'Recherche d’un livreur à proximité…' }));
   }
   return null;
 }
 
-function trackView(o, r, host, onCancel) {
-  const s = statusOf(o);
-  const failed = s.step < 0;
+function trackView(o, r, host, onCancel, controls) {
+  const failed = statusOf(o).step < 0;
   const k = restoKey(r);
   const pick = isPickupOrder(o);
-  const where = [r.quartier, r.address_hint].filter(Boolean).join(', ');
-  const c = o.courier;
-  const mapMessage = pick ? `Retrait au restaurant${where ? ` : ${where}` : ''}`
-    : c ? `${displayName(c.name)} ${VEHICLE_LABEL[c.vehicle] || ''} · ${o.status === 'IN_DELIVERY' ? 'en route vers vous' : 'en route vers le restaurant'}`
-      : o.searching_courier ? 'Recherche d’un livreur…' : 'Suivi de votre livraison';
   return [
     el('div', { class: 'trackw' },
       host,
-      el('div', { class: 'track-message m', text: mapMessage }),
-      el('div', { style: 'position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;z-index:3' }, el('a', { class: 'circ w', href: '#/orders', 'aria-label': 'Mes commandes' }, I('back')))),
+      el('div', { style: 'position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;z-index:3' }, el('a', { class: 'circ w', href: '#/orders', 'aria-label': 'Mes commandes' }, I('back'))),
+      el('div', { class: 'tctl' },
+        el('button', { type: 'button', onclick: controls.locate, 'aria-label': pick ? 'Centrer sur le restaurant' : 'Centrer sur le livreur' }, I('loc'), 'Localiser'),
+        el('button', { type: 'button', onclick: controls.overview, 'aria-label': 'Voir tout le trajet' }, I('search'), 'Trajet'))),
     el('div', { class: 'tsheet', 'aria-live': 'polite' },
       el('div', { class: 'grab' }),
-      el('div', { class: 'fl sp', style: 'align-items:flex-start' },
-        el('div', null, el('div', { style: 'font:800 22px Inter,sans-serif;letter-spacing:-.02em', text: s.title }), el('div', { class: 'm', text: s.text })),
-        el('span', { class: 'chip', style: `background:${s.chip};cursor:default`, text: s.label })),
-      !failed ? [
-        el('div', { class: 'steps', style: `grid-template-columns:repeat(${stepLabels(o).length},1fr)` }, stepLabels(o).map((_, i) => el('i', { class: i < s.step ? 'on' : '' }))),
-        el('div', { class: 'm fl sp', style: 'font-size:11px' }, stepLabels(o).map((l) => el('span', { text: l }))),
-      ] : null,
+      courierCard(o),
+      el('div', { class: 'teta', 'data-eta': '', text: etaText(o) }),
+      !failed ? trackBar(o) : null,
+      el('div', { class: 'tstate' }, el('b', { text: TERMINAL.includes(o.status) ? statusOf(o).label : 'En cours' }),
+        el('span', { 'data-phrase': '', class: 'm', text: `Commande n°${o.id} · ${trackPhrase(o)}` })),
+      !failed && o.status !== 'DELIVERED' ? el('div', { class: 'code' }, pick ? 'Code à présenter au comptoir : ' : 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
       el('div', { class: 'fl', style: 'gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' },
         el('div', { class: 'av', text: initials(r.name) }),
         el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: pick ? `Commande n°${o.id} · à emporter` : `Commande n°${o.id} · livraison` })),
         pick && hasPoint(r) ? el('a', { class: 'chip', href: directionsUrl(r.latitude, r.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire') : null),
-      courierCard(o),
-      !failed ? el('div', { class: 'code' }, pick ? 'Code à présenter au comptoir : ' : 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
       el('div', { class: 't', style: 'margin:16px 0 4px' }, 'Détail'),
       o.items.map((it) => el('div', { class: 'fl', style: 'gap:10px;padding:6px 0' },
         el('div', { style: 'width:38px' }, F(dishKey(it.item_name, k), 38)),
@@ -1606,8 +1749,14 @@ async function renderOrder(id, alive) {
   let mapState = 'none';
   let latest = null;
   let lastSig = '';
+  // Décompte de l'heure d'arrivée entre deux actualisations.
+  const tick = setInterval(() => {
+    const etaEl = latest && main.querySelector('[data-eta]');
+    if (etaEl) etaEl.textContent = etaText(latest);
+  }, 20000);
+  const controls = { locate: () => track && track.locate(), overview: () => track && track.overview() };
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
-  onCleanup(() => { stop(); mapState = 'closed'; if (track) track.remove(); track = null; });
+  onCleanup(() => { stop(); clearInterval(tick); mapState = 'closed'; if (track) track.remove(); track = null; });
   const cancel = async () => {
     const ok = await confirmSheet({ title: 'Annuler la commande ?', text: "L'annulation est possible tant que le restaurant n'a pas accepté.", ok: 'Oui, annuler', cancel: 'Non, garder' });
     if (!ok) return;
@@ -1621,16 +1770,20 @@ async function renderOrder(id, alive) {
       if (!alive()) return stop();
       latest = o;
       // L'écran n'est redessiné qu'au changement d'étape ; la position du livreur, elle, met juste la carte à jour.
-      const { courier, ...rest } = o;
+      const { courier, route: _route, next_route: _next, eta: _eta, ...rest } = o;
       const sig = JSON.stringify({ ...rest, courier: courier && { name: courier.name, vehicle: courier.vehicle, phone: courier.phone, picked_up_at: courier.picked_up_at, seen: Boolean(courier.position) } });
       if (sig !== lastSig) {
         lastSig = sig;
-        setView(trackView(o, r, host, cancel));
+        setView(trackView(o, r, host, cancel, controls));
         if (track) track.resize();
       } else {
         const card = main.querySelector('.courier-card');
         const fresh = courierCard(o);
         if (card && fresh) card.replaceWith(fresh);
+        const etaEl = main.querySelector('[data-eta]');
+        if (etaEl) etaEl.textContent = etaText(o);
+        const phrase = main.querySelector('[data-phrase]');
+        if (phrase) phrase.textContent = `Commande n°${o.id} · ${trackPhrase(o)}`;
       }
       if (mapState === 'none') {
         mapState = 'creating';
@@ -2641,7 +2794,7 @@ function renderRider() {
     el('div', { class: 'fl sp' }, el('span', { class: 'h', text: 'Exemple de course' }), el('span', { class: 'chip', style: 'background:#FFE3DF;color:#B8231A;cursor:default' }, I('clock'), '0:30')),
     el('div', { style: 'font:800 30px Inter,sans-serif;letter-spacing:-.02em;margin:6px 0 2px', text: fmtF(700) }),
     el('div', { class: 'm', text: 'Frais de livraison + pourboire · avec l’abonnement Pro vous gardez 100 %' }),
-    el('div', { class: 'fl m', style: 'gap:12px;margin:12px 0' }, I('moto'), 'Récupération au restaurant, puis livraison au repère du client'),
+    el('div', { class: 'fl m', style: 'gap:12px;margin:12px 0' }, I('moto'), 'Récupération au restaurant, puis livraison au point exact du client'),
     el('a', { class: 'btn', href: '#/abonnement/l' }, 'Voir les abonnements livreur')));
 }
 
@@ -2659,7 +2812,7 @@ function loadPro() {
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
     const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=6' });
-    const script = el('script', { src: 'pro.js?v=4' });
+    const script = el('script', { src: 'pro.js?v=5' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -2741,7 +2894,7 @@ function renderAccount() {
 }
 const HELP = [
   ['Puis-je commander ?', 'Oui, chez les restaurants partenaires (badge « Livraison » ou « À emporter »). Les autres établissements, affichés depuis Google Maps, ne sont pas encore partenaires : vous pouvez les appeler depuis leur fiche.'],
-  ['Livraison ou à emporter ?', 'En livraison, un livreur vous apporte la commande (frais selon la distance, repère obligatoire). À emporter, vous passez la récupérer au restaurant, sans frais de livraison. Dans les deux cas, un code à 4 chiffres confirme la remise.'],
+  ['Livraison ou à emporter ?', 'En livraison, un livreur vous apporte la commande (frais selon la distance ; vous placez votre point de livraison sur la carte). À emporter, vous passez la récupérer au restaurant, sans frais de livraison. Dans les deux cas, un code à 4 chiffres confirme la remise.'],
   ['Comment retrouver un restaurant ?', 'Utilisez la recherche, la carte ou vos favoris.'],
 ];
 const PRIVACY = [

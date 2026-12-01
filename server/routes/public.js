@@ -4,6 +4,7 @@ const express = require('express');
 const { listRestaurants, getRestaurantMenu } = require('../services/catalog');
 const { getPhoto } = require('../services/menu');
 const orders = require('../services/orders');
+const { tracking } = require('../services/tracking');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
@@ -62,9 +63,11 @@ router.post('/orders', (req, res) => {
   res.status(201).json(order);
 });
 
-router.get('/orders/:id', (req, res) => {
+// Suivi : la commande, le trajet restant par les rues et l'heure d'arrivée estimée.
+router.get('/orders/:id', (req, res, next) => {
   checkDemoOrder(req, req.params.id);
-  res.json(orders.getCustomerOrder(req.db, Number(req.params.id), req.query.phone));
+  const order = orders.getCustomerOrder(req.db, Number(req.params.id), req.query.phone);
+  tracking(req.routing, order).then((t) => res.json({ ...order, ...t })).catch(next);
 });
 
 router.post('/orders/:id/cancel', (req, res) => {

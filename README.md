@@ -1,7 +1,7 @@
 # Winged Eats
 
 Application de commande de repas à Ouagadougou et Bobo-Dioulasso (Burkina Faso). On commande chez un restaurant partenaire, puis :
-- **livraison à domicile** : un livreur apporte la commande (frais selon la distance, rayon de 6 km, repère obligatoire) ;
+- **livraison à domicile** : un livreur apporte la commande (frais selon la distance, rayon de 6 km) ; le client place son point de livraison exact sur une carte, et suit son livreur en direct, par les rues, avec l'heure d'arrivée ;
 - **à emporter** : le client passe récupérer sa commande au restaurant, sans frais de livraison (jusqu'à 30 km).
 
 Dans les deux cas, le paiement se fait en espèces et un code à 4 chiffres confirme la remise (au livreur, ou au comptoir). Chaque restaurant choisit les modes qu'il propose depuis son espace.
@@ -113,7 +113,7 @@ Sans `ADMIN_PASSWORD` (cas du serveur en ligne), l'administration est fermée et
 
 ## Limites actuelles
 - Paiement en espèces uniquement.
-- Distance à vol d'oiseau (pas d'itinéraire routier).
+- Frais de livraison calculés à vol d'oiseau ; le trajet et l'heure d'arrivée suivent les rues (OSRM, données OpenStreetMap).
 - Restaurateurs et livreurs : connexion par code, compte créé par l'administrateur ; pas encore d'inscription en libre-service.
 - Paiement dans l'application (Orange Money, Moov Money) : nécessite un contrat avec un agrégateur de paiement (CinetPay, Ligdicash…).
 - Clients : connexion par e-mail (Supabase) ; la connexion par téléphone +226 et SMS reste à faire.

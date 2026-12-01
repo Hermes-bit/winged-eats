@@ -104,7 +104,7 @@ const activeOrderRow = (db, courierId) => db.prepare(`SELECT * FROM orders WHERE
 
 // Ce que voit le livreur pendant sa course : où aller, qui appeler, combien encaisser.
 function deliveryView(db, row) {
-  const r = db.prepare('SELECT name, quartier, address_hint, latitude, longitude FROM restaurants WHERE id = ?').get(row.restaurant_id);
+  const r = db.prepare('SELECT name, quartier, address_hint, latitude, longitude, prep_minutes FROM restaurants WHERE id = ?').get(row.restaurant_id);
   const items = db.prepare('SELECT item_name, quantity, options_label FROM order_items WHERE order_id = ? ORDER BY id').all(row.id);
   return {
     id: row.id,
@@ -117,6 +117,7 @@ function deliveryView(db, row) {
     delivery_fee: row.delivery_fee,
     trip_km: row.distance_km,
     picked_up_at: row.picked_up_at,
+    accepted_at: row.accepted_at,
     code_attempts_left: Math.max(0, MAX_CODE_ATTEMPTS - row.code_attempts),
   };
 }

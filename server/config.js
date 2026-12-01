@@ -36,6 +36,11 @@ module.exports = {
   // Codes fixes pour les comptes de test (démo), calculés à partir de ce secret. Sans lui, ils sont
   // tirés au hasard à chaque création. L'admin les affiche (« Code de test »).
   DEMO_CODE_SECRET: clean(process.env.DEMO_CODE_SECRET),
+  // Itinéraires par les rues (OpenStreetMap, OSRM). Par défaut, le serveur public de FOSSGIS (phase de
+  // test : usage léger). « off » désactive : trajets et durées estimés à vol d'oiseau.
+  ROUTING: {
+    url: clean(process.env.ROUTING_URL) === 'off' ? null : clean(process.env.ROUTING_URL) || 'https://routing.openstreetmap.de/routed-car',
+  },
   DEFAULT_COMMISSION_RATE: 0.15,
   PICKUP_CODE_DIGITS: 4,
   // Tri des fiches Google : décisions dans un fichier versionné, administration en local seulement.

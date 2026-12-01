@@ -4,6 +4,7 @@
 
 const express = require('express');
 const couriers = require('../services/couriers');
+const { tracking } = require('../services/tracking');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
@@ -31,9 +32,17 @@ router.post('/login', (req, res) => {
 
 router.use(requireCourier);
 
-// Profil, position connue et course en cours (s'il y en a une).
-router.get('/me', (req, res) => {
-  res.json(couriers.profile(req.db, req.courier));
+// Profil, position connue et course en cours (s'il y en a une), avec le trajet par les rues jusqu'à
+// la prochaine étape (restaurant, puis client) et l'heure d'arrivée estimée chez le client.
+router.get('/me', (req, res, next) => {
+  const me = couriers.profile(req.db, req.courier);
+  const d = me.delivery;
+  if (!d) { res.json(me); return; }
+  const order = {
+    status: d.status, fulfillment: 'DELIVERY', accepted_at: d.accepted_at, restaurant: d.restaurant,
+    latitude: d.customer.latitude, longitude: d.customer.longitude, courier: { position: me.position },
+  };
+  tracking(req.routing, order).then((t) => res.json({ ...me, delivery: { ...d, ...t } })).catch(next);
 });
 router.patch('/me', (req, res) => {
   res.json(couriers.setOnline(req.db, req.courier, (req.body || {}).is_online));

@@ -152,6 +152,8 @@ CREATE TABLE IF NOT EXISTS orders (
   courier_id INTEGER REFERENCES couriers(id),
   courier_assigned_at TEXT,
   picked_up_at TEXT,
+  -- Acceptation par le restaurant : point de départ du temps de préparation (heure d'arrivée).
+  accepted_at TEXT,
   code_attempts INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -206,6 +208,7 @@ function migrate(db) {
   if (!orders.has('courier_assigned_at')) db.exec('ALTER TABLE orders ADD COLUMN courier_assigned_at TEXT');
   if (!orders.has('picked_up_at')) db.exec('ALTER TABLE orders ADD COLUMN picked_up_at TEXT');
   if (!orders.has('code_attempts')) db.exec('ALTER TABLE orders ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
+  if (!orders.has('accepted_at')) db.exec('ALTER TABLE orders ADD COLUMN accepted_at TEXT');
   // Index sur des colonnes ajoutées par migration : créés après elles.
   db.exec('CREATE INDEX IF NOT EXISTS idx_orders_courier ON orders(courier_id, status)');
 }
