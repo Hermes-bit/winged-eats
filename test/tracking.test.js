@@ -48,6 +48,7 @@ after(() => { server.close(); db.close(); });
 
 test('tests : aucun appel au vrai service d’itinéraires', () => {
   assert.equal(config.ROUTING.url, null);
+  assert.equal(config.ROUTING.fallbackUrl, null);
 });
 
 test('service d’itinéraires : trajet par les rues, livreur suivi sur son tracé, file d’attente, panne', async () => {
@@ -76,13 +77,42 @@ test('service d’itinéraires : trajet par les rues, livreur suivi sur son trac
   assert.ok(await r.route({ latitude: 12.37, longitude: -1.52 }, b));
   assert.equal(fake.calls.length, 2);
   assert.deepEqual(waits, [0, 600]);
-  // File trop longue (plus de 2,5 s d'attente) : pas de demande, estimation à vol d'oiseau côté appelant.
+  // File trop longue (plus de 2,5 s d'attente) et pas de service de secours : pas de demande, mais le
+  // dernier itinéraire par les rues vers cette destination, repris du point le plus proche (pas de ligne droite).
   assert.ok(await r.route({ latitude: 12.38, longitude: -1.53 }, b));
-  assert.equal(await r.route({ latitude: 12.39, longitude: -1.54 }, b), null);
+  const stale = await r.route({ latitude: 12.39, longitude: -1.54 }, b);
   assert.equal(fake.calls.length, 3);
+  assert.equal(stale.stale, true);
+  assert.ok(stale.coordinates.length >= 2, 'tracé par les rues');
+  assert.deepEqual(stale.coordinates.at(-1), [-1.504, 12.358]);
 
   assert.equal(await createRouting({ url: null }).route(a, b), null, 'désactivé');
-  assert.equal(await createRouting({ url: 'https://osrm.test', fetchImpl: fakeOsrm({ fail: true }).fetchImpl }).route(a, b), null, 'panne : pas d’erreur');
+  assert.equal(await createRouting({ url: 'https://osrm.test', fetchImpl: fakeOsrm({ fail: true }).fetchImpl }).route(a, b), null, 'panne, rien de connu : pas d’erreur, pas de tracé');
+});
+
+test('service d’itinéraires : panne du service principal → service de secours ; tous en panne → dernier trajet connu', async () => {
+  const calls = [];
+  let primaryDown = false;
+  let allDown = false;
+  const fetchImpl = async (url) => {
+    calls.push(url.split('/route/')[0]);
+    if (allDown || (primaryDown && url.startsWith('https://principal.test'))) throw new Error('panne');
+    const [a, b] = url.split('/driving/')[1].split('?')[0].split(';').map((p) => p.split(',').map(Number));
+    return { ok: true, json: async () => ({ code: 'Ok', routes: [{ distance: 1500, duration: 300, geometry: { coordinates: [a, [a[0], b[1]], b] } }] }) };
+  };
+  let t = 0;
+  const r = createRouting({ url: 'https://principal.test/routed-car', fallbackUrl: 'https://secours.test', fetchImpl, now: () => (t += 2000), sleep: async () => {} });
+  const b = { latitude: 12.358, longitude: -1.504 };
+  assert.ok(await r.route({ latitude: 12.3652, longitude: -1.5100 }, b));
+  assert.deepEqual(calls, ['https://principal.test/routed-car']);
+  primaryDown = true;
+  const viaBackup = await r.route({ latitude: 12.3700, longitude: -1.5300 }, b);
+  assert.deepEqual(calls.slice(1), ['https://principal.test/routed-car', 'https://secours.test']);
+  assert.equal(viaBackup.coordinates.length, 3, 'tracé par les rues du service de secours');
+  allDown = true;
+  const known = await r.route({ latitude: 12.3800, longitude: -1.5400 }, b);
+  assert.equal(known.stale, true, 'dernier trajet connu vers cette destination');
+  assert.deepEqual(known.coordinates.at(-1), [-1.504, 12.358]);
 });
 
 test('heure d’arrivée : à chaque étape, et estimation sans itinéraire', async () => {
@@ -120,10 +150,10 @@ test('heure d’arrivée : à chaque étape, et estimation sans itinéraire', as
   t = await tracking(fixed, { ...order, accepted_at: '2026-12-01 11:30:00' }, now);
   assert.equal(t.eta.seconds, SEARCH_S + HANDOFF_S + 300 + DOORSTEP_S);
 
-  // Service indisponible : estimation à vol d'oiseau, en ligne droite.
+  // Aucun itinéraire connu : durée estimée (pour l'heure d'arrivée), mais aucun tracé : jamais de ligne droite.
   t = await tracking(null, { ...order, status: 'IN_DELIVERY', courier: { position: { latitude: 12.365, longitude: -1.51 } } }, now);
   assert.equal(t.route.source, 'estimate');
-  assert.equal(t.route.coordinates.length, 2);
+  assert.deepEqual(t.route.coordinates, []);
   assert.ok(t.eta.seconds > DOORSTEP_S);
 
   // À emporter : heure à laquelle ce sera prêt ; en attente ou terminée : rien.

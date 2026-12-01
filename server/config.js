@@ -40,6 +40,9 @@ module.exports = {
   // test : usage léger). « off » désactive : trajets et durées estimés à vol d'oiseau.
   ROUTING: {
     url: clean(process.env.ROUTING_URL) === 'off' ? null : clean(process.env.ROUTING_URL) || 'https://routing.openstreetmap.de/routed-car',
+    // Service de secours (même format OSRM) ; « off » le désactive. Sans service principal, pas de secours.
+    fallbackUrl: clean(process.env.ROUTING_URL) === 'off' || clean(process.env.ROUTING_FALLBACK_URL) === 'off' ? null
+      : clean(process.env.ROUTING_FALLBACK_URL) || 'https://router.project-osrm.org',
   },
   DEFAULT_COMMISSION_RATE: 0.15,
   PICKUP_CODE_DIGITS: 4,

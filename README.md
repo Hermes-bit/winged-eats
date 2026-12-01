@@ -125,7 +125,7 @@ Sans `ADMIN_PASSWORD` (cas du serveur en ligne), l'administration est fermée et
 - Numéros de téléphone : burkinabè uniquement (8 chiffres, avec ou sans +226 / 00226).
 - Appels dans l'application : ils passent directement d'un téléphone à l'autre grâce à un serveur STUN public. Sur certains réseaux mobiles, la liaison directe est impossible : il faudra un relais TURN avant le lancement (`TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`). Un appel n'est reçu que si l'application est ouverte, ou par la notification (Android ; iPhone avec l'application installée sur l'écran d'accueil).
 - Paiement en espèces uniquement.
-- Frais de livraison calculés à vol d'oiseau ; le trajet et l'heure d'arrivée suivent les rues (OSRM, données OpenStreetMap).
+- Frais de livraison calculés à vol d'oiseau ; le trajet et l'heure d'arrivée suivent les rues (OSRM, données OpenStreetMap). Service principal : FOSSGIS ; secours : serveur de démonstration OSRM (`ROUTING_FALLBACK_URL`). Sans réponse, le dernier itinéraire connu est repris : jamais de ligne droite.
 - Restaurateurs et livreurs : connexion par code. Inscription depuis l'application, validée par l'administrateur ; abonnements attribués par l'administrateur (pas encore de paiement).
 - Sur l'offre gratuite de Render, les candidatures disparaissent aussi à chaque redémarrage du serveur : l'application du candidat le signale et propose de la renvoyer.
 - Paiement dans l'application (Orange Money, Moov Money) : nécessite un contrat avec un agrégateur de paiement (CinetPay, Ligdicash…).

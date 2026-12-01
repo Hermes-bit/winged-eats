@@ -50,6 +50,24 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.14.1 · 02/12/2026
+### Corrigé
+- Carte qui restait bloquée sur « Carte indisponible » (paiement, suivi, course du livreur) :
+  - la bibliothèque de carte (MapLibre 4.7.1) est servie avec l'application au lieu d'un serveur
+    extérieur, et le téléphone la garde ;
+  - une tuile, une police ou une image qui ne charge pas n'arrête plus la carte ;
+  - le style de carte est redemandé s'il ne répond pas, et la carte s'affiche dès qu'il est prêt ;
+  - en dernier recours, « Réessayer », et nouvel essai automatique au retour du réseau.
+- Trajet du livreur tracé en ligne droite quand le service d'itinéraires ne répondait pas :
+  - service d'itinéraires de secours (serveur OSRM de démonstration) si le principal est saturé ou en panne ;
+  - sinon, le dernier itinéraire par les rues vers la même destination, repris du point le plus proche ;
+  - jamais de ligne droite : sans itinéraire connu, aucun tracé (l'heure d'arrivée reste estimée) ;
+    l'application garde aussi le dernier tracé par les rues entre deux actualisations.
+### Modifié
+- Conversation avec le livreur : effet « verre dépoli » transparent, la carte et le suivi restent
+  visibles derrière ; sur téléphone, la conversation monte comme une feuille. Fiche de suivi
+  translucide sur tablette.
+
 ## 0.14.0 · 02/12/2026
 ### Ajouté
 - Messagerie client ↔ livreur dans l'application, pendant toute la livraison : messages, réponses rapides

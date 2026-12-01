@@ -1578,6 +1578,7 @@
 
     // Itinéraire par les rues sur la carte du livreur : étape en cours en trait plein, suivante en pointillé.
     const lineData = (coords) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords || [] } });
+    let streetRoute = { id: null, leg: null, coords: null };
     function drawRoutes(d) {
       if (!map || !d) return;
       const m = map.map;
@@ -1589,8 +1590,13 @@
         m.addLayer({ id: 'ahead-line', type: 'line', source: 'ahead', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#30231D', 'line-width': 5 } });
       }
       const pos = lastPos ? [lastPos.longitude, lastPos.latitude] : null;
-      m.getSource('ahead').setData(lineData(d.route ? trimPath(d.route.coordinates, pos) : []));
-      m.getSource('next').setData(lineData(d.next_route ? d.next_route.coordinates : []));
+      // Jamais de ligne droite : sans nouveau tracé, on garde le dernier trajet par les rues de l'étape.
+      const fresh = d.route && d.route.coordinates && d.route.coordinates.length > 1 ? d.route.coordinates : null;
+      if (fresh) streetRoute = { id: d.id, leg: d.route.leg, coords: fresh };
+      const ahead = fresh || (d.route && streetRoute.id === d.id && streetRoute.leg === d.route.leg ? streetRoute.coords : null);
+      m.getSource('ahead').setData(lineData(ahead ? trimPath(ahead, pos) : []));
+      if (d.next_route && d.next_route.coordinates && d.next_route.coordinates.length > 1) m.getSource('next').setData(lineData(d.next_route.coordinates));
+      else if (!d.next_route) m.getSource('next').setData(lineData([]));
     }
 
     async function showMap(host, d) {
@@ -1614,7 +1620,11 @@
         const cap = T.startBearing(route);
         if (cap !== null) self.setRotation(cap - 90);
         drawRoutes(d);
-      } catch (err) { host.replaceChildren(el('div', { class: 'alert', text: err.message })); }
+      } catch (err) {
+        // Carte lente à venir : « Réessayer » (et réessai tout seul au retour du réseau).
+        mapDeliveryId = null;
+        window.WEMap.unavailable(host, () => { if (me && me.delivery) showMap(host, me.delivery); });
+      }
     }
     // Le logo du livreur suit sa position et se tourne dans sa direction (dès qu'il a bougé de 3 m).
     let shownPos = null;

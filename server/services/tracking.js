@@ -7,7 +7,8 @@
 // - Commande récupérée : trajet livreur → client.
 // - Aucun livreur encore : trajet restaurant → client ; on ajoute le temps de trouver un livreur.
 // - À emporter : heure à laquelle la commande sera prête.
-// Sans itinéraire (service indisponible), durée estimée à vol d'oiseau avec un détour moyen.
+// Sans itinéraire (services indisponibles et aucun trajet connu), durée estimée à vol d'oiseau avec un
+// détour moyen, mais aucun tracé : on ne dessine jamais de ligne droite à travers les pâtés de maisons.
 
 const { distanceKm } = require('./geo');
 
@@ -25,7 +26,7 @@ const point = (o) => (o && Number.isFinite(o.latitude) && Number.isFinite(o.long
 function estimate(a, b) {
   const km = distanceKm(a.latitude, a.longitude, b.latitude, b.longitude) * DETOUR;
   return {
-    coordinates: [[a.longitude, a.latitude], [b.longitude, b.latitude]],
+    coordinates: [],
     distance_m: Math.round(km * 1000),
     duration_s: Math.round((km / FALLBACK_KMH) * 3600),
     source: 'estimate',
