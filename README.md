@@ -26,9 +26,10 @@ Chaque plat peut avoir une **photo** (prise avec le téléphone ou choisie dans 
 ## Livreurs et suivi en direct
 1. Le livreur s'inscrit depuis l'application (« Devenir livreur »), ou l'administrateur crée son compte (nom, téléphone, moto ou voiture) dans l'admin : un code s'affiche une seule fois.
 2. Le livreur se connecte dans l'application (**Compte → Livrer avec Winged Eats**), se met **en ligne** et partage sa position GPS. Il voit les livraisons acceptées par un restaurant à moins de 8 km, avec son gain, et en accepte une (une seule course à la fois ; si deux livreurs acceptent en même temps, un seul l'obtient).
-3. Le client voit « Recherche d'un livreur… », puis le livreur trouvé, son téléphone, et **sa moto ou sa voiture se déplacer sur la carte**, avec le trajet parcouru et le reste du chemin (vers le restaurant, puis vers son domicile).
-4. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
-5. Chez le client, le livreur saisit le **code à 4 chiffres** du client pour terminer la livraison (5 essais au plus) et encaisse en espèces.
+3. Le client voit « Recherche d'un livreur… », puis le livreur trouvé et **sa moto ou sa voiture se déplacer sur la carte**, avec le trajet parcouru et le reste du chemin (vers le restaurant, puis vers son domicile).
+4. Client et livreur se joignent **uniquement dans l'application** : messages (avec réponses rapides) et **appels audio** de téléphone à téléphone. Aucun numéro n'est échangé entre eux. Chacun est prévenu par une notification, même application fermée (le client l'active depuis la conversation).
+5. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
+6. Chez le client, le livreur saisit le **code à 4 chiffres** du client pour terminer la livraison (5 essais au plus) et encaisse en espèces.
 
 Sans livreur Winged Eats, le restaurant peut toujours confier la commande à son propre livreur. Les comptes « Démo » (`SEED_DEMO=1`) créent deux livreurs, Issa (moto) et Awa (voiture), avec un bouton « Simuler le trajet » pour essayer sans se déplacer. Depuis l'étranger (à plus de 50 km de tout restaurant), ces livreurs de test sont placés à Ouagadougou pour voir les courses.
 
@@ -118,6 +119,8 @@ Sans `ADMIN_PASSWORD` (cas du serveur en ligne), l'administration est fermée et
 - Chaque version publiée est notée dans [CHANGELOG.md](CHANGELOG.md) et porte une étiquette Git (`v0.7.0`…).
 
 ## Limites actuelles
+- Numéros de téléphone : burkinabè uniquement (8 chiffres, avec ou sans +226 / 00226).
+- Appels dans l'application : ils passent directement d'un téléphone à l'autre grâce à un serveur STUN public. Sur certains réseaux mobiles, la liaison directe est impossible : il faudra un relais TURN avant le lancement (`TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`). Un appel n'est reçu que si l'application est ouverte, ou par la notification (Android ; iPhone avec l'application installée sur l'écran d'accueil).
 - Paiement en espèces uniquement.
 - Frais de livraison calculés à vol d'oiseau ; le trajet et l'heure d'arrivée suivent les rues (OSRM, données OpenStreetMap).
 - Restaurateurs et livreurs : connexion par code. Inscription depuis l'application, validée par l'administrateur ; abonnements attribués par l'administrateur (pas encore de paiement).

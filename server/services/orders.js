@@ -28,14 +28,22 @@ const TRAIL_POINTS = 400;
 const MAX_QUANTITY = 20;
 const MAX_LINES = 30;
 
-// Numéro burkinabè : 8 chiffres, avec ou sans indicatif +226.
+// Numéro burkinabè (l'application ne sert que le Burkina Faso pour le moment) : 8 chiffres, écrits
+// avec ou sans indicatif : « 70 12 34 56 », « +226 70 12 34 56 », « 00226 70123456 », « 226 70-12-34-56 ».
+// Un autre indicatif (+33…) est refusé. Résultat : « +22670123456 », ou null.
 function normalizePhone(raw) {
-  if (typeof raw !== 'string') return null;
-  let digits = raw.replace(/[\s.-]/g, '');
-  if (digits.startsWith('+226')) digits = digits.slice(4);
-  else if (digits.startsWith('00226')) digits = digits.slice(5);
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+  const text = String(raw).trim();
+  if (!text || text.length > 32 || /[^\d\s.()+\-/]/.test(text)) return null;
+  const compact = text.replace(/[\s.()\-/]/g, '');
+  if (compact.indexOf('+') > 0 || (compact.match(/\+/g) || []).length > 1) return null;
+  let digits = compact.replace('+', '');
+  if (digits.length === 13 && digits.startsWith('00226')) digits = digits.slice(5);
+  else if (digits.length === 11 && digits.startsWith('226')) digits = digits.slice(3);
+  else if (compact.startsWith('+')) return null;
   return /^\d{8}$/.test(digits) ? `+226${digits}` : null;
 }
+const PHONE_HELP = 'Numéro burkinabè invalide : 8 chiffres, avec ou sans +226 ou 00226';
 
 function requireText(value, field, max) {
   if (typeof value !== 'string' || value.trim() === '' || value.trim().length > max) {
@@ -54,12 +62,13 @@ function requireCoordinates(body) {
 }
 
 // Livreur Winged Eats affecté : identité, véhicule, position en direct et (pour le client) trajet parcouru.
-function courierInfo(db, row, { trail = false } = {}) {
+// Son numéro n'est donné qu'au restaurant (`phone`) : le client le joint dans l'application.
+function courierInfo(db, row, { trail = false, phone = false } = {}) {
   if (!row.courier_id) return null;
   const c = db.prepare('SELECT name, phone, vehicle, verified, plan, latitude, longitude, heading, position_at FROM couriers WHERE id = ?').get(row.courier_id);
   if (!c) return null;
   const info = {
-    name: c.name, phone: c.phone, vehicle: c.vehicle, badges: badgesOf(c), assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null,
+    name: c.name, ...(phone ? { phone: c.phone } : {}), vehicle: c.vehicle, badges: badgesOf(c), assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null,
     // Photo du livreur : le client la voit avec sa commande (pour le reconnaître à la remise).
     photo_url: photos.photoUrl(db, photos.KINDS.COURIER, row.courier_id),
   };
@@ -102,7 +111,7 @@ function formatOrder(db, row, { internal = false } = {}) {
     items,
     // Position du restaurant : point de départ de la course sur la carte de suivi ; et son logo.
     restaurant: restaurant ? { ...restaurant, logo_url: photos.photoUrl(db, photos.KINDS.RESTAURANT, row.restaurant_id) } : null,
-    courier: courierInfo(db, row, { trail: !internal }),
+    courier: courierInfo(db, row, { trail: !internal, phone: internal }),
     // Livraison acceptée par le restaurant, mais aucun livreur Winged Eats ne l'a encore prise.
     searching_courier: row.fulfillment === 'DELIVERY' && !row.courier_id && ['ACCEPTED', 'PREPARING', 'READY'].includes(row.status),
   };
@@ -129,7 +138,7 @@ function createOrder(db, body) {
 
   const customerName = requireText(body.customer_name, 'customer_name', 80);
   const phone = normalizePhone(body.customer_phone);
-  if (!phone) throw new ApiError(400, 'Numéro de téléphone invalide (8 chiffres, +226)');
+  if (!phone) throw new ApiError(400, PHONE_HELP);
   // Repère facultatif (anciennes versions de l'application) : le livreur a le point exact sur la carte.
   const repere = !isPickup && typeof body.repere === 'string' ? body.repere.trim().slice(0, 200) : '';
   const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 300) : null;
@@ -201,15 +210,17 @@ function createOrder(db, body) {
   const rate = restaurant.commission_rate ?? DEFAULT_COMMISSION_RATE;
   const commission = Math.round(subtotal * rate);
   const pickupCode = String(crypto.randomInt(0, 10 ** PICKUP_CODE_DIGITS)).padStart(PICKUP_CODE_DIGITS, '0');
+  // Clé secrète remise au seul téléphone du client : elle ouvre la messagerie et les appels avec le livreur.
+  const customerKey = crypto.randomBytes(18).toString('base64url');
 
   db.exec('BEGIN');
   try {
     const orderId = Number(db.prepare(`INSERT INTO orders
       (restaurant_id, fulfillment, customer_name, customer_phone, latitude, longitude, repere, note, distance_km,
-       subtotal, delivery_fee, total, commission, pickup_code)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+       subtotal, delivery_fee, total, commission, pickup_code, customer_key_hash)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       restaurantId, fulfillment, customerName, phone, point.latitude, point.longitude, repere, note,
-      Math.round(km * 100) / 100, subtotal, fee, subtotal + fee, commission, pickupCode,
+      Math.round(km * 100) / 100, subtotal, fee, subtotal + fee, commission, pickupCode, keyHash(customerKey),
     ).lastInsertRowid);
 
     const insertLine = db.prepare(`INSERT INTO order_items
@@ -219,7 +230,7 @@ function createOrder(db, body) {
       insertLine.run(orderId, l.item_id, l.item_name, l.unit_price, l.quantity, l.options_label, l.line_total);
     }
     db.exec('COMMIT');
-    return formatOrder(db, getOrderRow(db, orderId));
+    return { ...formatOrder(db, getOrderRow(db, orderId)), customer_key: customerKey };
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
@@ -231,6 +242,18 @@ function getCustomerOrder(db, id, rawPhone) {
   const phone = normalizePhone(rawPhone);
   if (!row || !phone || row.customer_phone !== phone) throw new ApiError(404, 'Commande introuvable');
   return formatOrder(db, row);
+}
+
+const keyHash = (key) => crypto.createHash('sha256').update(String(key)).digest('hex');
+
+// Commande ouverte par la clé secrète du client (messagerie, appels, notifications).
+function customerOrderRow(db, id, key) {
+  const row = Number.isSafeInteger(id) ? getOrderRow(db, id) : null;
+  if (!row || !row.customer_key_hash || typeof key !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(key)
+    || !crypto.timingSafeEqual(Buffer.from(row.customer_key_hash), Buffer.from(keyHash(key)))) {
+    throw new ApiError(404, 'Commande introuvable');
+  }
+  return row;
 }
 
 function cancelCustomerOrder(db, id, rawPhone) {
@@ -283,6 +306,8 @@ module.exports = {
   listPartnerOrders,
   updatePartnerOrderStatus,
   normalizePhone,
+  customerOrderRow,
+  PHONE_HELP,
   formatOrder,
   getOrderRow,
   TRANSITIONS,

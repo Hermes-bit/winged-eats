@@ -50,6 +50,23 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.14.0 · 02/12/2026
+### Ajouté
+- Messagerie client ↔ livreur dans l'application, pendant toute la livraison : messages, réponses rapides
+  (« Je descends », « J'arrive dans 5 min »…), pastille des messages non lus.
+- Appels audio dans l'application, de téléphone à téléphone (WebRTC) : sonnerie, Répondre / Refuser,
+  micro coupé, durée ; la conversation garde la trace (« Appel · 1 min 05 », « Appel manqué »).
+- Notifications des messages et appels : le livreur (s'il les a activées), le client (« Activer » dans
+  la conversation), même application fermée.
+### Modifié
+- Aucun numéro n'est plus échangé entre le client et le livreur : le bouton « Contacter » (appel,
+  WhatsApp, SMS) est remplacé par Message et Appeler dans l'application. Le restaurant garde le numéro
+  du livreur et celui du client.
+- Numéros de téléphone : avec ou sans indicatif (+226, 00226, 226) ou les 8 chiffres seuls, toujours
+  compris comme burkinabè ; le champ affiche « +226 » devant. Les autres pays sont refusés.
+- Chaque commande reçoit une clé secrète gardée par le téléphone du client : elle seule ouvre la
+  messagerie et les appels de cette commande.
+
 ## 0.13.0 · 01/12/2026
 ### Ajouté
 - Inscriptions depuis l'application : « Inscrire mon restaurant » et « Devenir livreur ». Formulaire

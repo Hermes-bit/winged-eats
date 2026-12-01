@@ -81,6 +81,40 @@ router.get('/orders/:id', (req, res, next) => {
   tracking(req.routing, order).then((t) => res.json({ ...order, ...t })).catch(next);
 });
 
+// Messagerie et appels avec le livreur, réservés au téléphone qui a passé la commande : il présente la
+// clé secrète reçue à la commande (Authorization: Bearer …). Aucun numéro n'est échangé.
+function customerRow(req) {
+  checkDemoOrder(req, req.params.id);
+  const match = /^Bearer ([A-Za-z0-9_-]{16,64})$/.exec(req.get('Authorization') || '');
+  return orders.customerOrderRow(req.db, Number(req.params.id), match ? match[1] : null);
+}
+const shortName = (name) => String(name || '').replace(/\s*\(démo\)\s*$/i, '');
+
+router.get('/orders/:id/talk', (req, res) => {
+  const row = customerRow(req);
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...req.talk.view(req.db, row, 'CUSTOMER', req.query.after), ice_servers: req.iceServers });
+});
+router.post('/orders/:id/talk/messages', (req, res) => {
+  const row = customerRow(req);
+  const message = req.talk.send(req.db, row, 'CUSTOMER', (req.body || {}).body);
+  req.notifier.toCourier(req.db, row.courier_id, { title: `Message de ${shortName(row.customer_name)}`, body: message.body.slice(0, 140), tag: `talk-${row.id}` });
+  res.status(201).json(message);
+});
+router.post('/orders/:id/talk/call', (req, res) => {
+  const row = customerRow(req);
+  const result = req.talk.callAction(req.db, row, 'CUSTOMER', req.body);
+  if (result.started) {
+    req.notifier.toCourier(req.db, row.courier_id, { title: 'Appel de votre client', body: `${shortName(row.customer_name)} vous appelle : ouvrez l’application pour répondre.`, tag: `call-${row.id}` });
+  }
+  res.json(result);
+});
+// Notifications des messages et appels du livreur sur le téléphone du client.
+router.post('/orders/:id/push', (req, res) => {
+  const row = customerRow(req);
+  res.json(req.notifier.subscribeOrder(req.db, row.id, (req.body || {}).subscription));
+});
+
 router.post('/orders/:id/cancel', (req, res) => {
   checkDemoOrder(req, req.params.id);
   res.json(orders.cancelCustomerOrder(req.db, Number(req.params.id), (req.body || {}).phone));

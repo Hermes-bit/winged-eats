@@ -46,6 +46,17 @@ module.exports = {
   // Tri des fiches Google : décisions dans un fichier versionné, administration en local seulement.
   CURATION_PATH: process.env.CURATION_PATH || path.join(__dirname, 'curation.json'),
   ADMIN_PASSWORD: clean(process.env.ADMIN_PASSWORD),
+  // Appels client ↔ livreur dans l'application (WebRTC). STUN : trouve l'adresse publique de chaque
+  // téléphone. TURN (facultatif, recommandé avant le lancement) : relaie la voix quand les réseaux
+  // mobiles empêchent la liaison directe. TURN_URL accepte plusieurs adresses séparées par des virgules.
+  ICE_SERVERS: [
+    { urls: (clean(process.env.STUN_URL) || 'stun:stun.l.google.com:19302').split(',').map((u) => u.trim()).filter(Boolean) },
+    ...(clean(process.env.TURN_URL) ? [{
+      urls: clean(process.env.TURN_URL).split(',').map((u) => u.trim()).filter(Boolean),
+      username: clean(process.env.TURN_USERNAME) || undefined,
+      credential: clean(process.env.TURN_CREDENTIAL) || undefined,
+    }] : []),
+  ],
   // Notifications Web Push (restaurateurs, livreurs). Clés à générer une fois : npx web-push generate-vapid-keys
   VAPID: {
     publicKey: clean(process.env.VAPID_PUBLIC_KEY),

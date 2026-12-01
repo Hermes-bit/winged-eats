@@ -13,6 +13,7 @@ const { createNotifier } = require('./services/notify');
 const { createRouting } = require('./services/routing');
 const { createAdminRouter } = require('./routes/admin');
 const { createApplicationsRouter } = require('./routes/applications');
+const { createTalk } = require('./services/talk');
 const config = require('./config');
 
 // Site publié sur GitHub Pages : il appelle ce serveur depuis un autre domaine.
@@ -25,6 +26,9 @@ function createApp(db, options = {}) {
   const curation = options.curation || createCuration({ file: config.CURATION_PATH, adminPassword: config.ADMIN_PASSWORD });
   const notifier = options.notifier || createNotifier(config.VAPID);
   const routing = options.routing || createRouting(config.ROUTING);
+  // Messagerie et appels client ↔ livreur (état des appels gardé en mémoire).
+  const talk = options.talk || createTalk();
+  const iceServers = options.iceServers || config.ICE_SERVERS;
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
     req.db = db;
@@ -32,6 +36,8 @@ function createApp(db, options = {}) {
     req.demoCodeSecret = options.demoCodeSecret || null;
     req.notifier = notifier;
     req.routing = routing;
+    req.talk = talk;
+    req.iceServers = iceServers;
     next();
   });
 

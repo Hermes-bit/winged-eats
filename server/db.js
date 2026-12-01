@@ -201,12 +201,37 @@ CREATE TABLE IF NOT EXISTS orders (
   picked_up_at TEXT,
   -- Acceptation par le restaurant : point de départ du temps de préparation (heure d'arrivée).
   accepted_at TEXT,
+  -- Empreinte de la clé secrète remise au téléphone du client : messagerie et appels avec le livreur.
+  customer_key_hash TEXT,
   code_attempts INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_restaurant_status ON orders(restaurant_id, status);
+
+-- Messages entre le client et son livreur (dans l'application : aucun numéro n'est échangé).
+-- kind CALL : trace d'un appel (« Appel · 1 min 05 », « Appel manqué »).
+CREATE TABLE IF NOT EXISTS order_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sender TEXT NOT NULL CHECK (sender IN ('CUSTOMER', 'COURIER')),
+  kind TEXT NOT NULL DEFAULT 'TEXT' CHECK (kind IN ('TEXT', 'CALL')),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_order_messages ON order_messages(order_id, id);
+
+-- Téléphones du client à prévenir (messages et appels de son livreur), pour une commande.
+CREATE TABLE IF NOT EXISTS order_push (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (order_id, endpoint)
+);
 
 CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -262,6 +287,8 @@ function migrate(db) {
   if (!orders.has('picked_up_at')) db.exec('ALTER TABLE orders ADD COLUMN picked_up_at TEXT');
   if (!orders.has('code_attempts')) db.exec('ALTER TABLE orders ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
   if (!orders.has('accepted_at')) db.exec('ALTER TABLE orders ADD COLUMN accepted_at TEXT');
+  // Clé secrète de la commande, gardée par le téléphone du client : messagerie et appels (0.14.0).
+  if (!orders.has('customer_key_hash')) db.exec('ALTER TABLE orders ADD COLUMN customer_key_hash TEXT');
   // Photos de couverture des restaurants (0.11.0) : la table créée en 0.10.0 n'acceptait que les
   // photos de livreur et les logos. SQLite ne modifie pas une contrainte : on reconstruit la table.
   const photos = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'profile_photos'").get();

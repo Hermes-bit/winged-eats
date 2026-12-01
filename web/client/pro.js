@@ -1237,6 +1237,25 @@
     let offersSeen = null;
     let headObserver = null;
     let remeasure = () => {};
+    // Messagerie et appels avec le client de la course en cours (aucun numéro échangé).
+    let talk = null;
+    let talkFor = null;
+    function syncTalk(d) {
+      if (d && talkFor === d.id) return;
+      if (talk) talk.stop();
+      talk = null;
+      talkFor = null;
+      if (!d || !window.WETalk) return;
+      talkFor = d.id;
+      talk = window.WETalk.create({
+        role: 'COURIER', base: `${API_SERVER}/api/courier/deliveries/${d.id}`,
+        auth: () => ({ Authorization: `Bearer ${localStorage.getItem(KEY)}` }),
+        onChange: ({ unread }) => {
+          const dot = root && root.querySelector('[data-unread]');
+          if (dot) { dot.textContent = String(unread); dot.hidden = !unread; }
+        },
+      });
+    }
     // Rotation de la tablette : la zone réservée en haut de l'écran change, la barre du haut aussi.
     window.addEventListener('resize', () => remeasure());
 
@@ -1364,6 +1383,7 @@
     function dropMap() { if (map) { map.map.remove(); map = null; mapDeliveryId = null; } }
 
     function logout() {
+      syncTalk(null);
       localStorage.removeItem(KEY);
       stopGps();
       stopSimulation();
@@ -1595,7 +1615,9 @@
         picked ? null : el('ul', { class: 'items' }, d.items.map((it) => el('li', { text: `${it.quantity} × ${it.item_name}${it.options_label ? ` (${it.options_label})` : ''}` }))),
         d.note ? el('div', { class: 'note cx-note' }, I('info'), el('span', { text: d.note })) : null,
         el('div', { class: 'cx-actions' },
-          picked ? el('a', { class: 'cx-act', href: `tel:${d.customer.phone}` }, I('phone'), 'Appeler') : null,
+          talk ? el('button', { class: 'cx-act', type: 'button', onclick: () => talk.openChat() }, I('chat'), 'Message',
+            el('span', { class: 'cx-dot', 'data-unread': '', hidden: !talk.unread, text: String(talk.unread) })) : null,
+          talk ? el('button', { class: 'cx-act', type: 'button', onclick: () => talk.call() }, I('phone'), 'Appeler') : null,
           el('a', { class: 'cx-act', href: directions(target.latitude, target.longitude), target: '_blank', rel: 'noopener noreferrer' }, I('loc'), 'GPS'),
           isDemo() ? el('button', { class: 'cx-act', type: 'button', onclick: () => simulateTo(target, d.route && d.route.coordinates) }, I('moto'), simulation ? 'En route…' : 'Simuler') : null),
         picked
@@ -1709,6 +1731,7 @@
     async function refresh(force = false) {
       try { me = await api('/me'); } catch (err) { if (localStorage.getItem(KEY)) toast(err.message); return; }
       if (me.position && !lastPos) lastPos = me.position;
+      syncTalk(me.delivery);
       if (me.is_online || me.delivery) startGps(); else { stopGps(); stopSimulation(); }
       // Itinéraire recalculé par le serveur à chaque actualisation : la carte suit le livreur.
       if (me.delivery && mapDeliveryId === me.delivery.id) drawRoutes(me.delivery);
@@ -1744,6 +1767,7 @@
     return {
       mount(container) { root = container; screenKey = ''; if (localStorage.getItem(KEY)) start(); else renderLogin(); },
       stop() {
+        syncTalk(null);
         if (timer) clearInterval(timer);
         timer = null;
         stopGps();

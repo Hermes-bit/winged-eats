@@ -7,6 +7,7 @@ const couriers = require('../services/couriers');
 const { tracking } = require('../services/tracking');
 const photos = require('../services/profile-photos');
 const { MAX_PHOTO_BYTES } = require('../services/menu');
+const { getOrderRow } = require('../services/orders');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
@@ -86,6 +87,35 @@ router.delete('/photo', (req, res) => {
 router.delete('/push', (req, res) => {
   res.json(req.notifier.unsubscribe(req.db, 'COURIER', req.courier.id, (req.body || {}).endpoint));
 });
+// Messagerie et appels avec le client de sa course (aucun numéro n'est échangé).
+function ownOrder(req) {
+  const id = Number(req.params.id);
+  const row = Number.isSafeInteger(id) ? getOrderRow(req.db, id) : null;
+  if (!row || row.courier_id !== req.courier.id) throw new ApiError(404, 'Course introuvable');
+  return row;
+}
+const courierName = (req) => String(req.courier.name || '').replace(/\s*\(démo\)\s*$/i, '');
+
+router.get('/deliveries/:id/talk', (req, res) => {
+  const row = ownOrder(req);
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...req.talk.view(req.db, row, 'COURIER', req.query.after), ice_servers: req.iceServers });
+});
+router.post('/deliveries/:id/talk/messages', (req, res) => {
+  const row = ownOrder(req);
+  const message = req.talk.send(req.db, row, 'COURIER', (req.body || {}).body);
+  req.notifier.toCustomer(req.db, row.id, { title: `Message de ${courierName(req)}, votre livreur`, body: message.body.slice(0, 140), tag: `talk-${row.id}` });
+  res.status(201).json(message);
+});
+router.post('/deliveries/:id/talk/call', (req, res) => {
+  const row = ownOrder(req);
+  const result = req.talk.callAction(req.db, row, 'COURIER', req.body);
+  if (result.started) {
+    req.notifier.toCustomer(req.db, row.id, { title: `${courierName(req)}, votre livreur, vous appelle`, body: 'Ouvrez l’application pour répondre.', tag: `call-${row.id}` });
+  }
+  res.json(result);
+});
+
 router.post('/deliveries/:id/pickup', (req, res) => {
   res.json(couriers.markPickedUp(req.db, req.courier, Number(req.params.id)));
 });

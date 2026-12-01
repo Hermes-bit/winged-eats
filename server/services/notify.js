@@ -29,14 +29,14 @@ function createNotifier({ publicKey, privateKey, subject } = {}, { send = null }
     vapidDetails: { subject: subject || 'https://hermes-bit.github.io/winged-eats/', publicKey, privateKey }, TTL: 600,
   }));
 
-  async function deliver(db, rows, message) {
+  async function deliver(db, rows, message, table = 'push_subscriptions') {
     if (!enabled || !rows.length) return 0;
     const payload = JSON.stringify(message);
     const results = await Promise.allSettled(rows.map((r) => sender({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, payload)));
     results.forEach((res, i) => {
       // Abonnement expiré ou révoqué par le téléphone : on l'oublie.
       const code = res.status === 'rejected' && res.reason && res.reason.statusCode;
-      if (code === 404 || code === 410) db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(rows[i].endpoint);
+      if (code === 404 || code === 410) db.prepare(`DELETE FROM ${table} WHERE endpoint = ?`).run(rows[i].endpoint);
     });
     return results.filter((r) => r.status === 'fulfilled').length;
   }
@@ -62,6 +62,30 @@ function createNotifier({ publicKey, privateKey, subject } = {}, { send = null }
     unsubscribe(db, role, ownerId, endpoint) {
       db.prepare('DELETE FROM push_subscriptions WHERE role = ? AND owner_id = ? AND endpoint = ?').run(role, ownerId, String(endpoint || ''));
       return { subscribed: false };
+    },
+
+    // Client : être prévenu des messages et des appels de son livreur pour cette commande.
+    subscribeOrder(db, orderId, raw) {
+      if (!enabled) throw new ApiError(503, 'Notifications non configurées sur ce serveur');
+      const sub = validSubscription(raw);
+      if (!sub) throw new ApiError(400, 'Abonnement aux notifications invalide');
+      db.prepare(`INSERT INTO order_push (order_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)
+        ON CONFLICT(order_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth`).run(orderId, sub.endpoint, sub.p256dh, sub.auth);
+      db.prepare(`DELETE FROM order_push WHERE order_id = ? AND id NOT IN
+        (SELECT id FROM order_push WHERE order_id = ? ORDER BY id DESC LIMIT ${MAX_PER_OWNER})`).run(orderId, orderId);
+      return { subscribed: true };
+    },
+
+    // Message ou appel du livreur : téléphones du client pour cette commande.
+    toCustomer(db, orderId, message) {
+      const rows = db.prepare('SELECT * FROM order_push WHERE order_id = ?').all(orderId);
+      return safely(deliver(db, rows, { url: `#/order/${orderId}`, ...message }, 'order_push'));
+    },
+
+    // Message ou appel du client : téléphones du livreur.
+    toCourier(db, courierId, message) {
+      const rows = db.prepare("SELECT * FROM push_subscriptions WHERE role = 'COURIER' AND owner_id = ?").all(courierId);
+      return safely(deliver(db, rows, { url: '#/pro/livreur', ...message }));
     },
 
     // Nouvelle commande : tous les appareils du restaurant.

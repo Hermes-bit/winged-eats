@@ -15,7 +15,7 @@ const { ApiError } = require('../errors');
 const { hashCode, randomCode, testCode, isDemoName } = require('../seed');
 const { distanceKm } = require('./geo');
 const { partnerPresent } = require('./catalog');
-const { normalizePhone, getOrderRow, COURIER_STATUSES } = require('./orders');
+const { normalizePhone, getOrderRow, COURIER_STATUSES, PHONE_HELP } = require('./orders');
 const photos = require('./profile-photos');
 const { badgesOf } = require('./badges');
 
@@ -49,7 +49,7 @@ function text(value, label, min, max) {
 function validateCourier(body) {
   const b = body || {};
   const phone = normalizePhone(b.phone);
-  if (!phone) throw new ApiError(400, 'Téléphone invalide (8 chiffres, +226)');
+  if (!phone) throw new ApiError(400, PHONE_HELP);
   if (!VEHICLES.includes(b.vehicle)) throw new ApiError(400, 'Véhicule : MOTO ou CAR');
   return { name: text(b.name, 'Nom du livreur', 2, 60), phone, vehicle: b.vehicle };
 }
@@ -115,7 +115,8 @@ function deliveryView(db, row) {
     id: row.id,
     status: row.status,
     restaurant: r,
-    customer: { name: row.customer_name, phone: row.customer_phone, repere: row.repere, latitude: row.latitude, longitude: row.longitude },
+    // Pas de numéro : le livreur joint le client par la messagerie et les appels de l'application.
+    customer: { name: row.customer_name, repere: row.repere, latitude: row.latitude, longitude: row.longitude },
     items,
     note: row.note,
     to_collect: row.total,

@@ -95,7 +95,9 @@ test('course complète : recherche, livreur trouvé, trajet suivi par le client,
   await call('POST', '/api/courier/position', { latitude: 12.3690, longitude: -1.5150 }, voiture.auth);
   const accepted = await call('POST', `/api/courier/deliveries/${order.id}/accept`, undefined, moto.auth);
   assert.equal(accepted.status, 200);
-  assert.equal(accepted.data.customer.phone, '+22676554433');
+  // Aucun numéro entre le client et le livreur : ils échangent dans l'application.
+  assert.equal(accepted.data.customer.name, 'Mariam');
+  assert.equal(JSON.stringify(accepted.data).includes('76554433'), false, 'le livreur ne reçoit pas le numéro du client');
   assert.equal(accepted.data.to_collect, order.total);
   assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/accept`, undefined, voiture.auth)).status, 409);
   assert.equal((await call('PATCH', '/api/courier/me', { is_online: false }, moto.auth)).status, 409, 'pas hors ligne en pleine course');
@@ -103,6 +105,7 @@ test('course complète : recherche, livreur trouvé, trajet suivi par le client,
   seen = await track();
   assert.equal(seen.searching_courier, false);
   assert.deepEqual([seen.courier.name, seen.courier.vehicle], ['Ibrahim', 'MOTO']);
+  assert.equal(seen.courier.phone, undefined, 'le client ne reçoit pas le numéro du livreur');
   assert.deepEqual([seen.courier.position.latitude, seen.courier.position.longitude], [12.37, -1.52]);
 
   // Le livreur roule vers le restaurant : chaque position (≥ 15 m) s'ajoute au trajet du client.

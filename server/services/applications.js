@@ -12,7 +12,7 @@
 const crypto = require('crypto');
 const { ApiError } = require('../errors');
 const { hashCode, isDemoName } = require('../seed');
-const { normalizePhone } = require('./orders');
+const { normalizePhone, PHONE_HELP } = require('./orders');
 const partners = require('./partners');
 const couriers = require('./couriers');
 const badges = require('./badges');
@@ -48,7 +48,7 @@ function validate(body) {
   const b = body || {};
   if (!KINDS.includes(b.kind)) throw new ApiError(400, 'Type de candidature inconnu');
   const phone = normalizePhone(b.phone);
-  if (!phone) throw new ApiError(400, 'Téléphone invalide (8 chiffres, +226)');
+  if (!phone) throw new ApiError(400, PHONE_HELP);
   if (!CITIES[b.city]) throw new ApiError(400, 'Ville : Ouagadougou ou Bobo-Dioulasso');
   if (b.consent !== true) throw new ApiError(400, 'Acceptez que Winged Eats vous appelle pour vérifier votre candidature');
   const common = {
