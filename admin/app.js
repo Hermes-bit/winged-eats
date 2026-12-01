@@ -74,6 +74,9 @@ function logout() {
   $('#logout').hidden = true;
   $('#results').replaceChildren();
   $('#decisions').replaceChildren();
+  $('#applications-list').replaceChildren();
+  $('#app-filters').replaceChildren();
+  $('#app-notice').hidden = true;
   $('#filters').hidden = true;
   $('#count').textContent = '';
   $('#more').hidden = true;
@@ -266,6 +269,171 @@ async function search(pageToken) {
 }
 
 // ---------------------------------------------------------------------
+// Badges (Vérifié + abonnement) et candidatures envoyées depuis l'application
+// ---------------------------------------------------------------------
+
+const PLANS = { RESTAURANT: ['ESSENTIEL', 'PRO', 'PREMIUM'], COURIER: ['STANDARD', 'PRO'] };
+const PLAN_NAMES = { ESSENTIEL: 'Essentiel', PRO: 'Pro', PREMIUM: 'Premium', STANDARD: 'Standard' };
+const CITY_NAMES = { ouaga: 'Ouagadougou', bobo: 'Bobo-Dioulasso' };
+const prettyPhone = (p) => { const m = /^\+226(\d{8})$/.exec(String(p || '')); return m ? `+226 ${m[1].match(/\d{2}/g).join(' ')}` : String(p || ''); };
+const sqlDate = (s) => (s ? new Date(`${s.replace(' ', 'T')}Z`).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+
+function planSelect(kind, value) {
+  const select = element('select');
+  select.setAttribute('aria-label', 'Abonnement');
+  select.append(...[['', 'Sans abonnement'], ...PLANS[kind].map((p) => [p, PLAN_NAMES[p]])].map(([v, label]) => { const o = element('option', label); o.value = v; return o; }));
+  select.value = value || '';
+  return select;
+}
+function checkbox(label, checked) {
+  const box = element('input');
+  box.type = 'checkbox';
+  box.checked = Boolean(checked);
+  const l = element('label', null, 'check');
+  l.append(box, document.createTextNode(label));
+  return [l, box];
+}
+
+// Badges d'un compte existant : enregistrés dès qu'on change la case ou l'abonnement.
+function badgeEditor(path, id, kind, badges) {
+  const box = element('div', null, 'badge-edit');
+  const [label, verified] = checkbox('Vérifié', badges.verified);
+  const plan = planSelect(kind, badges.plan);
+  const status = element('span', null, 'small badge-status');
+  status.setAttribute('role', 'status');
+  const save = async () => {
+    verified.disabled = true;
+    plan.disabled = true;
+    status.textContent = 'Enregistrement…';
+    try {
+      await request(`/admin/${path}/${id}/badges`, { method: 'PATCH', body: { verified: verified.checked, plan: plan.value || null } });
+      status.textContent = 'Badges enregistrés · visibles par les clients';
+    } catch (error) { status.textContent = error.message; }
+    finally { verified.disabled = false; plan.disabled = false; }
+  };
+  verified.onchange = save;
+  plan.onchange = save;
+  box.append(label, plan, status);
+  return box;
+}
+const signupLine = (signup) => (signup ? element('p', signup === 'given' ? 'Inscrit depuis l’application · code remis' : 'Inscrit depuis l’application · code pas encore récupéré par le candidat', 'small') : null);
+
+let appFilter = 'PENDING';
+async function loadApplications() {
+  try {
+    const data = await request(`/admin/applications?status=${appFilter}`);
+    $('#app-filters').replaceChildren(...[['PENDING', 'En attente'], ['APPROVED', 'Acceptées'], ['REJECTED', 'Refusées']].map(([key, label]) => {
+      const b = element('button', `${label} · ${data.counts[key] || 0}`, appFilter === key ? 'chip on' : 'chip');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(appFilter === key));
+      b.onclick = () => { appFilter = key; loadApplications(); };
+      return b;
+    }));
+    const list = $('#applications-list');
+    if (!data.applications.length) {
+      list.replaceChildren(element('p', appFilter === 'PENDING' ? 'Aucune candidature en attente.' : 'Aucune candidature ici.', 'small'));
+      return;
+    }
+    list.replaceChildren(...data.applications.map(applicationCard));
+  } catch (error) { message(error.message); }
+}
+
+function applicationCard(a) {
+  const r = a.kind === 'RESTAURANT';
+  const node = element('article', null, 'app-card');
+  const head = element('div', null, 'card-head');
+  const title = element('h3', a.name);
+  const kind = element('span', r ? 'Restaurant' : 'Livreur', `badge ${r ? 'warn' : 'ok'}`);
+  head.append(title, kind);
+  node.append(head);
+  const tel = element('a', prettyPhone(a.phone));
+  tel.href = `tel:${a.phone}`;
+  const lines = r
+    ? [`${a.category} · ${a.quartier}, ${CITY_NAMES[a.city]}`, `Repère : ${a.address_hint}`]
+    : [`${a.vehicle === 'CAR' ? 'Voiture' : 'Moto'} · ${a.quartier ? `${a.quartier}, ` : ''}${CITY_NAMES[a.city]}`];
+  lines.forEach((t) => node.append(element('p', t, 'small')));
+  const contact = element('p', r ? `Responsable : ${a.contact_name} · ` : 'Téléphone : ', 'small');
+  contact.append(tel);
+  node.append(contact,
+    element('p', `Abonnement souhaité : ${a.plan ? PLAN_NAMES[a.plan] : 'à discuter'}`, 'small'),
+    a.message ? element('p', `« ${a.message} »`, 'small quote') : '',
+    element('p', `Reçue le ${sqlDate(a.created_at)}`, 'small muted'));
+
+  if (a.status !== 'PENDING') {
+    node.append(element('p', a.status === 'APPROVED'
+      ? `Acceptée le ${sqlDate(a.decided_at)} · ${a.code_given_at ? 'code remis dans l’application' : 'code pas encore récupéré par le candidat'}`
+      : `Refusée le ${sqlDate(a.decided_at)}${a.reason ? ` · motif : ${a.reason}` : ''}`, `decided ${a.status === 'APPROVED' ? 'ok' : 'bad'}`));
+    return node;
+  }
+
+  const form = element('form', null, 'app-form');
+  const fields = [];
+  let position = null;
+  let category = null;
+  if (r) {
+    position = element('input');
+    position.type = 'text';
+    position.placeholder = 'Ex. 12.3657, -1.5340';
+    position.value = a.latitude !== null ? `${a.latitude}, ${a.longitude}` : '';
+    const posLabel = element('label', a.latitude !== null ? 'Position (envoyée depuis le restaurant)' : 'Position du restaurant (à demander au candidat)');
+    posLabel.append(position, element('small', 'Dans Google Maps : clic droit sur le restaurant, puis cliquez sur les chiffres pour les copier.'));
+    category = element('select');
+    ['Maquis', 'Grillades', 'Cuisine africaine', 'Fast-food', 'Pizza', 'Chawarma', 'Asiatique', 'Européenne', 'Café', 'Boulangerie', 'Desserts']
+      .forEach((c) => { const o = element('option', c); o.value = c; category.append(o); });
+    category.value = a.category;
+    const catLabel = element('label', 'Catégorie');
+    catLabel.append(category);
+    fields.push(posLabel, catLabel);
+  }
+  const plan = planSelect(a.kind, a.plan);
+  const planLabel = element('label', 'Abonnement');
+  planLabel.append(plan);
+  const [verifiedLabel, verified] = checkbox(r ? 'Restaurant vérifié (visite faite) : badge « Vérifié »' : 'Pièce d’identité et permis vérifiés : badge « Vérifié »', false);
+  const approve = element('button', 'Accepter et créer le compte');
+  approve.type = 'submit';
+  const refuse = element('button', 'Refuser', 'secondary');
+  refuse.type = 'button';
+  const error = element('p', null, 'form-error');
+  error.setAttribute('role', 'alert');
+  const acts = element('div', null, 'app-acts');
+  acts.append(approve, refuse);
+  form.append(...fields, planLabel, verifiedLabel, acts, error);
+  node.append(form);
+
+  const busy = (on) => { [...form.querySelectorAll('button, input, select')].forEach((c) => { c.disabled = on; }); };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    error.textContent = '';
+    const body = { verified: verified.checked, plan: plan.value || null };
+    if (r) {
+      const pos = position.value.match(/(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/);
+      if (!pos) { error.textContent = 'Position : collez « latitude, longitude », par exemple 12.3657, -1.5340.'; return; }
+      Object.assign(body, { latitude: Number(pos[1].replace(',', '.')), longitude: Number(pos[2].replace(',', '.')), category: category.value });
+    }
+    busy(true);
+    try {
+      await request(`/admin/applications/${a.id}/approve`, { method: 'POST', body });
+      const notice = $('#app-notice');
+      notice.replaceChildren(element('p', `« ${a.name} » est accepté : le compte est créé.`),
+        element('p', `Son code de connexion apparaîtra dans son application (Compte → ${r ? 'Mon restaurant' : 'Livrer avec Winged Eats'}). S’il a changé de téléphone, utilisez « Nouveau code » dans la liste ${r ? 'des restaurants' : 'des livreurs'}.`, 'small'));
+      notice.hidden = false;
+      loadApplications();
+      if (r) loadPartners(); else loadCouriers();
+    } catch (e) { error.textContent = e.message; busy(false); }
+  };
+  refuse.onclick = async () => {
+    const reason = window.prompt(`Refuser la candidature de « ${a.name} » ?\nMotif (facultatif, montré au candidat dans son application) :`, '');
+    if (reason === null) return;
+    busy(true);
+    try {
+      await request(`/admin/applications/${a.id}/reject`, { method: 'POST', body: { reason: reason.trim() || null } });
+      loadApplications();
+    } catch (e) { error.textContent = e.message; busy(false); }
+  };
+  return node;
+}
+
+// ---------------------------------------------------------------------
 // Restaurants partenaires
 // ---------------------------------------------------------------------
 
@@ -309,6 +477,9 @@ async function loadPartners() {
       info.append(element('b', p.name),
         element('p', [p.category, p.quartier, `${p.dishes} plat${p.dishes > 1 ? 's' : ''}`, `${p.orders} commande${p.orders > 1 ? 's' : ''}`, ago(p.last_seen_at)].join(' · '), 'small'));
       if (p.test_code) info.append(testCodeLine(p.test_code));
+      const signup = signupLine(p.signup);
+      if (signup) info.append(signup);
+      info.append(badgeEditor('partners', p.id, 'RESTAURANT', p.badges));
       const reset = element('button', 'Nouveau code', 'secondary');
       reset.type = 'button';
       reset.onclick = async () => {
@@ -377,6 +548,9 @@ async function loadCouriers() {
       info.append(element('b', c.name),
         element('p', [c.vehicle === 'CAR' ? 'Voiture' : 'Moto', c.phone, `${c.delivered} livraison${c.delivered > 1 ? 's' : ''}`, ago(c.last_seen_at)].join(' · '), 'small'));
       if (c.test_code) info.append(testCodeLine(c.test_code));
+      const signup = signupLine(c.signup);
+      if (signup) info.append(signup);
+      info.append(badgeEditor('couriers', c.id, 'COURIER', c.badges));
       const reset = element('button', 'Nouveau code', 'secondary');
       reset.type = 'button';
       reset.onclick = async () => {
@@ -421,7 +595,7 @@ $('#login-form').onsubmit = async (event) => {
     $('#login').hidden = true;
     $('#dashboard').hidden = false;
     $('#logout').hidden = false;
-    await Promise.all([loadSummary(), loadPartners(), loadCouriers()]);
+    await Promise.all([loadSummary(), loadApplications(), loadPartners(), loadCouriers()]);
   } catch (error) { message(error.message); }
   finally { button.disabled = false; }
 };

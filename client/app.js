@@ -635,6 +635,43 @@ function modesText(r) {
   return parts.length ? parts.join(' · ') : r.delivery_enabled === false ? 'À emporter (trop loin)' : 'Hors zone de livraison';
 }
 
+// Badges des restaurants et des livreurs. « Vérifié » : Winged Eats a contrôlé leurs informations
+// (visite du restaurant ; identité et permis du livreur). Abonnement : Essentiel, Pro ou Premium pour
+// un restaurant ; Standard ou Pro pour un livreur.
+const PLAN_LABEL = { ESSENTIEL: 'Essentiel', PRO: 'Pro', PREMIUM: 'Premium', STANDARD: 'Standard' };
+const PLAN_TEXT = {
+  r: {
+    ESSENTIEL: 'Restaurant partenaire abonné à l’offre Essentiel.',
+    PRO: 'Restaurant établi, abonné à l’offre Pro : mis en avant dans l’application.',
+    PREMIUM: 'Restaurant abonné à l’offre Premium, la plus complète de Winged Eats.',
+  },
+  l: {
+    STANDARD: 'Livreur abonné à l’offre Standard.',
+    PRO: 'Livreur à plein temps, abonné à l’offre Pro : prioritaire aux heures de pointe.',
+  },
+};
+const sealMark = (label = 'Vérifié par Winged Eats') => el('span', { class: 'seal', role: 'img', 'aria-label': label, title: label }, I('seal'));
+function badgeChips(b, { onInfo = null } = {}) {
+  if (!b || (!b.verified && !b.plan)) return null;
+  const chips = [
+    b.verified ? el('span', { class: 'bdg ok' }, I('seal'), 'Vérifié') : null,
+    b.plan ? el('span', { class: `bdg plan-${b.plan.toLowerCase()}` }, b.plan === 'PREMIUM' ? I('crown') : b.plan === 'PRO' ? I('star') : null, PLAN_LABEL[b.plan] || b.plan) : null,
+  ];
+  return onInfo
+    ? el('button', { class: 'badges', type: 'button', onclick: onInfo, 'aria-label': 'Badges : ce qu’ils veulent dire' }, chips, I('info'))
+    : el('span', { class: 'badges' }, chips);
+}
+function badgeSheet(who, b) {
+  const rows = [];
+  if (b.verified) {
+    rows.push(['Vérifié', who === 'r'
+      ? 'Winged Eats a rencontré ce restaurant et contrôlé ses informations : adresse, responsable, téléphone.'
+      : 'Winged Eats a contrôlé la pièce d’identité et le permis de conduire de ce livreur.']);
+  }
+  if (b.plan) rows.push([PLAN_LABEL[b.plan], PLAN_TEXT[who][b.plan] || '']);
+  infoSheet('Badges', rows);
+}
+
 function partnerCard(r, onFavoriteChange = null) {
   const closed = !r.is_open;
   const out = !isOrderable(r);
@@ -644,7 +681,7 @@ function partnerCard(r, onFavoriteChange = null) {
   const name = displayName(r.name);
   return el('article', { class: out ? 'rc dim' : 'rc' },
     coverFrame(r, null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange), restoLogo(r)),
-    el('div', { class: 't ell', text: name }),
+    el('div', { class: 't tn' }, el('span', { class: 'ell', text: name }), r.badges && r.badges.verified ? sealMark('Restaurant vérifié') : null),
     el('div', { class: 'm ell' }, openPill(r.is_open), ` ${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}`),
     el('div', { class: 'm ell' }, modesText(r), isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
     out ? null : el('a', { class: 'stretch', href: `#/r/${r.id}`, 'aria-label': `${name}, ${r.category}` }));
@@ -1254,6 +1291,7 @@ async function renderRestaurant(id, alive) {
         el('div', { class: 'fl', style: 'gap:8px' }, favBtn(id, 'circ w'), cartButton('circ w')))),
     el('div', { class: 'pad restaurant-intro' },
       el('h1', { class: 'rname', style: 'margin-bottom:0' }, name, isDemo(menu.name) ? el('span', { class: 'soonp', style: 'font-size:12px', text: ' · Démo' }) : null),
+      badgeChips(menu.badges, { onInfo: () => badgeSheet('r', menu.badges) }),
       el('div', { class: 'm', text: [menu.category, menu.quartier, menu.address_hint].filter(Boolean).join(' · ') }),
       el('div', { class: 'kp2' },
         el('div', null, el('b', { text: `${menu.prep_minutes}–${menu.prep_minutes + 10} min` }), el('span', { class: 'm', text: info ? `${modesText(info)} · ${fmtKm(info.distance_km)}` : 'Livraison selon distance' })),
@@ -1678,7 +1716,7 @@ function drive(marker, path, ms, onStep) {
 }
 
 // Partagé avec l'espace livreur (pro.js) : mêmes calculs sur les rues, même logo.
-window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing, icon: I };
+window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing, icon: I, badges: (b) => badgeChips(b), seal: sealMark, planLabel: PLAN_LABEL };
 
 // Épingle nommée (restaurant, domicile) : le rond est centré sur le point, le nom s'affiche dessous.
 const trackPin = (cls, icon, label) => el('div', { class: `tpin ${cls}` }, el('span', { class: 'tdot' }, I(icon)), label ? el('span', { class: 'tlbl', text: label }) : null);
@@ -1888,7 +1926,10 @@ function courierCard(o) {
       el('div', { class: 'tav' }, c.photo_url
         ? el('img', { class: 'vphoto', src: photoSrc(c.photo_url), alt: `Photo de ${displayName(c.name)}`, onerror: (e) => e.currentTarget.replaceWith(vehicleTop(c.vehicle)) })
         : vehicleTop(c.vehicle)),
-      el('div', { class: 'who' }, el('b', { text: displayName(c.name) }), el('span', { text: `${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
+      el('div', { class: 'who' },
+        el('b', null, displayName(c.name), c.badges && c.badges.verified ? sealMark('Livreur vérifié') : null,
+          c.badges && c.badges.plan ? el('span', { class: `bdg mini plan-${c.badges.plan.toLowerCase()}`, text: PLAN_LABEL[c.badges.plan] }) : null),
+        el('span', { text: `${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
       c.phone ? el('button', { class: 'tcontact', type: 'button', onclick: () => contactSheet(c) }, 'Contacter') : null);
   }
   if (o.searching_courier) {
@@ -2976,7 +3017,8 @@ function renderSubscription(who) {
       el('div', { class: 'm', style: 'font-size:13px;margin-bottom:10px', text: who === 'r' ? 'Sans abonnement, la commission est de 15 %. Premier mois offert au lancement.' : "L'abonnement se rembourse en 2 à 3 jours de courses. Pass semaine : 1 000 F." }),
       el('div', { class: 'seg' }, btns), box,
       who === 'l' ? el('div', { class: 'fl', style: 'gap:8px;margin-top:12px;font-size:12px;background:var(--soft);border-radius:12px;padding:10px' }, I('pin'), el('span', null, 'Bobo-Dioulasso : ', el('b', { text: '-20 %' }), ' sur tous les abonnements la première année.')) : null,
-      who === 'r' ? el('a', { class: 'btn lt', href: '../partner/', style: 'margin-top:14px' }, I('store'), 'Ouvrir l’espace restaurateur') : null),
+      el('a', { class: 'btn lt', href: who === 'r' ? '#/inscription/restaurant' : '#/inscription/livreur', style: 'margin-top:14px' },
+        I(who === 'r' ? 'store' : 'moto'), who === 'r' ? 'Inscrire mon restaurant' : 'Devenir livreur')),
     el('div', { style: 'position:fixed;left:50%;transform:translateX(-50%);width:min(480px,100%);bottom:0;padding:12px 16px calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#fff;z-index:30' },
       el('button', { class: 'btn', type: 'button', style: 'background:#FF7900', onclick: soon }, 'Orange Money'),
       el('button', { class: 'btn', type: 'button', style: 'background:#0054A6', onclick: soon }, 'Moov Money')));
@@ -3007,6 +3049,144 @@ function renderRider() {
 }
 
 // ---------------------------------------------------------------------
+// Inscriptions : « Inscrire mon restaurant », « Devenir livreur »
+// ---------------------------------------------------------------------
+// La candidature part au serveur ; ce téléphone garde le jeton qui permet d'en suivre la réponse dans
+// l'espace pro (#/pro/restaurant, #/pro/livreur). Acceptée : le code de connexion y arrive.
+
+const JOIN_CATEGORIES = ['Maquis', 'Grillades', 'Cuisine africaine', 'Fast-food', 'Pizza', 'Chawarma', 'Asiatique', 'Européenne', 'Café', 'Boulangerie', 'Desserts'];
+const joinSaved = () => store.get('we_join', {});
+
+function renderJoin(which) {
+  const r = which === 'restaurant';
+  if (!r && which !== 'livreur') { location.hash = '#/account'; return; }
+  const kind = r ? 'RESTAURANT' : 'COURIER';
+  const space = r ? '#/pro/restaurant' : '#/pro/livreur';
+  // Candidature déjà envoyée depuis ce téléphone : on en suit la réponse dans l'espace pro.
+  if (joinSaved()[kind]) { location.hash = space; return; }
+  chrome('nonav');
+  const origin = store.get('we_origin', null);
+  const profile = store.get('we_profile', {});
+  let city = origin && origin.city === 'bobo' ? 'bobo' : 'ouaga';
+  let vehicle = 'MOTO';
+  let plan = null;
+  let spot = null;
+  let sending = false;
+
+  const field = (id, label, control, hint) => el('div', { class: 'field' }, el('label', { for: id }, label), control, hint ? el('div', { class: 'hint', text: hint }) : null);
+  const input = (id, props) => el('input', { id, name: id, ...props });
+  const choice = (options, current, onPick, label, cls = 'seg') => {
+    const box = el('div', { class: cls, role: 'group', 'aria-label': label, style: cls === 'seg' ? `grid-template-columns:repeat(${options.length},1fr)` : null });
+    const paint = (value) => fill(box, options.map(([key, ...content]) => el('button', {
+      type: 'button', class: key === value ? 'on' : '', 'aria-pressed': String(key === value), onclick: () => { onPick(key); paint(key); },
+    }, content)));
+    paint(current);
+    return box;
+  };
+  const check = (name, text) => el('label', { class: 'join-check' }, el('input', { type: 'checkbox', name, required: true }), el('span', { text }));
+
+  // Abonnement souhaité (facultatif) : mêmes offres que l'écran « Abonnements ».
+  const offers = (r ? RP : LP).map((p) => ({ key: p.n.toUpperCase(), name: p.n, price: p.p[0], terms: r ? `Commission ${p.c}` : `Vous gardez ${p.c}`, best: p.best }));
+  const plansBox = el('div', { class: 'join-plans', role: 'radiogroup', 'aria-label': 'Abonnement souhaité' });
+  const paintPlans = () => fill(plansBox, [{ key: null, name: 'Je verrai avec Winged Eats', terms: r ? 'Sans abonnement : commission 15 %' : 'On en parle à l’appel' }, ...offers].map((o) => el('button', {
+    type: 'button', role: 'radio', 'aria-checked': String(plan === o.key), class: plan === o.key ? 'on' : '',
+    onclick: () => { plan = o.key; paintPlans(); },
+  }, el('span', { class: 'rd', 'aria-hidden': 'true' }),
+  el('span', { class: 'grow' }, el('b', { text: o.name }), o.best ? el('span', { class: 'bdg plan-pro mini', text: 'Le plus choisi' }) : null, el('span', { class: 'm', text: o.terms })),
+  o.price ? el('span', { class: 'pr' }, fmtF(o.price), el('small', { text: ' / mois' })) : null)));
+  paintPlans();
+
+  // Position du restaurant (facultative) : utile si l'on remplit le formulaire sur place.
+  const spotNote = el('div', { class: 'hint', text: 'Facultatif. Sinon, Winged Eats placera votre restaurant sur la carte avec vous.' });
+  const spotBtn = el('button', { class: 'btn lt', type: 'button' }, I('loc'), 'Je suis au restaurant : enregistrer sa position');
+  spotBtn.onclick = () => {
+    if (!navigator.geolocation) { spotNote.textContent = 'Position indisponible sur ce téléphone.'; return; }
+    spotBtn.disabled = true;
+    spotNote.textContent = 'Recherche de la position…';
+    navigator.geolocation.getCurrentPosition((p) => {
+      spot = { latitude: p.coords.latitude, longitude: p.coords.longitude };
+      spotBtn.disabled = false;
+      fill(spotBtn, I('check'), 'Position du restaurant enregistrée');
+      spotBtn.classList.add('done');
+      spotNote.textContent = `Précision : environ ${Math.max(5, Math.round(p.coords.accuracy || 0))} m. Touchez à nouveau pour la remplacer.`;
+    }, () => { spotBtn.disabled = false; spotNote.textContent = 'Position refusée. Ce n’est pas grave : Winged Eats la placera avec vous.'; },
+    { enableHighAccuracy: true, timeout: 15000 });
+  };
+
+  const errorSlot = el('div', { role: 'alert' });
+  const submit = el('button', { class: 'btn', type: 'submit' }, 'Envoyer ma candidature');
+  const steps = ['Vous envoyez ce formulaire (2 minutes).', 'Winged Eats vous appelle et vérifie vos informations.',
+    r ? 'Votre code arrive dans l’application : vous ajoutez vos plats et ouvrez.' : 'Votre code arrive dans l’application : vous livrez.'];
+  const form = el('form', {
+    class: 'join-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (sending) return;
+      const f = e.target.elements;
+      const body = { kind, phone: f.phone.value, city, plan, consent: f.consent.checked, message: f.message.value.trim() || null };
+      if (r) {
+        Object.assign(body, { name: f.name.value, contact_name: f.contact.value, category: f.category.value, quartier: f.quartier.value, address_hint: f.hint.value }, spot || {});
+      } else {
+        Object.assign(body, { name: f.name.value, vehicle, quartier: f.quartier.value.trim() || null, documents: f.documents.checked });
+      }
+      sending = true;
+      submit.disabled = true;
+      submit.textContent = 'Envoi…';
+      fill(errorSlot);
+      try {
+        const sent = await api('/applications', { method: 'POST', body });
+        const saved = store.set('we_join', { ...joinSaved(), [kind]: { token: sent.token, id: sent.id, name: body.name.trim(), at: new Date().toISOString() } });
+        toast(saved ? 'Candidature envoyée' : 'Candidature envoyée. Winged Eats vous appellera.', 'check');
+        location.hash = saved ? space : '#/account';
+      } catch (err) {
+        fill(errorSlot, alertBox(err.message));
+        errorSlot.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
+        sending = false;
+        submit.disabled = false;
+        submit.textContent = 'Envoyer ma candidature';
+      }
+    },
+  },
+  el('div', { class: 'join-sec', text: r ? 'Votre restaurant' : 'Vous' }),
+  r ? [
+    field('name', 'Nom du restaurant', input('name', { required: true, maxlength: 80, placeholder: 'Ex. Maquis Wend Kuni', autocomplete: 'organization' })),
+    field('category', 'Type de cuisine', el('select', { id: 'category', name: 'category', required: true },
+      el('option', { value: '', text: 'Choisir…' }), JOIN_CATEGORIES.map((c) => el('option', { value: c, text: c })))),
+  ] : field('name', 'Nom et prénom', input('name', { required: true, maxlength: 60, autocomplete: 'name', value: profile.name || '', placeholder: 'Ex. Moussa Kaboré' })),
+  el('div', { class: 'field' }, el('label', { text: 'Ville' }), choice([['ouaga', 'Ouagadougou'], ['bobo', 'Bobo-Dioulasso']], city, (v) => { city = v; }, 'Ville')),
+  r ? [
+    field('quartier', 'Quartier', input('quartier', { required: true, maxlength: 60, placeholder: 'Ex. Dassasgho' })),
+    field('hint', 'Repère pour vous trouver', input('hint', { required: true, maxlength: 200, placeholder: 'Ex. Face à la pharmacie, portail bleu' })),
+    el('div', { class: 'field' }, spotBtn, spotNote),
+  ] : [
+    field('quartier', 'Votre quartier (facultatif)', input('quartier', { maxlength: 60, placeholder: 'Ex. Gounghin' }), 'Pour vous proposer des courses près de chez vous.'),
+    el('div', { class: 'field' }, el('label', { text: 'Votre véhicule' }),
+      choice([['MOTO', vehicleTop('MOTO'), el('span', { text: 'Moto' })], ['CAR', vehicleTop('CAR'), el('span', { text: 'Voiture' })]], vehicle, (v) => { vehicle = v; }, 'Véhicule', 'join-veh')),
+    check('documents', 'J’ai une pièce d’identité valide et un permis de conduire. Je les montrerai à Winged Eats.'),
+  ],
+  el('div', { class: 'join-sec', text: 'Vous joindre' }),
+  r ? field('contact', 'Nom du responsable', input('contact', { required: true, maxlength: 60, autocomplete: 'name', value: profile.name || '', placeholder: 'Ex. Awa Sawadogo' })) : null,
+  field('phone', 'Téléphone', input('phone', { type: 'tel', required: true, autocomplete: 'tel', inputmode: 'tel', placeholder: '+226 70 00 00 00', value: profile.phone || '' }), 'Winged Eats vous appelle à ce numéro.'),
+  el('div', { class: 'join-sec' }, 'Abonnement souhaité', el('a', { class: 'join-more', href: r ? '#/abonnement/r' : '#/abonnement/l' }, 'Détail des offres')),
+  plansBox,
+  el('div', { class: 'hint', text: 'Rien à payer maintenant : vous en parlez avec Winged Eats à l’appel. Tarifs indicatifs pendant la phase de test.' }),
+  field('message', 'Un mot pour nous (facultatif)', input('message', { maxlength: 300, placeholder: r ? 'Ex. horaires, spécialités, nombre de plats' : 'Ex. vos disponibilités' })),
+  check('consent', 'J’accepte que Winged Eats m’appelle pour vérifier ma candidature. Ces informations ne servent qu’à mon inscription.'),
+  errorSlot,
+  el('div', { class: 'join-submit' }, submit));
+
+  setView(topbar(r ? 'Inscrire mon restaurant' : 'Devenir livreur', { back: '#/account' }),
+    el('div', { class: 'pad' },
+      el('section', { class: 'join-hero' },
+        el('div', { class: r ? 'join-art r' : 'join-art' }, r ? I('store') : vehicleTop('MOTO')),
+        el('h1', { text: r ? 'Vendez sur Winged Eats' : 'Livrez avec Winged Eats' }),
+        el('p', { text: r ? 'Recevez les commandes de votre quartier sur votre téléphone : livrées par nos livreurs ou retirées au comptoir.'
+          : 'Acceptez les courses près de chez vous, à moto ou en voiture, et suivez vos gains chaque jour.' }),
+        el('ol', { class: 'join-steps' }, steps.map((t, i) => el('li', null, el('b', { text: String(i + 1) }), el('span', { text: t }))))),
+      form));
+}
+
+// ---------------------------------------------------------------------
 // Espace pro : restaurateur et livreur, dans la même application
 // ---------------------------------------------------------------------
 
@@ -3019,8 +3199,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=13' });
-    const script = el('script', { src: 'pro.js?v=12' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=14' });
+    const script = el('script', { src: 'pro.js?v=13' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -3119,8 +3299,10 @@ function renderAccount() {
       })(), () => { location.hash = '#/orders'; }),
       row('heart', 'Mes favoris', 'Restaurants enregistrés sur cet appareil', () => { location.hash = '#/favorites'; }),
       el('div', { class: 'pro-section', text: 'Espace pro' }),
-      row('store', 'Mon restaurant', hasProCode('we_partner_code') ? 'Connecté · commandes et menu de votre restaurant' : 'Restaurateur partenaire : recevoir les commandes, gérer votre menu', () => { location.hash = '#/pro/restaurant'; }),
-      row('moto', 'Livrer avec Winged Eats', hasProCode('we_courier_code') ? 'Connecté · courses près de vous' : 'Livreur : courses près de vous, suivi en direct', () => { location.hash = '#/pro/livreur'; }),
+      row('store', 'Mon restaurant', hasProCode('we_partner_code') ? 'Connecté · commandes et menu de votre restaurant'
+        : joinSaved().RESTAURANT ? 'Candidature envoyée · voir la réponse' : 'Se connecter, ou inscrire votre restaurant', () => { location.hash = '#/pro/restaurant'; }),
+      row('moto', 'Livrer avec Winged Eats', hasProCode('we_courier_code') ? 'Connecté · courses près de vous'
+        : joinSaved().COURIER ? 'Candidature envoyée · voir la réponse' : 'Se connecter, ou devenir livreur', () => { location.hash = '#/pro/livreur'; }),
       row('help', 'Aide', null, () => infoSheet('Aide', HELP)),
       row('gear', 'Paramètres', 'Confidentialité, données, à propos', () => infoSheet('Paramètres', PRIVACY, el('button', {
         class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)',
@@ -3133,7 +3315,7 @@ function renderAccount() {
               currentUser = null;
             } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
           }
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones'].forEach((k) => store.remove(k));
+          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
       }, 'Effacer les données de cet appareil')))),
@@ -3212,6 +3394,7 @@ function route() {
   if (a === 'offres') return renderOffres(alive);
   if (a === 'account') return renderAccount();
   if (a === 'pro') return renderPro(b, alive);
+  if (a === 'inscription') return renderJoin(b);
   if (a === 'connexion') return renderSignIn();
   if (a === 'livreur') return renderRider();
   if (a === 'abonnement') return renderSubscription(b === 'l' ? 'l' : 'r');

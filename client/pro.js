@@ -43,6 +43,97 @@
   const pushOn = (flag) => { try { return localStorage.getItem(flag) === '1' && 'Notification' in window && Notification.permission === 'granted'; } catch { return false; } };
 
   // ===================================================================
+  // Candidature envoyée depuis ce téléphone (« Inscrire mon restaurant », « Devenir livreur »)
+  // ===================================================================
+  // Sa réponse s'affiche sur l'écran de connexion de l'espace. Acceptée : le code de connexion arrive
+  // ici, une seule fois, et ouvre l'espace.
+  const JOIN_SERVER = location.hostname.endsWith('github.io') ? 'https://winged-eats-1.onrender.com' : '';
+  const joinGet = () => { try { return JSON.parse(localStorage.getItem('we_join') || '{}') || {}; } catch { return {}; } };
+  function joinForget(kind) {
+    const all = joinGet();
+    delete all[kind];
+    try { localStorage.setItem('we_join', JSON.stringify(all)); } catch { /* navigation privée */ }
+  }
+  async function joinCall(path, token) {
+    let res;
+    try {
+      res = await fetch(`${JOIN_SERVER}/api/applications${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    } catch { throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'Erreur, réessayez.'), { status: res.status });
+    return data;
+  }
+  const joinDate = (s) => new Date(`${String(s).replace(' ', 'T')}Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const joinTel = (p) => { const m = /^\+226(\d{8})$/.exec(String(p || '')); return m ? `+226 ${m[1].match(/\d{2}/g).join(' ')}` : String(p || ''); };
+  const put = (node, ...children) => { node.replaceChildren(...children.flat(Infinity).filter(Boolean)); return node; };
+
+  // Sans candidature : invitation à s'inscrire. Avec : son état. h fabrique les éléments de l'espace,
+  // I ses icônes ; onCode(code) reçoit le code du compte accepté ; rerender redessine l'écran.
+  function joinPanel({ kind, h, I, onCode, rerender }) {
+    const r = kind === 'RESTAURANT';
+    const formHash = r ? '#/inscription/restaurant' : '#/inscription/livreur';
+    const saved = joinGet()[kind];
+    if (!saved) {
+      return h('div', { class: 'join-cta' },
+        h('span', { class: 'join-cta-ic' }, I(r ? 'store' : 'moto')),
+        h('span', { class: 'grow' }, h('b', { text: r ? 'Pas encore partenaire ?' : 'Pas encore livreur ?' }),
+          h('small', { text: r ? 'Inscrivez votre restaurant en 2 minutes.' : 'Envoyez votre candidature en 2 minutes.' })),
+        h('a', { class: 'join-cta-btn', href: formHash }, r ? 'Inscrire mon restaurant' : 'Devenir livreur'));
+    }
+    const box = h('div', { class: 'join-status', 'aria-live': 'polite' }, h('p', { class: 'join-st-load', text: 'Vérification de votre candidature…' }));
+    const restart = () => { joinForget(kind); location.hash = formHash; };
+    const forget = () => { joinForget(kind); rerender(); };
+    const card = (tone, icon, title, text, ...actions) => h('div', { class: `join-st ${tone}` },
+      h('div', { class: 'join-st-head' }, h('span', { class: 'join-st-ic' }, I(icon)), h('b', { text: title })),
+      text ? h('p', { text }) : null,
+      actions.length ? h('div', { class: 'join-st-acts' }, actions) : null);
+    const btn = (label, onclick, cls = 'join-st-btn') => h('button', { type: 'button', class: cls, onclick }, label);
+    joinCall('/status', saved.token).then((a) => {
+      if (a.code) { onCode(a.code, a); return; }
+      if (a.status === 'PENDING') {
+        put(box, card('wait', 'clock', 'Candidature en cours d’examen',
+          `Envoyée le ${joinDate(a.created_at)}. Winged Eats vous appelle au ${joinTel(a.phone)} pour vérifier vos informations. Revenez ici : votre code de connexion apparaîtra tout seul.`,
+          btn('Actualiser', rerender),
+          btn('Retirer ma candidature', async (e) => {
+            if (!window.confirm('Retirer votre candidature ? Vous pourrez en envoyer une nouvelle.')) return;
+            const b = e.currentTarget;
+            b.disabled = true;
+            try { await joinCall('/withdraw', saved.token); } catch (err) { if (err.status !== 404) { window.alert(err.message); b.disabled = false; return; } }
+            forget();
+          }, 'join-st-link')));
+      } else if (a.status === 'APPROVED') {
+        put(box, card('ok', 'check', 'Candidature acceptée', 'Votre code de connexion vous a déjà été remis. Saisissez-le pour ouvrir votre espace.',
+          btn('Ne plus afficher', forget, 'join-st-link')));
+      } else {
+        put(box, card('no', 'x', 'Candidature non retenue', a.reason ? `Motif : ${a.reason}` : 'Winged Eats ne peut pas donner suite pour le moment.',
+          btn('Nouvelle candidature', restart), btn('Fermer', forget, 'join-st-link')));
+      }
+    }).catch((err) => {
+      if (err.status === 404) {
+        put(box, card('no', 'info', 'Candidature introuvable',
+          'Elle n’existe plus sur le serveur : elle a été retirée, ou le serveur de test a été remis à zéro. Renvoyez-la.',
+          btn('Renvoyer ma candidature', restart), btn('Fermer', forget, 'join-st-link')));
+        return;
+      }
+      put(box, card('wait', 'info', 'Candidature envoyée', err.message, btn('Réessayer', rerender)));
+    });
+    return box;
+  }
+
+  // Compte accepté : le code est déjà enregistré sur ce téléphone ; on le montre une fois pour qu'il
+  // soit noté (connexion sur un autre téléphone).
+  function joinWelcome({ kind, h, I, code, name, onOpen }) {
+    const r = kind === 'RESTAURANT';
+    return h('div', { class: 'join-welcome' },
+      h('span', { class: 'jw-burst', 'aria-hidden': 'true' }, I('check')),
+      h('h1', { text: 'Bienvenue chez Winged Eats !' }),
+      h('p', { text: r ? `Le compte de « ${name} » est prêt.` : `Votre compte livreur est prêt, ${name}.` }),
+      h('div', { class: 'jw-code' }, h('small', { text: 'Votre code de connexion' }), h('b', { text: code })),
+      h('p', { class: 'jw-note', text: 'Notez-le dans un endroit sûr : il sert à vous connecter sur un autre téléphone. Il ne sera plus affiché. Ne le partagez pas.' }),
+      h('button', { type: 'button', class: 'jw-open', onclick: onOpen }, r ? 'Ouvrir mon restaurant' : 'Ouvrir mon espace livreur'));
+  }
+
+  // ===================================================================
   // Espace restaurateur
   // ===================================================================
   const restaurantSpace = (() => {
@@ -265,6 +356,7 @@
             const code = input.value.trim();
             localStorage.setItem(KEY, code);
             restaurant = await api('/login', { method: 'POST', body: { code } });
+            joinForget('RESTAURANT');
             start();
           } catch (err) {
             localStorage.removeItem(KEY);
@@ -278,6 +370,9 @@
         input,
         errorSlot,
         submit);
+      // Candidature envoyée depuis ce téléphone : son état d'abord. Sinon, invitation à s'inscrire.
+      const pending = Boolean(joinGet().RESTAURANT);
+      const join = joinPanel({ kind: 'RESTAURANT', h: el, I: window.WETrack.icon, onCode: welcome, rerender: () => renderLogin() });
 
       fill(root, el('div', { class: 'login' },
         el('section', { class: 'login-hero' },
@@ -286,11 +381,27 @@
           el('p', { text: 'Recevez les commandes, suivez la préparation et gérez vos ruptures en temps réel.' })),
         el('section', { class: 'login-card' },
           el('a', { class: 'sublink', href: '#/account', style: 'display:inline-block;margin-bottom:10px' }, '← Retour au compte'),
+          pending ? join : null,
           el('h1', { text: 'Connexion' }),
           el('p', { id: 'code-help', text: 'Saisissez le code à 8 caractères remis lors de votre inscription.' }),
           form,
+          pending ? null : join,
           el('div', { class: 'login-foot' }, icon('lock'), el('span', { text: 'Le code reste sur ce téléphone jusqu’à la déconnexion. Ne le partagez pas.' })))));
-      input.focus();
+      if (!pending) input.focus();
+    }
+
+    // Candidature acceptée : le code arrive sur ce téléphone, il ouvre l'espace.
+    function welcome(code, application) {
+      try { localStorage.setItem(KEY, code); } catch { /* navigation privée : le code reste affiché */ }
+      joinForget('RESTAURANT');
+      fill(root, el('div', { class: 'login' }, el('section', { class: 'login-card join-card' }, joinWelcome({
+        kind: 'RESTAURANT', h: el, I: window.WETrack.icon, code, name: application.name,
+        onOpen: async (e) => {
+          e.currentTarget.disabled = true;
+          try { restaurant = await api('/login', { method: 'POST', body: { code } }); start(); }
+          catch (err) { renderLogin(err.message); }
+        },
+      }))));
     }
 
     // ---------------------------------------------------------------------
@@ -1009,6 +1120,24 @@
       });
     }
 
+    // Badges montrés aux clients sur la page du restaurant : « Vérifié » et abonnement.
+    function badgesPanel(b) {
+      const plan = b.plan ? window.WETrack.planLabel[b.plan] : null;
+      const line = (on, ic, title, text, action) => el('div', { class: on ? 'rx-badge on' : 'rx-badge' },
+        el('span', { class: 'rx-badge-ic' }, AI(ic)),
+        el('span', { class: 'grow' }, el('b', { text: title }), el('small', { text })),
+        action || null);
+      return el('section', { class: 'rx-badges' },
+        el('h2', { text: 'Vos badges' }),
+        line(b.verified, 'seal', b.verified ? 'Vérifié' : 'Pas encore vérifié', b.verified
+          ? 'Les clients voient ce badge sur votre page.'
+          : 'Winged Eats passe contrôler vos informations, puis active ce badge.'),
+        line(Boolean(plan), b.plan === 'PREMIUM' ? 'crown' : 'star', plan ? `Abonnement ${plan}` : 'Sans abonnement', plan
+          ? 'Affiché sur votre page, avec ses avantages.'
+          : 'Commission de 15 % par commande.',
+        el('a', { class: 'rx-link', href: '#/abonnement/r' }, 'Les offres')));
+    }
+
     async function renderRestaurantTab() {
       const content = shell.content;
       fill(content, el('div', { class: 'skel', style: 'height:260px;margin-top:14px' }));
@@ -1047,6 +1176,7 @@
                 : el('p', { class: 'small muted', text: 'Touchez le rond pour ajouter votre logo.' }))),
           coverPick, logoPick,
           el('p', { class: 'small muted rx-hint', text: 'Dans l’application, la photo de couverture s’affiche en haut de votre page et sur votre carte ; le logo, dans un rond.' })),
+        badgesPanel(menu.badges || {}),
         modesPanel(menu),
         pushCard(),
         el('div', { class: 'rx-list' },
@@ -1249,10 +1379,14 @@
       const input = el('input', { class: 'code-input', autocomplete: 'off', maxlength: 12, placeholder: 'CODE', 'aria-label': 'Code livreur' });
       const error = el('div');
       if (message) fill(error, el('div', { class: 'alert', text: message }));
+      // Candidature envoyée depuis ce téléphone : son état d'abord. Sinon, invitation à s'inscrire.
+      const pending = Boolean(joinGet().COURIER);
+      const join = joinPanel({ kind: 'COURIER', h: el, I, onCode: welcome, rerender: () => renderLogin() });
       fill(root, el('div', { class: 'cx-login' },
         el('a', { class: 'cx-back', href: '#/account' }, I('back'), 'Compte'),
         el('div', { class: 'cx-radar' }, T.vehicleTop('MOTO')),
         el('h1', { text: 'Espace livreur' }),
+        pending ? join : null,
         el('p', { class: 'muted', text: 'Saisissez le code à 8 caractères remis par Winged Eats.' }),
         el('form', {
           class: 'cx-card',
@@ -1262,12 +1396,23 @@
             try {
               localStorage.setItem(KEY, input.value.trim().toUpperCase());
               await api('/login', { method: 'POST', body: { code: input.value.trim().toUpperCase() } });
+              joinForget('COURIER');
               start();
             } catch (err) { localStorage.removeItem(KEY); fill(error, el('div', { class: 'alert', text: err.message })); }
           },
         }, input, error, el('button', { class: 'btn dark cx-primary', type: 'submit' }, 'Se connecter')),
+        pending ? null : join,
         el('p', { class: 'small muted', text: 'Le code reste sur ce téléphone jusqu’à la déconnexion. Ne le partagez pas.' })));
-      input.focus();
+      if (!pending) input.focus();
+    }
+
+    // Candidature acceptée : le code arrive sur ce téléphone, il ouvre l'espace.
+    function welcome(code, application) {
+      try { localStorage.setItem(KEY, code); } catch { /* navigation privée : le code reste affiché */ }
+      joinForget('COURIER');
+      fill(root, el('div', { class: 'cx-login' }, el('div', { class: 'cx-card join-card' }, joinWelcome({
+        kind: 'COURIER', h: el, I, code, name: displayName(application.name), onOpen: () => start(),
+      }))));
     }
 
     // Photo du livreur (vue par le client pendant la livraison), sinon le logo de son véhicule.
@@ -1286,7 +1431,7 @@
         onclick: (e) => setOnline(!me.is_online, e.currentTarget),
       }, el('span', { class: 'dot' }), el('span', { text: me.is_online ? 'En ligne' : 'Hors ligne' }));
       return el('header', { class: 'cx-top' }, avatar(),
-        el('div', { class: 'cx-who' }, el('b', { text: displayName(me.name) }),
+        el('div', { class: 'cx-who' }, el('b', null, displayName(me.name), me.badges && me.badges.verified ? T.seal('Livreur vérifié') : null),
           el('small', { text: `Livreur · ${VEHICLE_LABEL[me.vehicle]}${isDemo() ? ' · compte de test' : ''}` })),
         sw);
     }
@@ -1548,11 +1693,15 @@
           pick,
           el('h1', { class: 'cx-h', text: displayName(me.name) }),
           el('p', { class: 'muted', text: [`Livreur à ${VEHICLE_LABEL[me.vehicle]}`, me.phone].filter(Boolean).join(' · ') }),
+          T.badges(me.badges),
+          me.badges && me.badges.verified ? null : el('p', { class: 'small muted', text: 'Pas encore vérifié : Winged Eats contrôle votre pièce d’identité et votre permis, puis active le badge.' }),
           me.photo_url
             ? el('button', { class: 'btn link', type: 'button', onclick: async () => { try { await sendPhoto(null); toast('Photo retirée'); } catch (err) { toast(err.message); } refresh(true); } }, 'Retirer la photo')
             : el('p', { class: 'small muted', text: 'Ajoutez votre photo : le client la voit pendant la livraison, pour vous reconnaître.' })),
         el('div', { class: 'cx-list' },
           row('bell', 'Notifications', pushOn('we_push_c') ? 'Activées sur ce téléphone' : 'Touchez pour être prévenu des courses proches', pushOn('we_push_c') ? null : (e) => activatePush(e.currentTarget)),
+          row(me.badges && me.badges.plan === 'PRO' ? 'star' : 'crown', 'Abonnement',
+            me.badges && me.badges.plan ? `Livreur ${T.planLabel[me.badges.plan]} · voir les offres` : 'Sans abonnement · voir les offres', () => { location.hash = '#/abonnement/l'; }),
           row('home', 'Mode client', 'Commander comme client', () => { location.hash = '#/'; }),
           row('x', 'Se déconnecter', 'Le code sera redemandé', () => { if (window.confirm('Se déconnecter de l’espace livreur ?')) logout(); }))));
     }
@@ -1564,7 +1713,7 @@
       // Itinéraire recalculé par le serveur à chaque actualisation : la carte suit le livreur.
       if (me.delivery && mapDeliveryId === me.delivery.id) drawRoutes(me.delivery);
       // L'écran n'est redessiné qu'au changement d'état (pas à chaque actualisation).
-      const key = JSON.stringify([tab, me.is_online, me.delivery && me.delivery.id, me.delivery && me.delivery.status, me.delivery && me.delivery.code_attempts_left, Boolean(simulation), me.photo_url, tab === 'gains' && me.stats]);
+      const key = JSON.stringify([tab, me.is_online, me.delivery && me.delivery.id, me.delivery && me.delivery.status, me.delivery && me.delivery.code_attempts_left, Boolean(simulation), me.photo_url, me.badges, tab === 'gains' && me.stats]);
       if (!force && key === screenKey && !(tab === 'courses' && me.is_online && !me.delivery)) { updateMap(); return; }
       screenKey = key;
       const running = tab === 'courses' && me.delivery;

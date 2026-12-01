@@ -88,5 +88,27 @@ code { background: #f1ece7; padding: 1px 5px; border-radius: 5px; font-size: 12.
 .partner-row p { margin: 2px 0 0; }
 .partner-row button { flex: none; padding: 8px 12px; font-size: 13px; }
 @media (max-width: 640px) { .partner-form { grid-template-columns: 1fr; } .partner-row { flex-wrap: wrap; } }
+/* Candidatures et badges (0.13.0) */
+.applications-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); align-items: start; gap: 14px; margin-top: 12px; }
+.app-card { border: 1px solid #e8e1db; border-radius: 16px; padding: 16px; background: #fffdfb; }
+.app-card h3 { margin: 0; font-size: 17px; }
+.app-card p { margin: 3px 0; }
+.app-card .quote { font-style: italic; color: #41332c; }
+.app-card .muted { color: #a2958e; }
+.app-card a { color: #a93628; font-weight: 700; }
+.app-card .decided { margin-top: 10px; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; }
+.app-card .decided.ok { background: #e3f4ea; color: #1e5c3a; }
+.app-card .decided.bad { background: #fde4df; color: #8f2a1f; }
+.app-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e8e1db; display: grid; gap: 10px; }
+.app-form label { font-size: 13px; margin: 0; }
+.app-form label + label { margin-top: 0; }
+.app-form input[type=text], .app-form select { display: block; width: 100%; margin-top: 5px; padding: 10px; font: inherit; font-size: 14px; border: 1px solid #d5ccc5; border-radius: 10px; background: white; }
+.app-form small { display: block; margin-top: 4px; color: #8a7d76; font-weight: 500; }
+.app-form .check, .badge-edit .check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.app-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.app-acts button { flex: 1; }
+.badge-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; font-size: 13px; }
+.badge-edit select { padding: 6px 10px; font: inherit; font-size: 13px; border: 1px solid #d5ccc5; border-radius: 9px; background: white; }
+.badge-status { color: #267049; }
 [hidden] { display: none !important; }
 @media (max-width: 520px) { .search { display: block; } .search button { width: 100%; margin-top: 12px; } }

@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>Administration · Winged Eats</title>
-  <link rel="stylesheet" href="style.css?v=5">
-  <script src="app.js?v=7" defer></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script src="app.js?v=8" defer></script>
 </head>
 <body>
   <header><div class="brand">Winged <span>Eats</span><small>ADMINISTRATION</small></div><button id="logout" class="secondary" hidden>Déconnexion</button></header>
@@ -23,6 +23,15 @@
       <p class="small">Le mot de passe est celui de la ligne <code>ADMIN_PASSWORD</code> du fichier <code>.env</code>. L’administration se fait sur votre ordinateur (<code>npm start</code>) ; vos décisions sont enregistrées dans <code>server/curation.json</code>, publié ensuite avec le code.</p>
     </section>
     <section id="dashboard" hidden>
+      <section class="panel partners">
+        <p class="eyebrow">CANDIDATURES</p>
+        <h2>Inscriptions depuis l’application</h2>
+        <p>Restaurants et livreurs qui veulent rejoindre Winged Eats (Compte → Inscrire mon restaurant, Devenir livreur). Appelez le candidat et vérifiez ses pièces, puis acceptez : le compte est créé et son code de connexion arrive dans son application. Cochez « Vérifié » quand les pièces ont été contrôlées.</p>
+        <div id="app-notice" class="code-box" role="status" hidden></div>
+        <div id="app-filters" class="filters" role="group" aria-label="Filtrer les candidatures"></div>
+        <div id="applications-list" class="applications-list"></div>
+      </section>
+
       <section class="panel partners">
         <p class="eyebrow">RESTAURANTS PARTENAIRES</p>
         <h2>Comptes des restaurateurs</h2>
