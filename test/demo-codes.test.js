@@ -83,3 +83,17 @@ test('admin : le code de test est affiché, sauf après « Nouveau code » et po
     assert.ok(partners.every((p) => p.test_code === null), 'sans secret : rien à afficher');
   } finally { random.stop(); }
 });
+
+test('base créée avant les codes fixes : au démarrage, les comptes de test retrouvent leur code fixe', () => {
+  const db = openDatabase(':memory:');
+  const [rose] = seedDemoData(db);
+  const [issa] = seedDemoCouriers(db);
+  const { applyDemoSettings, hashCode } = require('../server/seed');
+  applyDemoSettings(db, { codeSecret: SECRET });
+  const fixedRose = demoCode(SECRET, 'restaurant', 'Chez Maman Rose (démo)');
+  const fixedIssa = demoCode(SECRET, 'courier', 'Issa (démo)');
+  assert.equal(db.prepare('SELECT partner_code_hash AS h FROM restaurants WHERE id = ?').get(rose.id).h, hashCode(fixedRose));
+  assert.equal(db.prepare('SELECT code_hash AS h FROM couriers WHERE id = ?').get(issa.id).h, hashCode(fixedIssa));
+  assert.notEqual(hashCode(rose.partner_code), hashCode(fixedRose), 'l’ancien code tiré au hasard ne marche plus');
+  db.close();
+});

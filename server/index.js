@@ -17,7 +17,7 @@ if (config.SEED_DEMO) {
       : 'Restaurants de démonstration créés. Codes partenaires (notez-les, ils ne seront plus affichés) :');
     for (const r of seeded) console.log(`  - ${r.name} : ${r.partner_code}`);
   }
-  applyDemoSettings(db);
+  applyDemoSettings(db, { codeSecret });
   const riders = seedDemoCouriers(db, { codeSecret });
   if (riders.length > 0) {
     console.log(codeSecret

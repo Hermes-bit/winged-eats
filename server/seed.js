@@ -198,9 +198,17 @@ function seedDemoData(db, { codeSecret = null } = {}) {
 
 // Réglages des restaurants de démonstration (ouverture 24h/24, horaires affichés), appliqués à chaque
 // démarrage : une base créée avant ces réglages est mise à jour sans toucher au reste.
-function applyDemoSettings(db) {
+// Avec DEMO_CODE_SECRET, les comptes de test retrouvent aussi leur code fixe : les mêmes codes
+// partout (ordinateur et serveur en ligne), même pour une base créée avant les codes fixes.
+// « Nouveau code » dans l'admin ne dure donc que jusqu'au prochain démarrage pour ces comptes.
+function applyDemoSettings(db, { codeSecret = null } = {}) {
   const update = db.prepare('UPDATE restaurants SET always_open = ?, opening_hours = ? WHERE name = ?');
   for (const r of DEMO_RESTAURANTS) update.run(r.always_open ? 1 : 0, r.opening_hours, r.name);
+  if (!codeSecret) return;
+  const resto = db.prepare('UPDATE restaurants SET partner_code_hash = ? WHERE name = ?');
+  for (const r of DEMO_RESTAURANTS) resto.run(hashCode(demoCode(codeSecret, 'restaurant', r.name)), r.name);
+  const rider = db.prepare('UPDATE couriers SET code_hash = ? WHERE name = ?');
+  for (const c of DEMO_COURIERS) rider.run(hashCode(demoCode(codeSecret, 'courier', c.name)), c.name);
 }
 
 // Livreurs de démonstration (un à moto, une en voiture), créés si aucun livreur n'existe.

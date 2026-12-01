@@ -50,6 +50,21 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.10.0 · 01/12/2026
+### Ajouté
+- Espace livreur façon application, sur téléphone et tablette : barre du haut (photo, nom, bouton
+  En ligne), onglets Courses, Gains et Profil ; course en cours avec la carte en grand et une fiche
+  dessous (à côté sur tablette, onglets à gauche) ; offres en cartes ; attente avec radar.
+- Gains du livreur : aujourd'hui, 7 jours et depuis le début (frais des courses terminées).
+- Photo du livreur (onglet Profil) : le client la voit dans le suivi, pour le reconnaître.
+- Logo du restaurant : affiché sur sa carte, en haut de sa page et dans le suivi (l'envoi du logo
+  arrive avec le nouvel espace restaurateur).
+- Photo du client dans Compte, gardée sur son téléphone seulement.
+- Adresses des photos à jeton aléatoire : on ne peut pas parcourir les photos des livreurs.
+### Corrigé
+- Codes de test : les mêmes partout (ordinateur et serveur en ligne). Au démarrage, les comptes de
+  test retrouvent leur code fixe, même dans une base créée avant les codes fixes.
+
 ## 0.9.2 · 01/12/2026
 ### Modifié
 - Avatar des livreurs en voiture : la voiture Winged Eats vue de dessus (fournie), tournée dans
