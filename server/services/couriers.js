@@ -123,12 +123,25 @@ function deliveryView(db, row) {
   };
 }
 
+// Gains du livreur : frais de livraison de ses courses terminées (aujourd'hui, 7 jours, depuis le début).
+// Ouagadougou est à l'heure UTC : « aujourd'hui » se compte en UTC.
+function earnings(db, courierId) {
+  const sum = (since) => {
+    const r = db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(delivery_fee), 0) AS f FROM orders
+      WHERE courier_id = ? AND status = 'DELIVERED' ${since ? 'AND updated_at >= ' + since : ''}`).get(courierId);
+    return { deliveries: r.n, earnings: r.f };
+  };
+  return { today: sum("date('now')"), week: sum("datetime('now', '-7 days')"), total: sum(null) };
+}
+
 function profile(db, courier) {
   const active = activeOrderRow(db, courier.id);
   return {
     id: courier.id,
     name: courier.name,
+    phone: courier.phone,
     vehicle: courier.vehicle,
+    stats: earnings(db, courier.id),
     photo_url: photos.photoUrl(db, photos.KINDS.COURIER, courier.id),
     is_online: courier.is_online === 1,
     position: courier.latitude !== null ? { latitude: courier.latitude, longitude: courier.longitude, at: courier.position_at } : null,

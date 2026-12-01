@@ -207,3 +207,25 @@ test('livreur de test loin de Ouaga (Europe) : placé à Ouaga pour voir les cou
   assert.deepEqual([me.position.latitude, me.position.longitude], [12.3662, -1.5112]);
   assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/accept`, undefined, testeur.auth)).status, 200);
 });
+
+test('gains du livreur : frais des courses terminées, aujourd’hui et depuis le début', async () => {
+  const gain = await newCourier('Salif', 'MOTO');
+  await call('PATCH', '/api/courier/me', { is_online: true }, gain.auth);
+  await call('POST', '/api/courier/position', { latitude: 12.3660, longitude: -1.5100 }, gain.auth);
+  let me = (await call('GET', '/api/courier/me', undefined, gain.auth)).data;
+  assert.deepEqual(me.stats.today, { deliveries: 0, earnings: 0 });
+  assert.equal(me.phone, '+22670112233');
+
+  const order = await acceptedDelivery('76 00 00 31');
+  const partner = bearer(rose.partner_code);
+  assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/accept`, undefined, gain.auth)).status, 200);
+  await call('POST', `/api/partner/orders/${order.id}/status`, { status: 'PREPARING' }, partner);
+  await call('POST', `/api/partner/orders/${order.id}/status`, { status: 'READY' }, partner);
+  assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/pickup`, undefined, gain.auth)).status, 200);
+  assert.equal((await call('POST', `/api/courier/deliveries/${order.id}/deliver`, { code: String(order.pickup_code) }, gain.auth)).status, 200);
+
+  me = (await call('GET', '/api/courier/me', undefined, gain.auth)).data;
+  assert.deepEqual(me.stats.today, { deliveries: 1, earnings: order.delivery_fee });
+  assert.deepEqual(me.stats.week, me.stats.today);
+  assert.deepEqual(me.stats.total, me.stats.today);
+});

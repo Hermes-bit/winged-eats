@@ -1106,8 +1106,18 @@
     function stopSimulation() { if (simulation) clearInterval(simulation); simulation = null; }
 
     // ---------------------------------------------------------------------
-    // Écrans
+    // Écrans : application du livreur (onglets Courses, Gains, Profil), téléphone et tablette
     // ---------------------------------------------------------------------
+
+    const I = T.icon;
+    let tab = (() => { try { return sessionStorage.getItem('we_courier_tab') || 'courses'; } catch { return 'courses'; } })();
+    function setTab(next) {
+      tab = next;
+      try { sessionStorage.setItem('we_courier_tab', next); } catch { /* navigation privée */ }
+      refresh(true);
+      window.scrollTo(0, 0);
+    }
+    function dropMap() { if (map) { map.map.remove(); map = null; mapDeliveryId = null; } }
 
     function logout() {
       localStorage.removeItem(KEY);
@@ -1116,7 +1126,7 @@
       testMode = false;
       if (timer) clearInterval(timer);
       timer = null;
-      if (map) { map.map.remove(); map = null; }
+      dropMap();
       me = null;
       renderLogin();
     }
@@ -1125,113 +1135,137 @@
       const input = el('input', { class: 'code-input', autocomplete: 'off', maxlength: 12, placeholder: 'CODE', 'aria-label': 'Code livreur' });
       const error = el('div');
       if (message) fill(error, el('div', { class: 'alert', text: message }));
-      fill(root, el('div', { class: 'wrap', style: 'padding-top:40px' },
-        el('div', { class: 'card' },
-          el('p', { class: 'small muted', style: 'margin:0;font-weight:800;letter-spacing:.1em', text: 'WINGED EATS · LIVREUR' }),
-          el('a', { href: '#/account', style: 'color:var(--red2);font-weight:800;text-decoration:none', text: '← Retour au compte' }),
-          el('h1', { text: 'Connexion' }),
-          el('p', { class: 'muted', text: 'Saisissez le code à 8 caractères remis par Winged Eats.' }),
-          el('form', {
-            onsubmit: async (e) => {
-              e.preventDefault();
-              fill(error);
-              try {
-                localStorage.setItem(KEY, input.value.trim().toUpperCase());
-                await api('/login', { method: 'POST', body: { code: input.value.trim().toUpperCase() } });
-                start();
-              } catch (err) { localStorage.removeItem(KEY); fill(error, el('div', { class: 'alert', text: err.message })); }
-            },
-          }, input, error, el('button', { class: 'btn dark', type: 'submit' }, 'Se connecter')),
-          el('p', { class: 'small muted', text: 'Le code reste sur ce téléphone jusqu’à la déconnexion. Ne le partagez pas.' }))));
+      fill(root, el('div', { class: 'cx-login' },
+        el('a', { class: 'cx-back', href: '#/account' }, I('back'), 'Compte'),
+        el('div', { class: 'cx-radar' }, T.vehicleTop('MOTO')),
+        el('h1', { text: 'Espace livreur' }),
+        el('p', { class: 'muted', text: 'Saisissez le code à 8 caractères remis par Winged Eats.' }),
+        el('form', {
+          class: 'cx-card',
+          onsubmit: async (e) => {
+            e.preventDefault();
+            fill(error);
+            try {
+              localStorage.setItem(KEY, input.value.trim().toUpperCase());
+              await api('/login', { method: 'POST', body: { code: input.value.trim().toUpperCase() } });
+              start();
+            } catch (err) { localStorage.removeItem(KEY); fill(error, el('div', { class: 'alert', text: err.message })); }
+          },
+        }, input, error, el('button', { class: 'btn dark cx-primary', type: 'submit' }, 'Se connecter')),
+        el('p', { class: 'small muted', text: 'Le code reste sur ce téléphone jusqu’à la déconnexion. Ne le partagez pas.' })));
       input.focus();
     }
 
-    function header() {
-      const sw = el('button', { class: 'switch', type: 'button', role: 'switch', 'aria-checked': String(me.is_online), 'aria-label': me.is_online ? 'En ligne' : 'Hors ligne' },
-        el('span', { text: me.is_online ? 'En ligne' : 'Hors ligne' }), el('span', { class: 'track' }));
-      sw.onclick = async () => {
-        sw.disabled = true;
-        try { await api('/me', { method: 'PATCH', body: { is_online: !me.is_online } }); await refresh(true); }
-        catch (err) { toast(err.message); sw.disabled = false; }
-      };
-      return el('header', { class: 'top' }, el('div', { class: 'row' },
-        el('span', { class: 'veh' }, T.vehicleTop(me.vehicle)),
-        el('div', { class: 'who' }, el('small', { text: `Livreur · ${VEHICLE_LABEL[me.vehicle]}` }), el('b', { text: displayName(me.name) })),
-        sw,
-        el('a', { class: 'icon-btn', href: '#/', style: 'width:auto;padding:0 10px;font-size:13px;font-weight:800;display:grid;place-items:center;text-decoration:none', title: 'Revenir au mode client', text: 'Client' }),
-        el('button', { class: 'icon-btn', type: 'button', style: 'width:auto;padding:0 10px;font-size:13px;font-weight:800', 'aria-label': 'Se déconnecter', title: 'Se déconnecter', onclick: logout, text: 'Quitter' })));
+    // Photo du livreur (vue par le client pendant la livraison), sinon le logo de son véhicule.
+    const avatar = (cls = 'cx-av') => el('span', { class: cls },
+      me.photo_url ? el('img', { src: `${API_SERVER}${me.photo_url}`, alt: '' }) : T.vehicleTop(me.vehicle));
+
+    async function setOnline(online, button) {
+      if (button) button.disabled = true;
+      try { await api('/me', { method: 'PATCH', body: { is_online: online } }); await refresh(true); }
+      catch (err) { toast(err.message); if (button) button.disabled = false; }
     }
 
-    function positionHelp(extra) {
-      return el('div', { class: 'note' },
-        document.body.dataset.gps === 'denied'
-          ? 'Localisation refusée : autorisez-la dans votre navigateur pour recevoir des courses et être suivi par le client.'
-          : 'Recherche de votre position GPS…',
+    function topBar() {
+      const sw = el('button', {
+        class: me.is_online ? 'cx-online on' : 'cx-online', type: 'button', role: 'switch', 'aria-checked': String(me.is_online),
+        onclick: (e) => setOnline(!me.is_online, e.currentTarget),
+      }, el('span', { class: 'dot' }), el('span', { text: me.is_online ? 'En ligne' : 'Hors ligne' }));
+      return el('header', { class: 'cx-top' }, avatar(),
+        el('div', { class: 'cx-who' }, el('b', { text: displayName(me.name) }),
+          el('small', { text: `Livreur · ${VEHICLE_LABEL[me.vehicle]}${isDemo() ? ' · compte de test' : ''}` })),
+        sw);
+    }
+
+    function tabBar() {
+      const items = [['courses', me.delivery ? 'Course' : 'Courses', 'moto'], ['gains', 'Gains', 'wallet'], ['profil', 'Profil', 'user']];
+      return el('nav', { class: 'cx-tabs', 'aria-label': 'Espace livreur' }, items.map(([key, label, ic]) => el('button', {
+        type: 'button', class: tab === key ? 'on' : '', 'aria-current': tab === key ? 'page' : null, onclick: () => setTab(key),
+      }, I(ic), el('span', { text: label }), key === 'courses' && me.delivery ? el('i', { class: 'cx-live', 'aria-hidden': 'true' }) : null)));
+    }
+
+    function positionHelp() {
+      return el('div', { class: 'cx-card' },
+        el('h2', { text: document.body.dataset.gps === 'denied' ? 'Localisation refusée' : 'Recherche de votre position…' }),
+        el('p', { class: 'muted', text: document.body.dataset.gps === 'denied'
+          ? 'Autorisez la localisation dans votre navigateur pour recevoir des courses et être suivi par le client.'
+          : 'Votre position sert à vous proposer les courses proches.' }),
         isDemo() ? el('button', {
-          class: 'btn ghost', type: 'button',
-          onclick: async () => { stopGps(); await sendPosition(12.3700, -1.5200, null, true); toast('Position de démonstration : centre de Ouaga'); refresh(true); },
-        }, 'Utiliser une position de démonstration') : null, extra);
+          class: 'btn ghost cx-primary', type: 'button',
+          onclick: async () => { stopGps(); await sendPosition(12.3700, -1.5200, null, true); toast('Position de test : centre de Ouaga'); refresh(true); },
+        }, 'Utiliser une position de test') : null);
+    }
+
+    async function activatePush(button) {
+      if (button) button.disabled = true;
+      try {
+        await api('/push', { method: 'POST', body: { subscription: await pushSubscription(API_SERVER) } });
+        localStorage.setItem('we_push_c', '1');
+        toast('Notifications activées');
+      } catch (err) { toast(err.message); }
+      refresh(true);
     }
 
     // Notifications du téléphone pour les courses proches (même application fermée).
     function pushNote() {
       if (pushOn('we_push_c')) return null;
-      return el('div', { class: 'note' },
-        el('b', { text: 'Soyez prévenu des courses près de vous. ' }), 'Votre téléphone sonnera même écran verrouillé.',
-        el('button', {
-          class: 'btn ghost', type: 'button',
-          onclick: async (e) => {
-            e.currentTarget.disabled = true;
-            try {
-              await api('/push', { method: 'POST', body: { subscription: await pushSubscription(API_SERVER) } });
-              localStorage.setItem('we_push_c', '1');
-              toast('Notifications activées');
-              refresh(true);
-            } catch (err) { toast(err.message); refresh(true); }
-          },
-        }, 'Activer les notifications'));
+      return el('div', { class: 'note cx-note' }, I('bell'),
+        el('span', null, el('b', { text: 'Soyez prévenu des courses près de vous. ' }), 'Votre téléphone sonnera même écran verrouillé.'),
+        el('button', { class: 'btn ghost', type: 'button', onclick: (e) => activatePush(e.currentTarget) }, 'Activer'));
+    }
+
+    function renderOffline(body) {
+      fill(body, el('section', { class: 'cx-empty' },
+        el('div', { class: 'cx-illu' }, T.vehicleTop(me.vehicle)),
+        el('h2', { text: 'Vous êtes hors ligne' }),
+        el('p', { class: 'muted', text: 'Passez en ligne pour recevoir les courses proches. Votre position n’est partagée que lorsque vous êtes en ligne ou en course.' }),
+        el('button', { class: 'btn cx-primary', type: 'button', onclick: (e) => setOnline(true, e.currentTarget) }, 'Passer en ligne')));
     }
 
     async function renderOffers(body) {
       let data;
       try { data = await api('/deliveries'); } catch (err) { fill(body, el('div', { class: 'alert', text: err.message })); return; }
-      if (!me || me.delivery) return;
+      if (!me || me.delivery || tab !== 'courses') return;
       if (data.position_required) { fill(body, positionHelp()); return; }
       const ids = data.deliveries.map((d) => d.id);
       if (offersSeen && ids.some((i) => !offersSeen.has(i))) { ring(); toast('Nouvelle course près de vous'); }
       offersSeen = new Set(ids);
       fill(body,
-        testMode ? el('div', { class: 'note' }, el('b', { text: 'Position de test. ' }),
-          'Vous êtes loin de Ouagadougou : votre véhicule est placé à Ouaga pour voir les courses. « Simuler le trajet » le fait rouler.') : null,
+        testMode ? el('div', { class: 'note cx-note' }, I('info'), el('span', null, el('b', { text: 'Position de test. ' }),
+          'Vous êtes loin de Ouagadougou : votre véhicule est placé à Ouaga pour voir les courses. « Simuler » le fait rouler.')) : null,
         pushNote(),
-        el('h2', { style: 'margin-top:16px', text: data.deliveries.length ? `Courses disponibles · ${data.deliveries.length}` : 'En attente de courses…' }),
-        data.deliveries.length ? null : el('p', { class: 'muted', text: 'Les livraisons acceptées par un restaurant à moins de 8 km apparaîtront ici. Gardez cette page ouverte.' }),
-        data.deliveries.map((d) => el('div', { class: 'card' },
-          el('div', { class: 'offer' },
-            el('div', { class: 'grow' },
-              el('b', { text: displayName(d.restaurant.name) }),
-              el('div', { class: 'small muted', text: [d.restaurant.quartier, d.restaurant.address_hint].filter(Boolean).join(' · ') }),
-              el('span', { class: 'pill', text: `Restaurant à ${km(d.pickup_km)}` }),
-              el('span', { class: 'pill', text: `Livraison ${km(d.trip_km)}` }),
-              el('span', { class: 'pill gold', text: d.status === 'READY' ? 'Prête' : 'En préparation' })),
-            el('div', { style: 'text-align:right' }, el('div', { class: 'earn', text: fmt(d.earning) }), el('div', { class: 'small muted', text: 'à gagner' }))),
-          el('button', {
-            class: 'btn', type: 'button',
-            onclick: async (e) => {
-              e.currentTarget.disabled = true;
-              try { await api(`/deliveries/${d.id}/accept`, { method: 'POST' }); toast('Course acceptée : direction le restaurant'); await refresh(true); }
-              catch (err) { toast(err.message); refresh(true); }
-            },
-          }, 'Accepter la course'),
-          el('button', {
-            class: 'btn link', type: 'button',
-            onclick: async (e) => {
-              e.currentTarget.disabled = true;
-              try { await api(`/deliveries/${d.id}/decline`, { method: 'POST' }); toast('Course écartée : elle reste proposée aux autres livreurs'); }
-              catch (err) { toast(err.message); }
-              refresh(true);
-            },
-          }, 'Pas intéressé'))));
+        data.deliveries.length
+          ? [el('h1', { class: 'cx-h', text: `Courses disponibles · ${data.deliveries.length}` }),
+            el('div', { class: 'cx-offers' }, data.deliveries.map((d) => el('article', { class: 'cx-card cx-offer' },
+              el('div', { class: 'cx-offer-head' },
+                el('div', { class: 'grow' }, el('b', { text: displayName(d.restaurant.name) }),
+                  el('div', { class: 'small muted', text: [d.restaurant.quartier, d.restaurant.address_hint].filter(Boolean).join(' · ') })),
+                el('div', { class: 'gain' }, fmt(d.earning), el('small', { text: 'à gagner' }))),
+              el('div', { class: 'cx-chips' },
+                el('span', { text: `Restaurant à ${km(d.pickup_km)}` }),
+                el('span', { text: `Livraison ${km(d.trip_km)}` }),
+                el('span', { class: d.status === 'READY' ? 'ready' : '', text: d.status === 'READY' ? 'Prête' : 'En préparation' })),
+              el('button', {
+                class: 'btn cx-primary', type: 'button',
+                onclick: async (e) => {
+                  e.currentTarget.disabled = true;
+                  try { await api(`/deliveries/${d.id}/accept`, { method: 'POST' }); toast('Course acceptée : direction le restaurant'); await refresh(true); }
+                  catch (err) { toast(err.message); refresh(true); }
+                },
+              }, 'Accepter la course'),
+              el('button', {
+                class: 'btn link', type: 'button',
+                onclick: async (e) => {
+                  e.currentTarget.disabled = true;
+                  try { await api(`/deliveries/${d.id}/decline`, { method: 'POST' }); toast('Course écartée : elle reste proposée aux autres livreurs'); }
+                  catch (err) { toast(err.message); }
+                  refresh(true);
+                },
+              }, 'Pas intéressé'))))]
+          : el('section', { class: 'cx-wait' },
+            el('div', { class: 'cx-radar' }, T.vehicleTop(me.vehicle)),
+            el('h2', { text: 'En attente de courses…' }),
+            el('p', { class: 'muted', text: 'Les livraisons acceptées par un restaurant à moins de 8 km apparaîtront ici. Gardez l’application ouverte.' })));
     }
 
     // Itinéraire par les rues sur la carte du livreur : étape en cours en trait plein, suivante en pointillé.
@@ -1253,7 +1287,7 @@
 
     async function showMap(host, d) {
       if (map && mapDeliveryId === d.id) { host.replaceWith(map.host); map.map.resize(); updateMap(); drawRoutes(d); return; }
-      if (map) { map.map.remove(); map = null; }
+      dropMap();
       mapDeliveryId = d.id;
       try {
         const center = lastPos ? [lastPos.longitude, lastPos.latitude] : [d.restaurant.longitude, d.restaurant.latitude];
@@ -1284,30 +1318,29 @@
       map.self.setLngLat(p);
     }
 
+    // Course en cours : carte en grand, fiche dessous (à côté sur tablette).
     function renderDelivery(body, d) {
       const picked = d.status === 'IN_DELIVERY';
       const ready = d.status === 'READY';
       const target = picked ? d.customer : d.restaurant;
-      const mapHost = el('div', { class: 'map', 'aria-label': 'Carte de la course' });
+      const mapHost = el('div', { class: 'cx-map', 'aria-label': 'Carte de la course' });
       const code = el('input', { class: 'code-input', inputmode: 'numeric', maxlength: 4, placeholder: '• • • •', 'aria-label': 'Code donné par le client' });
       const error = el('div');
-      fill(body,
-        el('div', { class: 'steps', 'aria-hidden': 'true' }, [0, 1, 2].map((i) => el('i', { class: i < (picked ? 2 : 1) ? 'on' : '' }))),
-        el('h1', { text: picked ? `2. Livrez ${d.customer.name}` : `1. Allez chez ${displayName(d.restaurant.name)}` }),
-        mapHost,
-        el('div', { class: 'card' },
-          picked
-            ? [el('b', { text: d.customer.name }),
-              d.customer.repere ? el('div', { class: 'muted', text: `Repère : ${d.customer.repere}` }) : el('div', { class: 'muted', text: 'Point exact du client sur la carte' }),
-              el('a', { class: 'btn ghost', href: `tel:${d.customer.phone}` }, `Appeler le client · ${d.customer.phone}`)]
-            : [el('b', { text: displayName(d.restaurant.name) }),
-              el('div', { class: 'muted', text: [d.restaurant.quartier, d.restaurant.address_hint].filter(Boolean).join(' · ') }),
-              el('ul', { class: 'items' }, d.items.map((it) => el('li', { text: `${it.quantity} × ${it.item_name}${it.options_label ? ` (${it.options_label})` : ''}` })))],
-          el('a', { class: 'btn ghost', href: directions(target.latitude, target.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire GPS'),
-          isDemo() ? el('button', { class: 'btn ghost', type: 'button', onclick: () => simulateTo(target, d.route && d.route.coordinates) }, simulation ? 'Simulation en cours…' : 'Simuler le trajet (démo)') : null),
+      const leg = d.route ? `${Math.max(1, Math.round(d.route.duration_s / 60))} min · ${km(d.route.distance_m / 1000)}` : null;
+      fill(body, el('div', { class: 'cx-run' }, mapHost, el('section', { class: 'cx-sheet' },
+        el('div', { class: 'grab', 'aria-hidden': 'true' }),
+        el('div', { class: 'cx-step' }, el('span', { class: 'chip', text: picked ? 'Étape 2 sur 2 · livraison' : 'Étape 1 sur 2 · récupération' }),
+          leg ? el('span', { class: 'cx-eta', text: leg }) : null),
+        el('h2', { text: picked ? `Livrez ${d.customer.name}` : displayName(d.restaurant.name) }),
+        el('p', { class: 'muted', text: picked ? (d.customer.repere || 'Point exact du client sur la carte') : [d.restaurant.quartier, d.restaurant.address_hint].filter(Boolean).join(' · ') }),
+        picked ? null : el('ul', { class: 'items' }, d.items.map((it) => el('li', { text: `${it.quantity} × ${it.item_name}${it.options_label ? ` (${it.options_label})` : ''}` }))),
+        d.note ? el('div', { class: 'note cx-note' }, I('info'), el('span', { text: d.note })) : null,
+        el('div', { class: 'cx-actions' },
+          picked ? el('a', { class: 'cx-act', href: `tel:${d.customer.phone}` }, I('phone'), 'Appeler') : null,
+          el('a', { class: 'cx-act', href: directions(target.latitude, target.longitude), target: '_blank', rel: 'noopener noreferrer' }, I('loc'), 'GPS'),
+          isDemo() ? el('button', { class: 'cx-act', type: 'button', onclick: () => simulateTo(target, d.route && d.route.coordinates) }, I('moto'), simulation ? 'En route…' : 'Simuler') : null),
         picked
-          ? el('div', { class: 'card' },
-            el('div', { class: 'lr' }, el('span', { text: 'À encaisser en espèces' }), el('b', { style: 'font-size:20px', text: fmt(d.to_collect) })),
+          ? [el('div', { class: 'cx-collect' }, el('span', { text: 'À encaisser en espèces' }), el('b', { text: fmt(d.to_collect) })),
             el('p', { class: 'small muted', text: `Demandez au client son code à 4 chiffres (${d.code_attempts_left} essai${d.code_attempts_left > 1 ? 's' : ''} possibles).` }),
             el('form', {
               onsubmit: async (e) => {
@@ -1320,27 +1353,94 @@
                   await refresh(true);
                 } catch (err) { fill(error, el('div', { class: 'alert', text: err.message })); }
               },
-            }, code, error, el('button', { class: 'btn green', type: 'submit' }, 'Valider la livraison')))
-          : el('div', { class: 'card' },
-            ready ? el('div', { class: 'note ok', text: 'La commande est prête : récupérez-la au comptoir.' })
-              : el('div', { class: 'note', text: 'Le restaurant prépare la commande. Vous pourrez la récupérer dès qu’elle sera prête.' }),
-            el('button', {
-              class: 'btn dark', type: 'button', disabled: !ready,
-              onclick: async (e) => {
-                e.currentTarget.disabled = true;
-                try { await api(`/deliveries/${d.id}/pickup`, { method: 'POST' }); toast('Commande récupérée : direction le client'); await refresh(true); }
-                catch (err) { toast(err.message); refresh(true); }
-              },
-            }, 'J’ai récupéré la commande'),
-            el('button', {
-              class: 'btn link', type: 'button',
-              onclick: async () => {
-                if (!window.confirm('Abandonner cette course ? Elle sera proposée à un autre livreur.')) return;
-                try { await api(`/deliveries/${d.id}/release`, { method: 'POST' }); stopSimulation(); toast('Course abandonnée'); await refresh(true); }
-                catch (err) { toast(err.message); }
-              },
-            }, 'Abandonner la course')));
+            }, code, error, el('button', { class: 'btn green cx-primary', type: 'submit' }, 'Valider la livraison'))]
+          : [ready ? el('div', { class: 'note ok', text: 'La commande est prête : récupérez-la au comptoir.' })
+            : el('div', { class: 'note', text: 'Le restaurant prépare la commande. Vous pourrez la récupérer dès qu’elle sera prête.' }),
+          el('button', {
+            class: 'btn dark cx-primary', type: 'button', disabled: !ready,
+            onclick: async (e) => {
+              e.currentTarget.disabled = true;
+              try { await api(`/deliveries/${d.id}/pickup`, { method: 'POST' }); toast('Commande récupérée : direction le client'); await refresh(true); }
+              catch (err) { toast(err.message); refresh(true); }
+            },
+          }, 'J’ai récupéré la commande'),
+          el('button', {
+            class: 'btn link', type: 'button',
+            onclick: async () => {
+              if (!window.confirm('Abandonner cette course ? Elle sera proposée à un autre livreur.')) return;
+              try { await api(`/deliveries/${d.id}/release`, { method: 'POST' }); stopSimulation(); toast('Course abandonnée'); await refresh(true); }
+              catch (err) { toast(err.message); }
+            },
+          }, 'Abandonner la course')])));
       showMap(mapHost, d);
+    }
+
+    function renderGains(body) {
+      const s = me.stats || { today: { deliveries: 0, earnings: 0 }, week: { deliveries: 0, earnings: 0 }, total: { deliveries: 0, earnings: 0 } };
+      const courses = (n) => `${n} livraison${n > 1 ? 's' : ''}`;
+      fill(body, el('section', null,
+        el('h1', { class: 'cx-h', text: 'Gains' }),
+        el('div', { class: 'cx-gain-hero' }, el('small', { text: 'Aujourd’hui' }), el('b', { text: fmt(s.today.earnings) }), el('span', { text: courses(s.today.deliveries) })),
+        el('div', { class: 'cx-stats' },
+          el('div', { class: 'cx-stat' }, el('small', { text: '7 derniers jours' }), el('b', { text: fmt(s.week.earnings) }), el('span', { class: 'muted', text: courses(s.week.deliveries) })),
+          el('div', { class: 'cx-stat' }, el('small', { text: 'Depuis le début' }), el('b', { text: fmt(s.total.earnings) }), el('span', { class: 'muted', text: courses(s.total.deliveries) }))),
+        el('p', { class: 'small muted', style: 'margin-top:14px', text: 'Vos gains sont les frais de livraison des courses terminées. Le client paie la commande en espèces : vous remettez la part du restaurant selon l’accord avec Winged Eats.' })));
+    }
+
+    // Photo du livreur : recadrée en carré de 512 px (JPEG), envoyée au serveur.
+    function squareJpeg(file, size = 512) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const side = Math.min(img.naturalWidth, img.naturalHeight);
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          canvas.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Image illisible'))), 'image/jpeg', 0.85);
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Cette image ne peut pas être lue')); };
+        img.src = url;
+      });
+    }
+    async function sendPhoto(blob) {
+      const res = await fetch(`${API_SERVER}/api/courier/photo`, {
+        method: blob ? 'PUT' : 'DELETE',
+        headers: { ...(blob ? { 'Content-Type': 'image/jpeg' } : {}), Authorization: `Bearer ${localStorage.getItem(KEY)}` },
+        body: blob || undefined,
+      }).catch(() => { throw new Error('Connexion impossible. Vérifiez votre réseau.'); });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Envoi impossible, réessayez.');
+    }
+
+    function renderProfile(body) {
+      const pick = el('input', {
+        type: 'file', accept: 'image/*', hidden: true,
+        onchange: async (e) => {
+          const file = e.currentTarget.files && e.currentTarget.files[0];
+          if (!file) return;
+          try { await sendPhoto(await squareJpeg(file)); toast('Photo enregistrée'); } catch (err) { toast(err.message); }
+          refresh(true);
+        },
+      });
+      const row = (ic, title, sub, onclick) => el('button', { class: 'cx-row', type: 'button', onclick }, I(ic),
+        el('span', null, title, sub ? el('small', { text: sub }) : null), I('right'));
+      fill(body, el('section', null,
+        el('div', { class: 'cx-profile' },
+          el('button', { class: 'cx-photo', type: 'button', 'aria-label': me.photo_url ? 'Changer votre photo' : 'Ajouter votre photo', onclick: () => pick.click() },
+            avatar('cx-av xl'), el('span', { class: 'cam', 'aria-hidden': 'true', text: '+' })),
+          pick,
+          el('h1', { class: 'cx-h', text: displayName(me.name) }),
+          el('p', { class: 'muted', text: [`Livreur à ${VEHICLE_LABEL[me.vehicle]}`, me.phone].filter(Boolean).join(' · ') }),
+          me.photo_url
+            ? el('button', { class: 'btn link', type: 'button', onclick: async () => { try { await sendPhoto(null); toast('Photo retirée'); } catch (err) { toast(err.message); } refresh(true); } }, 'Retirer la photo')
+            : el('p', { class: 'small muted', text: 'Ajoutez votre photo : le client la voit pendant la livraison, pour vous reconnaître.' })),
+        el('div', { class: 'cx-list' },
+          row('bell', 'Notifications', pushOn('we_push_c') ? 'Activées sur ce téléphone' : 'Touchez pour être prévenu des courses proches', pushOn('we_push_c') ? null : (e) => activatePush(e.currentTarget)),
+          row('home', 'Mode client', 'Commander comme client', () => { location.hash = '#/'; }),
+          row('x', 'Se déconnecter', 'Le code sera redemandé', () => { if (window.confirm('Se déconnecter de l’espace livreur ?')) logout(); }))));
     }
 
     async function refresh(force = false) {
@@ -1350,19 +1450,17 @@
       // Itinéraire recalculé par le serveur à chaque actualisation : la carte suit le livreur.
       if (me.delivery && mapDeliveryId === me.delivery.id) drawRoutes(me.delivery);
       // L'écran n'est redessiné qu'au changement d'état (pas à chaque actualisation).
-      const key = JSON.stringify([me.is_online, me.delivery && me.delivery.id, me.delivery && me.delivery.status, me.delivery && me.delivery.code_attempts_left, Boolean(simulation)]);
-      if (!force && key === screenKey && !(me.is_online && !me.delivery)) { updateMap(); return; }
+      const key = JSON.stringify([tab, me.is_online, me.delivery && me.delivery.id, me.delivery && me.delivery.status, me.delivery && me.delivery.code_attempts_left, Boolean(simulation), me.photo_url, tab === 'gains' && me.stats]);
+      if (!force && key === screenKey && !(tab === 'courses' && me.is_online && !me.delivery)) { updateMap(); return; }
       screenKey = key;
-      const body = el('main', { class: 'wrap' });
-      fill(root, header(), body);
+      const running = tab === 'courses' && me.delivery;
+      const body = el('main', { class: 'cx-body' });
+      fill(root, el('div', { class: running ? 'cx running' : 'cx' }, topBar(), body, tabBar()));
+      if (tab === 'gains') { dropMap(); return renderGains(body); }
+      if (tab === 'profil') { dropMap(); return renderProfile(body); }
       if (me.delivery) return renderDelivery(body, me.delivery);
-      if (map) { map.map.remove(); map = null; mapDeliveryId = null; }
-      if (!me.is_online) {
-        fill(body, el('div', { class: 'card' },
-          el('h2', { text: 'Vous êtes hors ligne' }),
-          el('p', { class: 'muted', text: 'Mettez-vous en ligne (en haut à droite) pour recevoir les courses proches. Votre position est partagée uniquement quand vous êtes en ligne ou en course.' })));
-        return;
-      }
+      dropMap();
+      if (!me.is_online) return renderOffline(body);
       return renderOffers(body);
     }
 
@@ -1371,7 +1469,6 @@
       refresh(true);
       timer = setInterval(() => refresh(), POLL_MS);
     }
-
 
     return {
       mount(container) { root = container; screenKey = ''; if (localStorage.getItem(KEY)) start(); else renderLogin(); },

@@ -1583,7 +1583,7 @@ function drive(marker, path, ms, onStep) {
 }
 
 // Partagé avec l'espace livreur (pro.js) : mêmes calculs sur les rues, même logo.
-window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing };
+window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing, icon: I };
 
 // Épingle nommée (restaurant, domicile) : le rond est centré sur le point, le nom s'affiche dessous.
 const trackPin = (cls, icon, label) => el('div', { class: `tpin ${cls}` }, el('span', { class: 'tdot' }, I(icon)), label ? el('span', { class: 'tlbl', text: label }) : null);
@@ -2921,8 +2921,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=7' });
-    const script = el('script', { src: 'pro.js?v=6' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=9' });
+    const script = el('script', { src: 'pro.js?v=8' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
