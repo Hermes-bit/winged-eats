@@ -283,7 +283,7 @@ function showCode(name, code) {
   box.replaceChildren(
     element('p', `Code de connexion de « ${name} » :`),
     element('b', code, 'code'),
-    element('p', 'Notez-le et remettez-le au restaurateur : il ne sera plus affiché. Il se connecte sur la page « Espace restaurateur » (/partner/).', 'small'));
+    element('p', 'Notez-le et remettez-le au restaurateur : il ne sera plus affiché. Il se connecte dans l’application : Compte → Mon restaurant.', 'small'));
   box.hidden = false;
   box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -352,7 +352,7 @@ function showCourierCode(name, code) {
   box.replaceChildren(
     element('p', `Code de connexion de « ${name} » :`),
     element('b', code, 'code'),
-    element('p', 'Notez-le et remettez-le au livreur : il ne sera plus affiché. Il se connecte sur la page « Espace livreur » (/courier/).', 'small'));
+    element('p', 'Notez-le et remettez-le au livreur : il ne sera plus affiché. Il se connecte dans l’application : Compte → Livrer avec Winged Eats.', 'small'));
   box.hidden = false;
   box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }

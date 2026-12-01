@@ -10,7 +10,7 @@ Chaque restaurant affiche un indicateur **Ouvert / Fermé**. « Ouvert » prouve
 
 ## Restaurants partenaires
 1. L'administrateur crée le compte du restaurant dans http://localhost:3000/admin/ (« Ajouter un restaurant partenaire » : nom, catégorie, quartier, repère, position, horaires, modes). Un code de connexion s'affiche **une seule fois** ; « Nouveau code » en crée un autre si besoin (l'ancien cesse de fonctionner).
-2. Le restaurateur se connecte avec ce code sur `/partner/`. Dans l'onglet **Mon menu**, il ajoute ses rubriques et ses plats : nom, description, prix en FCFA et choix proposés au client (accompagnement obligatoire, suppléments payants…). Il peut modifier, mettre en rupture ou retirer un plat.
+2. Le restaurateur se connecte avec ce code dans l'application : **Compte → Mon restaurant**. Dans l'onglet **Mon menu**, il ajoute ses rubriques et ses plats : nom, description, prix en FCFA et choix proposés au client (accompagnement obligatoire, suppléments payants…). Il peut modifier, mettre en rupture ou retirer un plat.
 3. Il ouvre son restaurant avec l'interrupteur et garde la page ouverte (l'écran reste allumé sur les navigateurs qui le permettent) : les commandes arrivent dans l'onglet Commandes.
 
 Un plat ou une rubrique retiré est caché mais conservé, car d'anciennes commandes le citent.
@@ -19,7 +19,7 @@ Chaque plat peut avoir une **photo** (prise avec le téléphone ou choisie dans 
 
 ## Livreurs et suivi en direct
 1. L'administrateur crée le compte du livreur (nom, téléphone, moto ou voiture) dans l'admin : un code s'affiche une seule fois.
-2. Le livreur se connecte sur `/courier/`, se met **en ligne** et partage sa position GPS. Il voit les livraisons acceptées par un restaurant à moins de 8 km, avec son gain, et en accepte une (une seule course à la fois ; si deux livreurs acceptent en même temps, un seul l'obtient).
+2. Le livreur se connecte dans l'application (**Compte → Livrer avec Winged Eats**), se met **en ligne** et partage sa position GPS. Il voit les livraisons acceptées par un restaurant à moins de 8 km, avec son gain, et en accepte une (une seule course à la fois ; si deux livreurs acceptent en même temps, un seul l'obtient).
 3. Le client voit « Recherche d'un livreur… », puis le livreur trouvé, son téléphone, et **sa moto ou sa voiture se déplacer sur la carte**, avec le trajet parcouru et le reste du chemin (vers le restaurant, puis vers son domicile).
 4. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
 5. Chez le client, le livreur saisit le **code à 4 chiffres** du client pour terminer la livraison (5 essais au plus) et encaisse en espèces.
@@ -46,7 +46,7 @@ npm start
 ```
 
 - Client : http://localhost:3000/client/
-- Restaurateur : http://localhost:3000/partner/ (code partenaire)
+- Restaurateurs et livreurs : dans l'application, **Compte → Espace pro** (code remis par l'administrateur). Les anciennes adresses `/partner/` et `/courier/` y redirigent.
 - Administration du tri des restaurants Google : http://localhost:3000/admin/ (mot de passe `ADMIN_PASSWORD`)
 
 Pour essayer la commande sans vrai restaurant, ajoutez `SEED_DEMO=1` dans `.env` : trois restaurants fictifs marqués « Démo » sont créés et leurs codes partenaires s'affichent une seule fois au démarrage.
@@ -60,7 +60,7 @@ Pour essayer la commande sans vrai restaurant, ajoutez `SEED_DEMO=1` dans `.env`
   - `services/place-quality.js` et `services/categories.js` : tri et nettoyage des fiches Google.
   - `services/curation.js` et `curation.json` : décisions de tri de l'administrateur.
 - `web/client/` : application client (installable sur téléphone).
-- `web/partner/` : espace restaurateur.
+- `web/client/pro.js` et `pro.css` : espaces restaurateur et livreur, chargés à la demande dans l'application.
 - `web/admin/` : administration du tri des fiches Google.
 - `test/` : tests (`npm test`).
 - `docs/` : feuille de route, cadrage MVP, design, guide.

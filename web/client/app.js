@@ -2645,6 +2645,49 @@ function renderRider() {
     el('a', { class: 'btn', href: '#/abonnement/l' }, 'Voir les abonnements livreur')));
 }
 
+// ---------------------------------------------------------------------
+// Espace pro : restaurateur et livreur, dans la même application
+// ---------------------------------------------------------------------
+
+// Code restaurateur ou livreur enregistré sur ce téléphone.
+const hasProCode = (key) => { try { return Boolean(localStorage.getItem(key)); } catch { return false; } };
+
+// pro.js et pro.css ne sont chargés que lorsqu'un professionnel ouvre son espace (léger en 3G).
+let proLoading = null;
+function loadPro() {
+  if (window.WEPro) return Promise.resolve(window.WEPro);
+  if (proLoading) return proLoading;
+  proLoading = new Promise((resolve, reject) => {
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=4' });
+    const script = el('script', { src: 'pro.js?v=1' });
+    script.onload = () => resolve(window.WEPro);
+    script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
+    document.head.append(css, script);
+  });
+  return proLoading;
+}
+
+async function renderPro(kind, alive) {
+  const space = { restaurant: 'restaurant', livreur: 'courier' }[kind];
+  if (!space) { location.hash = '#/account'; return; }
+  chrome('bare');
+  document.body.classList.add('pro-mode');
+  onCleanup(() => document.body.classList.remove('pro-mode'));
+  const box = el('div', { class: space === 'courier' ? 'pro pro-c' : 'pro pro-r' },
+    el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:180px;margin-top:30px' })));
+  setView(box);
+  try {
+    const pro = await loadPro();
+    if (!alive()) return;
+    box.replaceChildren();
+    pro[space].mount(box);
+    // En quittant l'espace pro : plus d'actualisation ni de GPS.
+    onCleanup(() => pro[space].stop());
+  } catch (e) {
+    if (alive()) setView(topbar('Espace pro', { back: '#/account' }), el('div', { class: 'pad' }, alertBox(e.message)));
+  }
+}
+
 function renderAccount() {
   chrome('nav', 'account');
   const profile = store.get('we_profile', {});
@@ -2674,8 +2717,9 @@ function renderAccount() {
         return n ? `${n} commande${n > 1 ? 's' : ''} passée${n > 1 ? 's' : ''} sur cet appareil · suivi et historique` : 'Suivi et historique de vos commandes';
       })(), () => { location.hash = '#/orders'; }),
       row('heart', 'Mes favoris', 'Restaurants enregistrés sur cet appareil', () => { location.hash = '#/favorites'; }),
-      row('moto', 'Espace livreur', 'Livrer avec Winged Eats : courses près de vous', () => { location.href = '../courier/'; }),
-      row('store', 'Espace restaurateur', 'Gérer votre restaurant, votre menu et vos commandes', () => { location.href = '../partner/'; }),
+      el('div', { class: 'pro-section', text: 'Espace pro' }),
+      row('store', 'Mon restaurant', hasProCode('we_partner_code') ? 'Connecté · commandes et menu de votre restaurant' : 'Restaurateur partenaire : recevoir les commandes, gérer votre menu', () => { location.hash = '#/pro/restaurant'; }),
+      row('moto', 'Livrer avec Winged Eats', hasProCode('we_courier_code') ? 'Connecté · courses près de vous' : 'Livreur : courses près de vous, suivi en direct', () => { location.hash = '#/pro/livreur'; }),
       row('help', 'Aide', null, () => infoSheet('Aide', HELP)),
       row('gear', 'Paramètres', 'Confidentialité, données, à propos', () => infoSheet('Paramètres', PRIVACY, el('button', {
         class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)',
@@ -2762,6 +2806,7 @@ function route() {
   if (a === 'map') return renderMap(alive, b ? decodeURIComponent(b) : null);
   if (a === 'offres') return renderOffres(alive);
   if (a === 'account') return renderAccount();
+  if (a === 'pro') return renderPro(b, alive);
   if (a === 'connexion') return renderSignIn();
   if (a === 'livreur') return renderRider();
   if (a === 'abonnement') return renderSubscription(b === 'l' ? 'l' : 'r');
