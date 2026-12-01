@@ -1237,6 +1237,54 @@
     let offersSeen = null;
     let headObserver = null;
     let remeasure = () => {};
+    // Sans réseau : la course reste affichée (dernière version gardée sur le téléphone) ; le code du
+    // client saisi hors connexion est vérifié par le serveur dès le retour du réseau.
+    let offline = false;
+    const ME_KEY = 'we_courier_me';
+    const PENDING_KEY = 'we_courier_pending';
+    const saveMe = (m) => { try { const d = m.delivery ? { ...m.delivery, route: null, next_route: null } : null; localStorage.setItem(ME_KEY, JSON.stringify({ ...m, delivery: d })); } catch { /* plein */ } };
+    const cachedMe = () => { try { return JSON.parse(localStorage.getItem(ME_KEY) || 'null'); } catch { return null; } };
+    const pendingDeliver = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); } catch { return null; } };
+    async function flushPending() {
+      const p = pendingDeliver();
+      if (!p) return;
+      try {
+        const r = await api(`/deliveries/${p.id}/deliver`, { method: 'POST', body: { code: p.code } });
+        localStorage.removeItem(PENDING_KEY);
+        toast(`Livraison confirmée · ${fmt(r.collected)} encaissés`);
+      } catch (err) {
+        if (err.offline) return;
+        localStorage.removeItem(PENDING_KEY);
+        window.alert(`Le code saisi sans connexion n’a pas été accepté : ${err.message} Redemandez le code au client.`);
+      }
+      screenKey = '';
+    }
+    // Attente du client injoignable : minutes restantes (affichage mis à jour à chaque actualisation).
+    function waitLeft(d) {
+      if (!d || !d.unreachable_at) return null;
+      const end = Date.parse(`${String(d.unreachable_at).replace(' ', 'T')}Z`) + (d.wait_minutes || 10) * 60000;
+      return Math.max(0, Math.ceil((end - Date.now()) / 60000));
+    }
+
+    // Messagerie et appels avec le client de la course en cours (aucun numéro échangé).
+    let talk = null;
+    let talkFor = null;
+    function syncTalk(d) {
+      if (d && talkFor === d.id) return;
+      if (talk) talk.stop();
+      talk = null;
+      talkFor = null;
+      if (!d || !window.WETalk) return;
+      talkFor = d.id;
+      talk = window.WETalk.create({
+        role: 'COURIER', base: `${API_SERVER}/api/courier/deliveries/${d.id}`,
+        auth: () => ({ Authorization: `Bearer ${localStorage.getItem(KEY)}` }),
+        onChange: ({ unread }) => {
+          const dot = root && root.querySelector('[data-unread]');
+          if (dot) { dot.textContent = String(unread); dot.hidden = !unread; }
+        },
+      });
+    }
     // Rotation de la tablette : la zone réservée en haut de l'écran change, la barre du haut aussi.
     window.addEventListener('resize', () => remeasure());
 
@@ -1277,7 +1325,7 @@
           method, headers: { 'Content-Type': 'application/json', ...(code ? { Authorization: `Bearer ${code}` } : {}) },
           body: body ? JSON.stringify(body) : undefined,
         });
-      } catch { throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
+      } catch { throw Object.assign(new Error('Pas de connexion.'), { offline: true }); }
       const data = await res.json().catch(() => ({}));
       if (res.status === 401 && path !== '/login') { logout(); throw new Error('Session expirée : reconnectez-vous.'); }
       if (!res.ok) throw new Error(data.error || 'Erreur réseau, réessayez.');
@@ -1364,6 +1412,7 @@
     function dropMap() { if (map) { map.map.remove(); map = null; mapDeliveryId = null; } }
 
     function logout() {
+      syncTalk(null);
       localStorage.removeItem(KEY);
       stopGps();
       stopSimulation();
@@ -1577,6 +1626,35 @@
       map.self.setLngLat(p);
     }
 
+    // Au point du client : « Je suis arrivé » (si la position ne l'a pas détecté), « Client injoignable »
+    // (attente de 10 minutes, client relancé, assistance Winged Eats prévenue).
+    function arrivalBlock(d) {
+      const left = waitLeft(d);
+      const act = (label, path, done, confirmText) => el('button', {
+        class: 'btn ghost cx-primary', type: 'button',
+        onclick: async (e) => {
+          if (confirmText && !window.confirm(confirmText)) return;
+          const b = e.currentTarget;
+          b.disabled = true;
+          try { await api(`/deliveries/${d.id}/${path}`, { method: 'POST' }); toast(done); screenKey = ''; await refresh(true); }
+          catch (err) { toast(err.offline ? 'Pas de connexion : réessayez dans un instant' : err.message); b.disabled = false; }
+        },
+      }, label);
+      return el('div', { class: 'cx-arrive' },
+        d.arrived_at
+          ? el('div', { class: 'note ok' }, I('check'), el('span', { text: 'Le client est prévenu de votre arrivée.' }))
+          : act('Je suis arrivé : prévenir le client', 'arrived', 'Client prévenu de votre arrivée'),
+        left === null
+          ? act('Client injoignable', 'unreachable', 'Client relancé · Winged Eats est prévenu',
+            `Le client ne répond pas ? Il sera relancé, et Winged Eats prévenu. Attendez-le ${d.wait_minutes || 10} minutes à son point de livraison.`)
+          : el('div', { class: left > 0 ? 'note warn' : 'note' }, I('clock'), el('span', null,
+            el('span', { 'data-wait': '', text: waitText(left) }),
+            d.support_phone ? [' ', el('a', { href: `tel:${d.support_phone}`, text: 'Appeler Winged Eats' })] : null)));
+    }
+    const waitText = (left) => (left > 0
+      ? `Attente du client : encore ${left} min. Il a été relancé et Winged Eats est prévenu.`
+      : 'Attente terminée. Winged Eats va vous contacter pour la suite.');
+
     // Course en cours : carte en grand, fiche dessous (à côté sur tablette).
     function renderDelivery(body, d) {
       const picked = d.status === 'IN_DELIVERY';
@@ -1595,22 +1673,39 @@
         picked ? null : el('ul', { class: 'items' }, d.items.map((it) => el('li', { text: `${it.quantity} × ${it.item_name}${it.options_label ? ` (${it.options_label})` : ''}` }))),
         d.note ? el('div', { class: 'note cx-note' }, I('info'), el('span', { text: d.note })) : null,
         el('div', { class: 'cx-actions' },
-          picked ? el('a', { class: 'cx-act', href: `tel:${d.customer.phone}` }, I('phone'), 'Appeler') : null,
+          talk ? el('button', { class: 'cx-act', type: 'button', onclick: () => talk.openChat() }, I('chat'), 'Message',
+            el('span', { class: 'cx-dot', 'data-unread': '', hidden: !talk.unread, text: String(talk.unread) })) : null,
+          talk ? el('button', { class: 'cx-act', type: 'button', onclick: () => talk.call() }, I('phone'), 'Appeler') : null,
           el('a', { class: 'cx-act', href: directions(target.latitude, target.longitude), target: '_blank', rel: 'noopener noreferrer' }, I('loc'), 'GPS'),
           isDemo() ? el('button', { class: 'cx-act', type: 'button', onclick: () => simulateTo(target, d.route && d.route.coordinates) }, I('moto'), simulation ? 'En route…' : 'Simuler') : null),
         picked
           ? [el('div', { class: 'cx-collect' }, el('span', { text: 'À encaisser en espèces' }), el('b', { text: fmt(d.to_collect) })),
+            arrivalBlock(d),
+            pendingDeliver() && pendingDeliver().id === d.id
+              ? el('div', { class: 'note warn' }, I('info'), el('span', { text: `Code « ${pendingDeliver().code} » enregistré sans connexion : il sera vérifié dès le retour du réseau.` }))
+              : null,
             el('p', { class: 'small muted', text: `Demandez au client son code à 4 chiffres (${d.code_attempts_left} essai${d.code_attempts_left > 1 ? 's' : ''} possibles).` }),
             el('form', {
               onsubmit: async (e) => {
                 e.preventDefault();
                 fill(error);
+                const value = code.value.trim();
                 try {
-                  const r = await api(`/deliveries/${d.id}/deliver`, { method: 'POST', body: { code: code.value.trim() } });
+                  const r = await api(`/deliveries/${d.id}/deliver`, { method: 'POST', body: { code: value } });
                   stopSimulation();
                   toast(`Livraison terminée · ${fmt(r.collected)} encaissés`);
                   await refresh(true);
-                } catch (err) { fill(error, el('div', { class: 'alert', text: err.message })); }
+                } catch (err) {
+                  if (err.offline && /^\d{4}$/.test(value)) {
+                    // Sans réseau : le code est gardé et vérifié au retour du réseau.
+                    localStorage.setItem(PENDING_KEY, JSON.stringify({ id: d.id, code: value, at: Date.now() }));
+                    toast('Code enregistré : vérification dès le retour du réseau');
+                    screenKey = '';
+                    refresh(true);
+                    return;
+                  }
+                  fill(error, el('div', { class: 'alert', text: err.message }));
+                }
               },
             }, code, error, el('button', { class: 'btn green cx-primary', type: 'submit' }, 'Valider la livraison'))]
           : [ready ? el('div', { class: 'note ok', text: 'La commande est prête : récupérez-la au comptoir.' })
@@ -1707,18 +1802,41 @@
     }
 
     async function refresh(force = false) {
-      try { me = await api('/me'); } catch (err) { if (localStorage.getItem(KEY)) toast(err.message); return; }
+      try {
+        me = await api('/me');
+        if (offline) { offline = false; force = true; }
+        saveMe(me);
+        if (pendingDeliver()) { await flushPending(); me = await api('/me'); force = true; }
+      } catch (err) {
+        if (!err.offline) { if (localStorage.getItem(KEY)) toast(err.message); return; }
+        // Pas de réseau : la course reste à l'écran (ou revient depuis le téléphone).
+        const first = !offline;
+        offline = true;
+        if (!me) me = cachedMe();
+        if (!me) { if (first) toast('Pas de connexion. Réessai automatique…'); return; }
+        if (!first && !force) return;
+        force = true;
+      }
       if (me.position && !lastPos) lastPos = me.position;
+      syncTalk(me.delivery);
       if (me.is_online || me.delivery) startGps(); else { stopGps(); stopSimulation(); }
       // Itinéraire recalculé par le serveur à chaque actualisation : la carte suit le livreur.
       if (me.delivery && mapDeliveryId === me.delivery.id) drawRoutes(me.delivery);
       // L'écran n'est redessiné qu'au changement d'état (pas à chaque actualisation).
-      const key = JSON.stringify([tab, me.is_online, me.delivery && me.delivery.id, me.delivery && me.delivery.status, me.delivery && me.delivery.code_attempts_left, Boolean(simulation), me.photo_url, me.badges, tab === 'gains' && me.stats]);
-      if (!force && key === screenKey && !(tab === 'courses' && me.is_online && !me.delivery)) { updateMap(); return; }
+      const d0 = me.delivery;
+      const key = JSON.stringify([tab, me.is_online, d0 && d0.id, d0 && d0.status, d0 && d0.code_attempts_left, d0 && d0.arrived_at, d0 && d0.unreachable_at, waitLeft(d0) === 0, offline, Boolean(pendingDeliver()), Boolean(simulation), me.photo_url, me.badges, tab === 'gains' && me.stats]);
+      if (!force && key === screenKey && !(tab === 'courses' && me.is_online && !me.delivery)) {
+        updateMap();
+        const wait = root.querySelector('[data-wait]');
+        if (wait && me.delivery) wait.textContent = waitText(waitLeft(me.delivery));
+        return;
+      }
       screenKey = key;
       const running = tab === 'courses' && me.delivery;
       const body = el('main', { class: 'cx-body' });
-      fill(root, el('div', { class: running ? 'cx running' : 'cx' }, topBar(), body, tabBar()));
+      fill(root, el('div', { class: running ? 'cx running' : 'cx' }, topBar(),
+        offline ? el('div', { class: 'cx-offline', role: 'status' }, I('info'), el('span', null, el('b', { text: 'Pas de connexion. ' }), 'La course reste affichée ; vos actions partiront au retour du réseau.')) : null,
+        body, tabBar()));
       // Tablette : la barre latérale se place juste sous la barre du haut, quelle que soit sa hauteur.
       const head = root.querySelector('.cx-top');
       const measure = () => root.querySelector('.cx')?.style.setProperty('--cx-head', `${head.offsetHeight}px`);
@@ -1744,6 +1862,7 @@
     return {
       mount(container) { root = container; screenKey = ''; if (localStorage.getItem(KEY)) start(); else renderLogin(); },
       stop() {
+        syncTalk(null);
         if (timer) clearInterval(timer);
         timer = null;
         stopGps();

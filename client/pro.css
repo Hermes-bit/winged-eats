@@ -553,3 +553,12 @@ body.pro-mode { background: #FBF3E8; }
 .pro-r .rx-badge b { display: block; font-size: 15px; }
 .pro-r .rx-badge small { display: block; color: var(--muted); font-size: 13px; line-height: 1.35; }
 
+/* Coupures de réseau, arrivée au point du client, client injoignable (0.14.0) */
+.pro-c .cx-offline { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 16px; background: #FFF1CC; color: #5C4200; font-size: 13.5px; line-height: 1.4; }
+.pro-c .cx-offline .ic { flex: none; margin-top: 1px; }
+.pro-c .note.warn { background: #FFF1CC; color: #5C4200; }
+.pro-c .note .ic { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
+.pro-c .note a { color: #A93628; font-weight: 800; }
+.pro-c .cx-arrive { margin-top: 4px; }
+.pro-c .cx-arrive .btn { margin-top: 8px; }
+

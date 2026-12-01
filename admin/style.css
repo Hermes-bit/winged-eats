@@ -110,5 +110,13 @@ code { background: #f1ece7; padding: 1px 5px; border-radius: 5px; font-size: 12.
 .badge-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 8px; font-size: 13px; }
 .badge-edit select { padding: 6px 10px; font: inherit; font-size: 13px; border: 1px solid #d5ccc5; border-radius: 9px; background: white; }
 .badge-status { color: #267049; }
+.assistance { border-color: #f3c9c0; }
+.assistance-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); align-items: start; gap: 14px; margin-top: 12px; }
+.help-card { border: 1px solid #f3c9c0; border-radius: 16px; padding: 16px; background: #fff8f6; }
+.help-card h3 { margin: 0; font-size: 16px; }
+.help-card p { margin: 4px 0; }
+.help-card a { color: #a93628; font-weight: 800; }
+.help-card .muted { color: #8a7d76; }
+.help-card button { margin-top: 10px; width: 100%; }
 [hidden] { display: none !important; }
 @media (max-width: 520px) { .search { display: block; } .search button { width: 100%; margin-top: 12px; } }

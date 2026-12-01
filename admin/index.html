@@ -6,8 +6,8 @@
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
   <title>Administration · Winged Eats</title>
-  <link rel="stylesheet" href="style.css?v=6">
-  <script src="app.js?v=8" defer></script>
+  <link rel="stylesheet" href="style.css?v=7">
+  <script src="app.js?v=9" defer></script>
 </head>
 <body>
   <header><div class="brand">Winged <span>Eats</span><small>ADMINISTRATION</small></div><button id="logout" class="secondary" hidden>Déconnexion</button></header>
@@ -23,6 +23,13 @@
       <p class="small">Le mot de passe est celui de la ligne <code>ADMIN_PASSWORD</code> du fichier <code>.env</code>. L’administration se fait sur votre ordinateur (<code>npm start</code>) ; vos décisions sont enregistrées dans <code>server/curation.json</code>, publié ensuite avec le code.</p>
     </section>
     <section id="dashboard" hidden>
+      <section class="panel partners assistance">
+        <p class="eyebrow">ASSISTANCE</p>
+        <h2>Livraisons en difficulté</h2>
+        <p>Un livreur sur place n’arrive pas à joindre son client (« Client injoignable » dans son application) : le client a été relancé et le livreur l’attend 10 minutes. Appelez l’un ou l’autre, puis marquez la situation comme réglée. Actualisation toutes les 30 secondes.</p>
+        <div id="assistance-list" class="assistance-list"></div>
+      </section>
+
       <section class="panel partners">
         <p class="eyebrow">CANDIDATURES</p>
         <h2>Inscriptions depuis l’application</h2>

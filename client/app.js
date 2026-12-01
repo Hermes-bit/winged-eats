@@ -346,7 +346,7 @@ async function api(path, options = {}) {
   try {
     res = await fetch(`${API_SERVER}/api${path}`, { ...options, headers: options.body ? { 'Content-Type': 'application/json' } : undefined, body: options.body ? JSON.stringify(options.body) : undefined });
   } catch {
-    throw new Error('Connexion impossible. Vérifiez votre réseau puis réessayez.');
+    throw Object.assign(new Error('Connexion impossible. Vérifiez votre réseau puis réessayez.'), { offline: true });
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Erreur réseau, réessayez');
@@ -537,6 +537,29 @@ function topbar(title, { back = '#/', right = null } = {}) {
     right || el('span', { style: 'width:40px' }));
 }
 function goBack(fallback) { if (navCount > 0) history.back(); else location.hash = fallback; }
+
+// Téléphone burkinabè (l'application ne sert que le Burkina Faso pour le moment) : on peut l'écrire
+// avec ou sans indicatif (« 70 12 34 56 », « +226 70 12 34 56 », « 00226 70123456 ») ; même règle que
+// le serveur. Résultat : « +22670123456 », ou null.
+function normTel(raw) {
+  const text = String(raw || '').trim();
+  if (!text || text.length > 32 || /[^\d\s.()+\-/]/.test(text)) return null;
+  const compact = text.replace(/[\s.()\-/]/g, '');
+  if (compact.indexOf('+') > 0 || (compact.match(/\+/g) || []).length > 1) return null;
+  let digits = compact.replace('+', '');
+  if (digits.length === 13 && digits.startsWith('00226')) digits = digits.slice(5);
+  else if (digits.length === 11 && digits.startsWith('226')) digits = digits.slice(3);
+  else if (compact.startsWith('+')) return null;
+  return /^\d{8}$/.test(digits) ? `+226${digits}` : null;
+}
+const TEL_HELP = 'Numéro burkinabè : 8 chiffres, avec ou sans +226 ou 00226.';
+const telLocal = (p) => { const n = normTel(p); return n ? n.slice(4).match(/\d{2}/g).join(' ') : String(p || ''); };
+// Champ téléphone avec l'indicatif +226 affiché devant : il suffit de taper les 8 chiffres.
+function telInput(props = {}) {
+  const input = el('input', { type: 'tel', inputmode: 'tel', autocomplete: 'tel', maxlength: 24, placeholder: '70 00 00 00', ...props, value: props.value ? telLocal(props.value) : '' });
+  input.addEventListener('blur', () => { if (normTel(input.value)) input.value = telLocal(input.value); });
+  return el('div', { class: 'telw' }, el('span', { class: 'telc', 'aria-hidden': 'true', text: '+226' }), input);
+}
 
 function sec(title, sub, scroller) {
   return el('div', { class: 'sec' },
@@ -1511,8 +1534,14 @@ function renderCart(alive) {
       }
       const f = e.target.elements;
       const point = pickup() ? origin : drop;
+      const tel = normTel(f.phone.value);
+      if (!tel) {
+        fill(errorSlot, alertBox(TEL_HELP));
+        f.phone.focus();
+        return;
+      }
       const body = {
-        restaurant_id: cart.restaurant_id, fulfillment: mode, customer_name: f.name.value, customer_phone: f.phone.value,
+        restaurant_id: cart.restaurant_id, fulfillment: mode, customer_name: f.name.value, customer_phone: tel,
         note: [f.note.value, tip && !pickup() ? `Pourboire prévu pour le livreur : ${tip} F` : ''].filter(Boolean).join(' · '),
         latitude: point.latitude, longitude: point.longitude,
         items: cart.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, option_ids: l.option_ids })),
@@ -1522,6 +1551,8 @@ function renderCart(alive) {
       try {
         const order = await api('/orders', { method: 'POST', body });
         const phones = store.get('we_orders', {}); phones[order.id] = body.customer_phone; store.set('we_orders', phones);
+        // Clé secrète de la commande : messagerie et appels avec le livreur, depuis ce téléphone seulement.
+        if (order.customer_key) { const keys = store.get('we_order_keys', {}); keys[order.id] = order.customer_key; store.set('we_order_keys', keys); }
         const meta = store.get('we_order_meta', {}); meta[order.id] = { restaurant_id: cart.restaurant_id, restaurant_name: cart.restaurant_name, category: cart.restaurant_category || null }; store.set('we_order_meta', meta);
         store.set('we_profile', { ...store.get('we_profile', {}), name: body.customer_name, phone: body.customer_phone });
         store.remove('we_cart');
@@ -1548,7 +1579,8 @@ function renderCart(alive) {
     el('div', { style: 'display:grid;gap:7px' }, pms),
     el('div', { class: 't', style: 'margin:14px 0 0' }, 'Vos coordonnées'),
     el('div', { class: 'field' }, el('label', { for: 'name' }, 'Nom'), el('input', { id: 'name', name: 'name', required: true, maxlength: 80, autocomplete: 'name', value: profile.name || '' })),
-    el('div', { class: 'field' }, el('label', { for: 'phone' }, 'Téléphone'), el('input', { id: 'phone', name: 'phone', type: 'tel', required: true, autocomplete: 'tel', inputmode: 'tel', placeholder: '+226 70 00 00 00', value: profile.phone || '' })),
+    el('div', { class: 'field' }, el('label', { for: 'phone' }, 'Téléphone'), telInput({ id: 'phone', name: 'phone', required: true, value: profile.phone || '' }),
+      el('div', { class: 'hint', text: 'Il sert à retrouver votre commande. Votre livreur ne le voit pas : il vous joint dans l’application.' })),
     el('div', { class: 'field' }, el('label', { for: 'note' }, 'Note pour le cuisinier (facultatif)'), el('input', { id: 'note', name: 'note', maxlength: 200, placeholder: '« pas trop d’oignon »' })),
     tot,
     errorSlot,
@@ -1892,6 +1924,8 @@ function trackPhrase(o) {
     if (TERMINAL.includes(o.status)) return statusOf(o).text;
     return 'Le restaurant prépare votre commande.';
   }
+  if (o.status === 'IN_DELIVERY' && c && c.unreachable_at) return `${who} n’arrive pas à vous joindre et vous attend : répondez-lui.`;
+  if (o.status === 'IN_DELIVERY' && c && c.arrived_at) return `${who} est à votre point de livraison : donnez-lui votre code.`;
   switch (o.status) {
     case 'PENDING': return 'Le restaurant va confirmer votre commande.';
     case 'IN_DELIVERY': return o.eta && Date.parse(o.eta.at) - Date.now() < 180000 ? `${who} arrive : préparez votre code.` : `${who} approche avec votre commande.`;
@@ -1903,20 +1937,18 @@ function trackPhrase(o) {
   }
 }
 
-// Contacter le livreur : appel, WhatsApp ou SMS.
-function contactSheet(c) {
-  const digits = String(c.phone || '').replace(/\D/g, '');
-  openSheet((close) => [
-    el('div', { class: 'grab' }), el('h2', { text: `Contacter ${displayName(c.name)}` }),
-    el('div', { class: 'list' },
-      el('a', { href: `tel:${c.phone}`, onclick: close }, I('phone'), el('span', { class: 'grow', text: 'Appeler' }), I('right')),
-      el('a', { href: `https://wa.me/${digits}`, target: '_blank', rel: 'noopener noreferrer', onclick: close }, I('chat'), el('span', { class: 'grow', text: 'WhatsApp' }), I('right')),
-      el('a', { href: `sms:${c.phone}`, onclick: close }, I('chat'), el('span', { class: 'grow', text: 'SMS' }), I('right'))),
-    el('button', { class: 'btn lt', type: 'button', style: 'margin-top:14px', onclick: close }, 'Fermer'),
-  ], { label: 'Contacter le livreur' });
+// Joindre le livreur : messages et appels dans l'application (aucun numéro n'est échangé).
+const unreadLabel = (n) => (n ? `Messages du livreur, ${n} non lu${n > 1 ? 's' : ''}` : 'Écrire au livreur');
+function talkButtons(talk) {
+  if (!talk) return null;
+  const n = talk.unread;
+  return el('div', { class: 'tround-w' },
+    el('button', { class: 'tround msg', type: 'button', 'aria-label': unreadLabel(n), onclick: () => talk.openChat() },
+      I('chat'), el('span', { class: 'tdot', 'data-unread': '', hidden: !n, text: String(n) })),
+    el('button', { class: 'tround call', type: 'button', 'aria-label': 'Appeler le livreur dans l’application', onclick: () => talk.call() }, I('phone')));
 }
 
-function courierCard(o) {
+function courierCard(o, talk = null) {
   const c = o.courier;
   if (isPickupOrder(o) || TERMINAL.includes(o.status)) return null;
   if (c) {
@@ -1930,7 +1962,7 @@ function courierCard(o) {
         el('b', null, displayName(c.name), c.badges && c.badges.verified ? sealMark('Livreur vérifié') : null,
           c.badges && c.badges.plan ? el('span', { class: `bdg mini plan-${c.badges.plan.toLowerCase()}`, text: PLAN_LABEL[c.badges.plan] }) : null),
         el('span', { text: `${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
-      c.phone ? el('button', { class: 'tcontact', type: 'button', onclick: () => contactSheet(c) }, 'Contacter') : null);
+      talkButtons(talk));
   }
   if (o.searching_courier) {
     return el('div', { class: 'tcard courier-card searching' }, el('span', { class: 'search-dot', 'aria-hidden': 'true' }),
@@ -1939,7 +1971,7 @@ function courierCard(o) {
   return null;
 }
 
-function trackView(o, r, host, onCancel, controls) {
+function trackView(o, r, host, onCancel, controls, talk = null) {
   const failed = statusOf(o).step < 0;
   const k = restoKey(r);
   const pick = isPickupOrder(o);
@@ -1952,7 +1984,12 @@ function trackView(o, r, host, onCancel, controls) {
         el('button', { type: 'button', onclick: controls.overview, 'aria-label': 'Voir tout le trajet' }, I('search'), 'Trajet'))),
     el('div', { class: 'tsheet', 'aria-live': 'polite' },
       el('div', { class: 'grab' }),
-      courierCard(o),
+      el('div', { 'data-offline': '' }),
+      o.status === 'IN_DELIVERY' && o.courier && o.courier.unreachable_at
+        ? el('div', { class: 'alert unreach' }, I('phone'), el('span', null, el('b', { text: 'Votre livreur vous attend. ' }), 'Il n’arrive pas à vous joindre : répondez-lui, ou rejoignez-le à votre point de livraison.'),
+          talk ? el('button', { class: 'chip', type: 'button', onclick: () => talk.openChat() }, 'Répondre') : null)
+        : null,
+      courierCard(o, talk),
       el('div', { class: 'teta', 'data-eta': '', text: etaText(o) }),
       !failed ? trackBar(o) : null,
       el('div', { class: 'tstate' }, el('b', { text: TERMINAL.includes(o.status) ? statusOf(o).label : 'En cours' }),
@@ -1983,11 +2020,17 @@ async function renderOrder(id, alive) {
   const phones = store.get('we_orders', {});
   const phone = phones[id];
   if (!phone) {
-    const input = el('input', { class: 'inp', type: 'tel', required: true, inputmode: 'tel', placeholder: '+226 70 00 00 00', 'aria-label': 'Téléphone' });
+    const field = telInput({ required: true, 'aria-label': 'Téléphone' });
+    const input = field.querySelector('input');
+    const err = el('div');
     return setView(topbar(`Commande n°${id}`, { back: '#/orders' }),
       el('div', { class: 'pad' }, el('p', { class: 'm', text: 'Entrez le numéro utilisé lors de la commande.' }),
-        el('form', { onsubmit: (e) => { e.preventDefault(); const p = store.get('we_orders', {}); p[id] = input.value; store.set('we_orders', p); route(); } },
-          input, el('button', { class: 'btn', type: 'submit', style: 'margin-top:12px' }, 'Suivre la commande'))));
+        el('form', { onsubmit: (e) => {
+          e.preventDefault();
+          const tel = normTel(input.value);
+          if (!tel) { fill(err, alertBox(TEL_HELP)); return; }
+          const p = store.get('we_orders', {}); p[id] = tel; store.set('we_orders', p); route();
+        } }, field, err, el('button', { class: 'btn', type: 'submit', style: 'margin-top:12px' }, 'Suivre la commande'))));
   }
   setView(el('div', { class: 'skel', style: 'height:330px;border-radius:0' }), el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:160px;margin-top:16px' })));
   let r = null;
@@ -2005,11 +2048,41 @@ async function renderOrder(id, alive) {
   }, 20000);
   const controls = { locate: () => track && track.locate(), overview: () => track && track.overview() };
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
-  onCleanup(() => { stop(); clearInterval(tick); mapState = 'closed'; if (track) track.remove(); track = null; });
+  // Messagerie et appels avec le livreur : depuis le téléphone qui a passé la commande (clé secrète).
+  const orderKey = store.get('we_order_keys', {})[id] || null;
+  let talk = null;
+  const paintTalk = ({ unread }) => {
+    const dot = main.querySelector('.courier-card [data-unread]');
+    if (dot) { dot.textContent = String(unread); dot.hidden = !unread; }
+    const btn = main.querySelector('.courier-card .tround.msg');
+    if (btn) btn.setAttribute('aria-label', unreadLabel(unread));
+  };
+  const syncTalk = (o) => {
+    const live = Boolean(o.courier) && !isPickupOrder(o) && !TERMINAL.includes(o.status);
+    if (live && !talk && orderKey && window.WETalk) {
+      talk = window.WETalk.create({ role: 'CUSTOMER', base: `${API_SERVER}/api/orders/${id}`, auth: () => ({ Authorization: `Bearer ${orderKey}` }), onChange: paintTalk, pushPath: '/push' });
+    } else if (!live && talk) { talk.stop(); talk = null; }
+  };
+  onCleanup(() => { stop(); clearInterval(tick); mapState = 'closed'; if (track) track.remove(); track = null; if (talk) talk.stop(); talk = null; });
   const cancel = async () => {
     const ok = await confirmSheet({ title: 'Annuler la commande ?', text: "L'annulation est possible tant que le restaurant n'a pas accepté.", ok: 'Oui, annuler', cancel: 'Non, garder' });
     if (!ok) return;
     try { await api(`/orders/${id}/cancel`, { method: 'POST', body: { phone } }); toast('Commande annulée'); draw(); } catch (err) { toast(err.message, 'info'); }
+  };
+  // Sans réseau : la dernière version de la commande (code de remise, livreur, détail) reste affichée.
+  let lastOkAt = null;
+  const cacheGet = () => (store.get('we_order_cache', {})[id] || null);
+  const cachePut = (o) => {
+    if (TERMINAL.includes(o.status)) { const all = store.get('we_order_cache', {}); delete all[id]; store.set('we_order_cache', all); return; }
+    const { route: _a, next_route: _b, ...light } = o;
+    const keep = Object.entries(store.get('we_order_cache', {})).filter(([k]) => Number(k) !== id).slice(-2);
+    store.set('we_order_cache', Object.fromEntries([...keep, [id, { o: { ...light, courier: light.courier && { ...light.courier, trail: [] } }, r, at: Date.now() }]]));
+  };
+  const offlineBar = (at) => {
+    const slot = main.querySelector('[data-offline]');
+    if (!slot) return;
+    fill(slot, at ? el('div', { class: 'offline-bar' }, I('info'), el('span', null, el('b', { text: 'Pas de connexion. ' }),
+      `Informations du ${new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} : votre code de remise reste valable.`)) : null);
   };
   const draw = async () => {
     try {
@@ -2018,16 +2091,19 @@ async function renderOrder(id, alive) {
       if (!r) r = await restaurantMeta(o);
       if (!alive()) return stop();
       latest = o;
+      lastOkAt = Date.now();
+      cachePut(o);
+      syncTalk(o);
       // L'écran n'est redessiné qu'au changement d'étape ; la position du livreur, elle, met juste la carte à jour.
       const { courier, route: _route, next_route: _next, eta: _eta, ...rest } = o;
-      const sig = JSON.stringify({ ...rest, courier: courier && { name: courier.name, vehicle: courier.vehicle, phone: courier.phone, picked_up_at: courier.picked_up_at, seen: Boolean(courier.position) } });
+      const sig = JSON.stringify({ ...rest, courier: courier && { name: courier.name, vehicle: courier.vehicle, picked_up_at: courier.picked_up_at, seen: Boolean(courier.position), arrived: courier.arrived_at, unreachable: courier.unreachable_at }, talk: Boolean(talk) });
       if (sig !== lastSig) {
         lastSig = sig;
-        setView(trackView(o, r, host, cancel, controls));
+        setView(trackView(o, r, host, cancel, controls, talk));
         if (track) track.resize();
       } else {
         const card = main.querySelector('.courier-card');
-        const fresh = courierCard(o);
+        const fresh = courierCard(o, talk);
         if (card && fresh) card.replaceWith(fresh);
         const etaEl = main.querySelector('[data-eta]');
         if (etaEl) etaEl.textContent = etaText(o);
@@ -2036,6 +2112,7 @@ async function renderOrder(id, alive) {
       }
       if (mapState === 'none') {
         mapState = 'creating';
+        host.replaceChildren();
         createTrackMap(host, o, r).then((t) => {
           if (mapState === 'closed' || !alive()) { t.remove(); return; }
           track = t;
@@ -2049,9 +2126,25 @@ async function renderOrder(id, alive) {
       } else if (track) {
         track.update(o);
       }
+      offlineBar(null);
       if (TERMINAL.includes(o.status)) stop();
     } catch (e) {
       if (!alive()) return stop();
+      // Coupure de réseau : on garde (ou on réaffiche) la dernière version, et on réessaie tout seul.
+      const cached = e.offline ? cacheGet() : null;
+      if (e.offline && (latest || cached)) {
+        if (!latest) {
+          latest = cached.o;
+          r = r || cached.r;
+          lastSig = 'hors-connexion';
+          // La messagerie reste utilisable : les messages attendent le retour du réseau.
+          syncTalk(cached.o);
+          if (mapState === 'none') host.replaceChildren(el('div', { class: 'map-off' }, I('pin'), el('span', { text: 'Carte indisponible sans connexion' })));
+          setView(trackView(cached.o, r, host, cancel, controls, talk));
+        }
+        offlineBar(lastOkAt || (cached && cached.at) || Date.now());
+        return;
+      }
       setView(topbar(`Commande n°${id}`, { back: '#/orders' }), el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn', type: 'button', onclick: () => route() }, 'Réessayer')));
       stop();
     }
@@ -3123,7 +3216,9 @@ function renderJoin(which) {
       e.preventDefault();
       if (sending) return;
       const f = e.target.elements;
-      const body = { kind, phone: f.phone.value, city, plan, consent: f.consent.checked, message: f.message.value.trim() || null };
+      const tel = normTel(f.phone.value);
+      if (!tel) { fill(errorSlot, alertBox(TEL_HELP)); f.phone.focus(); return; }
+      const body = { kind, phone: tel, city, plan, consent: f.consent.checked, message: f.message.value.trim() || null };
       if (r) {
         Object.assign(body, { name: f.name.value, contact_name: f.contact.value, category: f.category.value, quartier: f.quartier.value, address_hint: f.hint.value }, spot || {});
       } else {
@@ -3166,7 +3261,7 @@ function renderJoin(which) {
   ],
   el('div', { class: 'join-sec', text: 'Vous joindre' }),
   r ? field('contact', 'Nom du responsable', input('contact', { required: true, maxlength: 60, autocomplete: 'name', value: profile.name || '', placeholder: 'Ex. Awa Sawadogo' })) : null,
-  field('phone', 'Téléphone', input('phone', { type: 'tel', required: true, autocomplete: 'tel', inputmode: 'tel', placeholder: '+226 70 00 00 00', value: profile.phone || '' }), 'Winged Eats vous appelle à ce numéro.'),
+  field('phone', 'Téléphone', telInput({ id: 'phone', name: 'phone', required: true, value: profile.phone || '' }), 'Winged Eats vous appelle à ce numéro. 8 chiffres, avec ou sans +226.'),
   el('div', { class: 'join-sec' }, 'Abonnement souhaité', el('a', { class: 'join-more', href: r ? '#/abonnement/r' : '#/abonnement/l' }, 'Détail des offres')),
   plansBox,
   el('div', { class: 'hint', text: 'Rien à payer maintenant : vous en parlez avec Winged Eats à l’appel. Tarifs indicatifs pendant la phase de test.' }),
@@ -3199,8 +3294,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=14' });
-    const script = el('script', { src: 'pro.js?v=13' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=15' });
+    const script = el('script', { src: 'pro.js?v=14' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -3315,7 +3410,7 @@ function renderAccount() {
               currentUser = null;
             } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
           }
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join'].forEach((k) => store.remove(k));
+          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join', 'we_order_keys', 'we_order_cache'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
       }, 'Effacer les données de cet appareil')))),
