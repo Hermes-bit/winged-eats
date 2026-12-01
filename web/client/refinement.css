@@ -557,28 +557,55 @@ img.av { object-fit: cover; }
 .av.me .cam { position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; background: var(--red); color: #fff; font: 800 14px/20px Inter, sans-serif; text-align: center; border: 2px solid #fff; }
 
 /* ---------------------------------------------------------------------
-   Tablette (768 px et plus) : l'application s'élargit au lieu de rester une colonne de téléphone.
-   Rangées avec plus de cartes, listes en grille, menu sur deux colonnes ; barre du bas, panier et
-   fenêtres centrés à une largeur confortable.
+   Mise en page fluide : l'application occupe tout l'écran, du petit téléphone (320 px) à la grande
+   tablette (1366 px et plus). Le contenu se réorganise par paliers ; panier, compte et commandes
+   restent en colonne lisible au centre des grands écrans.
    --------------------------------------------------------------------- */
-@media (min-width: 768px) {
-  #app { max-width: min(1100px, 100%); }
-  .pad { padding-left: 28px; padding-right: 28px; }
-  .nb, .live, .toasts, .cartbar { width: min(640px, calc(100% - 48px)); }
-  .bsheet { width: min(640px, 100%); }
-  .hs { grid-auto-columns: calc((100% - 56px - 36px) / 4); padding-left: 28px; padding-right: 28px; }
-  .rc .ft { height: 150px; }
-  .vlist { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; padding-left: 28px; padding-right: 28px; }
-  .vlist .rc .ft { height: 170px; }
-  .cats { padding-left: 28px; padding-right: 28px; }
-  .hero { height: 300px; }
-  .hero > .ft, .hero > .cover { height: 300px !important; }
-  .msec { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; padding: 0 12px; }
+#app { max-width: none; box-shadow: none !important; }
+.zone-head { padding: 10px 16px 4px; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.zone-suggest b { color: var(--red2); }
+.zone-status { margin: 8px 0 4px; }
+@media (min-width: 600px) {
+  .pad { padding-left: 24px; padding-right: 24px; }
+  .chips, .cats, .hs, .vlist, .mini { padding-left: 24px; padding-right: 24px; }
+  .hs { grid-auto-columns: calc((100% - 48px - 20px) / 3); }
+  .vlist { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .vlist .rc .ft { height: 165px; }
+  .nb, .live, .toasts, .cartbar { width: min(560px, calc(100% - 32px)); }
+  .bsheet { width: min(600px, 100%); }
+  .hero { height: 260px; }
+  .hero > .ft, .hero > .cover { height: 260px !important; }
+  .msec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; padding: 0 8px; }
   .msec h3 { grid-column: 1 / -1; }
-  .trackw { height: min(66vh, 720px); }
-  .tsheet { padding-left: 28px; padding-right: 28px; }
+  .tsheet { padding-left: 24px; padding-right: 24px; }
 }
-@media (min-width: 1100px) {
-  .hs { grid-auto-columns: calc((100% - 56px - 48px) / 5); }
+@media (min-width: 900px) {
+  .pad { padding-left: 32px; padding-right: 32px; }
+  .chips, .cats, .hs, .vlist, .mini { padding-left: 32px; padding-right: 32px; }
+  .hs { grid-auto-columns: calc((100% - 64px - 30px) / 4); }
+  .rc .ft { height: 150px; }
+  .vlist { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hero { height: 320px; }
+  .hero > .ft, .hero > .cover { height: 320px !important; }
+  .trackw { height: min(66vh, 760px); }
+  .nb, .live, .toasts, .cartbar { width: min(640px, calc(100% - 48px)); }
+}
+@media (min-width: 1200px) {
+  .hs { grid-auto-columns: calc((100% - 64px - 40px) / 5); }
+  .vlist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .msec { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hero { height: 360px; }
+  .hero > .ft, .hero > .cover { height: 360px !important; }
+}
+@media (min-width: 1500px) {
+  .hs { grid-auto-columns: calc((100% - 64px - 50px) / 6); }
+  .vlist { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+/* Formulaires et suivi : colonne lisible au centre sur les grands écrans. */
+@media (min-width: 900px) {
+  body[data-view="cart"] #app > *, body[data-view="account"] #app > *, body[data-view="orders"] #app > *,
+  body[data-view="connexion"] #app > *, body[data-view="login"] #app > *, body[data-view="abonnement"] #app > *,
+  body[data-view="livreur"] #app > *, body[data-view="favorites"] #app > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+  body[data-view="order"] .tsheet { max-width: 760px; margin-left: auto; margin-right: auto; }
 }
 

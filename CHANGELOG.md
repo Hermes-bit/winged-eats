@@ -50,6 +50,19 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.11.1 · 01/12/2026
+### Modifié
+- Où livrer : on tape son quartier et l'application propose les quartiers qui correspondent (début
+  du nom d'abord, sans tenir compte des accents ; la partie tapée en gras ; Entrée choisit la première
+  suggestion). Plus de liste complète ; les derniers quartiers choisis sont proposés.
+### Corrigé
+- L'application occupe tout l'écran sur tous les téléphones et toutes les tablettes (de 320 à 1366 px
+  et plus) : rangées, listes et menu se réorganisent par paliers ; panier, compte et commandes restent
+  en colonne lisible au centre des grands écrans. Vérifié sur 9 écrans × 12 tailles, sans débordement.
+- iPhone : haut de l'accueil vide quelques secondes, puis saut de la page. Ombre de l'illustration de
+  la bannière retirée (très lente à dessiner sur iPhone) ; position de défilement gérée par
+  l'application (Safari ne la restaure plus à la réouverture).
+
 ## 0.11.0 · 01/12/2026
 ### Ajouté
 - Espace restaurateur façon application, sur téléphone et tablette : barre du haut (logo, nom,
