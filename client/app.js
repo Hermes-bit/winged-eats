@@ -1441,7 +1441,7 @@ function renderCart(alive) {
         );
       },
     }, I('loc'), 'Ma position');
-    WEMap.create(host, [drop.longitude, drop.latitude], { compact: true }).then(({ map: m, lib }) => {
+    const mountMap = () => WEMap.create(host, [drop.longitude, drop.latitude], { compact: true }).then(({ map: m, lib }) => {
       map = m;
       // La carte est créée avant d'être affichée : on la redimensionne une fois à l'écran.
       requestAnimationFrame(() => { map.resize(); map.jumpTo({ center: [drop.longitude, drop.latitude], zoom: 16 }); });
@@ -1450,7 +1450,8 @@ function renderCart(alive) {
       marker.on('dragend', () => { const p = marker.getLngLat(); saveDrop(p.lat, p.lng); });
       map.on('click', (e) => moveTo(e.lngLat.lat, e.lngLat.lng));
       onCleanup(() => map.remove());
-    }).catch(() => host.replaceChildren(el('div', { class: 'hint', style: 'padding:12px', text: 'Carte indisponible : utilisez « Ma position ».' })));
+    }).catch(() => WEMap.unavailable(host, () => { host.replaceChildren(); mountMap(); }, 'Carte lente à venir : touchez « Ma position », ou réessayez.'));
+    mountMap();
     paintDropNote();
     return el('div', { class: 'field' },
       el('div', { class: 'fl sp', style: 'align-items:center;margin-bottom:6px' }, el('label', { text: 'Point de livraison' }), gps),
@@ -1791,6 +1792,7 @@ async function createTrackMap(host, o, r) {
   let stopDrive = () => {};
   let lastLeg = null;
   let latest = o;
+  let street = { leg: null, coords: null }; // dernier trajet par les rues reçu, pour chaque étape
   const turn = (cap) => { if (marker && cap !== null && Number.isFinite(cap)) marker.setRotation(cap - 90); };
   const bounds = (points) => {
     const pts = points.filter(Boolean);
@@ -1819,8 +1821,12 @@ async function createTrackMap(host, o, r) {
       const c = order.courier;
       const serverTrail = ((c && c.trail) || []).map(([lat, lon]) => [lon, lat]);
       const pos = c && c.position ? [c.position.longitude, c.position.latitude] : null;
-      const nextRoute = order.route ? order.route.coordinates : null;
-      setLine('next', order.next_route ? order.next_route.coordinates : []);
+      // Jamais de ligne droite : sans nouveau tracé, on garde le dernier trajet par les rues de l'étape.
+      const fresh = order.route && order.route.coordinates && order.route.coordinates.length > 1 ? order.route.coordinates : null;
+      if (fresh) street = { leg: order.route.leg, coords: fresh };
+      const nextRoute = fresh || (order.route && street.leg === order.route.leg ? street.coords : null);
+      if (order.next_route && order.next_route.coordinates && order.next_route.coordinates.length > 1) setLine('next', order.next_route.coordinates);
+      else if (!order.next_route) setLine('next', []);
       if (!pos) {
         stopDrive();
         if (marker) { marker.remove(); marker = null; current = null; }
@@ -2118,10 +2124,10 @@ async function renderOrder(id, alive) {
           track = t;
           mapState = 'ready';
           t.update(latest);
-        }).catch((error) => {
+        }).catch(() => {
           if (mapState === 'closed' || !alive()) return;
           mapState = 'failed';
-          host.replaceChildren(alertBox(error.message, true));
+          WEMap.unavailable(host, () => { mapState = 'none'; host.replaceChildren(); draw(); });
         });
       } else if (track) {
         track.update(o);
@@ -3295,7 +3301,7 @@ function loadPro() {
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
     const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=15' });
-    const script = el('script', { src: 'pro.js?v=14' });
+    const script = el('script', { src: 'pro.js?v=15' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);

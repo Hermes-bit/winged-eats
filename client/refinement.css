@@ -813,3 +813,34 @@ button.badges > .ic { width: 16px; height: 16px; }
 .alert.unreach .chip { flex: none; background: #fff; color: #8F2A1F; font-weight: 800; }
 .map-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--mute); font-size: 14px; background: #F1EADF; }
 .map-off .ic { width: 28px; height: 28px; }
+
+/* Carte lente à venir : message et « Réessayer » (paiement, suivi, course du livreur) */
+.map-retry { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; text-align: center; background: #F1EADF; }
+.map-retry p { margin: 0; max-width: 300px; color: #5A463E; font: 600 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.map-retry-btn { border: 0; border-radius: 999px; padding: 10px 18px; background: #30231D; color: #fff; font: 800 14px Inter, sans-serif; cursor: pointer; }
+
+/* Transparence (« verre dépoli ») : la conversation laisse voir le suivi derrière elle ; la fiche de
+   suivi flotte sur la carte. Navigateurs sans flou : fonds presque opaques, toujours lisibles. */
+.talk-bg { background: rgba(34, 21, 15, .22); }
+.talk { background: rgba(251, 247, 241, .9); }
+.talk-head, .talk-foot { background: rgba(255, 255, 255, .92); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .talk-bg { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  .talk { background: rgba(251, 247, 241, .62); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); }
+  .talk-head, .talk-foot { background: rgba(255, 255, 255, .55); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); border-color: rgba(255, 255, 255, .5); }
+  .talk-form input { background: rgba(255, 255, 255, .7); }
+  .talk-quick button { background: rgba(255, 255, 255, .72); border-color: rgba(229, 219, 207, .8); }
+  .tm.peer { background: rgba(255, 255, 255, .88); }
+  .talk-push, .talk-offline { background: rgba(255, 241, 204, .85); }
+  .tm.call span { background: rgba(239, 232, 222, .9); }
+  .tm.call.event span { background: rgba(227, 244, 234, .92); }
+}
+/* Téléphone : la conversation monte comme une feuille, la carte et le livreur restent visibles en haut. */
+@media (max-width: 699px) {
+  .talk { height: 88dvh; border-radius: 26px 26px 0 0; overflow: hidden; box-shadow: 0 -18px 50px -20px rgba(34, 21, 15, .55); }
+  .talk-head { padding-top: 12px; }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body[data-view="order"] .tsheet { background: rgba(255, 253, 250, .86); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3); }
+}
+
