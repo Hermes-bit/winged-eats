@@ -1495,10 +1495,9 @@ const lineData = (coords) => ({ type: 'Feature', properties: {}, geometry: { typ
 
 
 // Livreur vu de dessus (logo Winged Eats), tourné vers l'est : la carte le fait pivoter dans sa direction.
-const CAR_TOP_SVG = '<svg viewBox="0 0 96 96" aria-hidden="true"><rect x="22" y="24" width="13" height="9" rx="3" fill="#30231D"/><rect x="22" y="63" width="13" height="9" rx="3" fill="#30231D"/><rect x="61" y="24" width="13" height="9" rx="3" fill="#30231D"/><rect x="61" y="63" width="13" height="9" rx="3" fill="#30231D"/><rect x="12" y="28" width="72" height="40" rx="14" fill="#D74331" stroke="#fff" stroke-width="3"/><path d="M58 33h6c4 0 6 3 6 6v18c0 3-2 6-6 6h-6z" fill="#CFE6F2" stroke="#30231D" stroke-width="1.5"/><path d="M24 35h4v26h-4c-2 0-3-2-3-4V39c0-2 1-4 3-4z" fill="#CFE6F2" stroke="#30231D" stroke-width="1.5"/><rect x="31" y="34" width="25" height="28" rx="5" fill="#30231D"/><rect x="36" y="40" width="15" height="16" rx="3" fill="#E8B654"/><circle cx="43.5" cy="48" r="4" fill="#fff"/><rect x="81" y="31" width="3" height="7" rx="1.5" fill="#E8B654"/><rect x="81" y="58" width="3" height="7" rx="1.5" fill="#E8B654"/></svg>';
+const VEHICLE_TOP = { MOTO: 'icons/livreur-moto.png', CAR: 'icons/livreur-voiture.png' };
 function vehicleTop(vehicle) {
-  if (vehicle === 'CAR') { const s = el('span', { class: 'vtop' }); s.innerHTML = CAR_TOP_SVG; return s; }
-  return el('img', { class: 'vtop', src: 'icons/livreur-moto.png', alt: '', draggable: 'false' });
+  return el('img', { class: 'vtop', src: VEHICLE_TOP[vehicle] || VEHICLE_TOP.MOTO, alt: '', draggable: 'false' });
 }
 
 // Petites distances en ville, points [lon, lat] : mètres, et cap en degrés (0 = nord, sens horaire).
@@ -1834,7 +1833,8 @@ function trackView(o, r, host, onCancel, controls) {
 }
 
 async function renderOrder(id, alive) {
-  chrome('nav', null);
+  // Écran de suivi plein écran (bouton retour en haut) : pas de barre de navigation sur la fiche.
+  chrome('nonav', null);
   const phones = store.get('we_orders', {});
   const phone = phones[id];
   if (!phone) {
