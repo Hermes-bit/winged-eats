@@ -23,6 +23,7 @@ const STATUS_LABEL = {
   ACCEPTED: ['Acceptée', 'ok'],
   PREPARING: ['En préparation', 'ok'],
   READY: ['Prête', 'ok'],
+  IN_DELIVERY: ['En livraison', 'ok'],
   DELIVERED: ['Remise', 'ok'],
   REFUSED: ['Refusée', 'bad'],
   CANCELLED: ['Annulée', 'bad'],
@@ -338,10 +339,35 @@ function showTab(key) {
 // Commandes
 // ---------------------------------------------------------------------
 
+// Commande prête : remise au comptoir (retrait), au livreur Winged Eats qui l'a prise, ou au livreur du restaurant.
+function actionsFor(o) {
+  if (o.status !== 'READY') return ACTIONS[o.status] || [];
+  if (isPickup(o)) return [['DELIVERED', HANDOVER.PICKUP, 'main', false]];
+  if (o.courier) return [['IN_DELIVERY', `Remettre à ${displayName(o.courier.name)}`, 'main', false]];
+  return [['DELIVERED', 'Remise à votre livreur', 'main', false]];
+}
+
+const VEHICLE = { MOTO: 'moto', CAR: 'voiture' };
+function courierLine(o) {
+  if (isPickup(o) || ['DELIVERED', 'REFUSED', 'CANCELLED', 'PENDING'].includes(o.status)) return null;
+  const c = o.courier;
+  if (c) {
+    return el('div', { class: 'courier-line' }, icon('bag'),
+      el('span', null, el('b', { text: `Livreur : ${displayName(c.name)}` }), ` · ${VEHICLE[c.vehicle] || ''} · `,
+        el('a', { href: `tel:${String(c.phone).replace(/[^\d+]/g, '')}`, text: prettyPhone(c.phone) }),
+        o.status === 'IN_DELIVERY' ? ' · en route vers le client' : ' · en route vers vous'));
+  }
+  if (o.searching_courier) {
+    return el('div', { class: 'courier-line searching' }, icon('bell'),
+      el('span', { text: 'Recherche d’un livreur Winged Eats… Vous pouvez aussi la confier à votre propre livreur.' }));
+  }
+  return null;
+}
+
 function orderCard(o, onChange) {
   const [label, cls] = STATUS_LABEL[o.status] || [o.status, ''];
   const pickup = isPickup(o);
-  const actions = (ACTIONS[o.status] || []).map(([next, label0, variant, needsConfirm]) => [next, next === 'DELIVERED' ? HANDOVER[pickup ? 'PICKUP' : 'DELIVERY'] : label0, variant, needsConfirm]).map(([next, text, variant, needsConfirm]) => el('button', {
+  const actions = actionsFor(o).map(([next, text, variant, needsConfirm]) => el('button', {
     class: variant === 'main' ? 'btn lg main' : 'btn lg danger', type: 'button',
     onclick: async (e) => {
       const btn = e.currentTarget;
@@ -378,6 +404,7 @@ function orderCard(o, onChange) {
         pickup
           ? el('div', null, icon('bag'), el('span', { text: 'Le client vient chercher sa commande au comptoir' }))
           : el('div', null, icon('pin'), el('span', { text: o.repere }))),
+      courierLine(o),
       o.note ? el('div', { class: 'note' }, icon('note'), el('span', { text: `Remarque : ${o.note}` })) : null,
       el('ul', { class: 'items' }, o.items.map((it) => el('li', null,
         el('span', { class: 'q', text: `${it.quantity}×` }),
@@ -422,6 +449,7 @@ function renderOrders() {
       const pending = by('PENDING');
       const cooking = by('ACCEPTED', 'PREPARING');
       const ready = by('READY');
+      const onTheWay = by('IN_DELIVERY');
       const done = by('DELIVERED', 'REFUSED', 'CANCELLED');
       const today = new Date().toDateString();
       const earned = by('DELIVERED').filter((o) => orderDate(o.created_at).toDateString() === today)
@@ -456,6 +484,7 @@ function renderOrders() {
         }),
         column('En cuisine', cooking, { reload: load }),
         column('Prêtes à remettre', ready, { reload: load }),
+        column('En livraison', onTheWay, { reload: load }),
         done.length ? el('section', null,
           el('div', { class: 'col-title' }, el('h2', { text: 'Terminées récemment' }), el('span', { class: 'n', text: String(done.length) })),
           el('div', { class: 'grid' }, doneShown.map((o) => orderCard(o, load))),
@@ -609,10 +638,39 @@ function itemModal(item, categoryId, menu) {
   };
   (item ? item.option_groups : []).forEach(addGroup);
 
+  // Photo : choisie ou prise avec le téléphone, réduite ici, envoyée après l'enregistrement du plat.
+  const photo = { blob: null, remove: false };
+  const preview = el('div', { class: 'photo-preview' });
+  const paintPreview = (src) => fill(preview, src ? el('img', { src, alt: 'Photo du plat' }) : el('span', null, icon('plus'), 'Aucune photo'));
+  paintPreview(item && item.photo_url ? `${API_SERVER}${item.photo_url}` : null);
+  const fileInput = el('input', {
+    type: 'file', accept: 'image/*', class: 'visually-hidden',
+    onchange: async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        photo.blob = await shrinkPhoto(file);
+        photo.remove = false;
+        paintPreview(URL.createObjectURL(photo.blob));
+      } catch (err) { toast(err.message, 'alert'); }
+    },
+  });
+  const photoField = el('div', { class: 'photo-field' },
+    preview,
+    el('div', { class: 'photo-actions' },
+      el('label', { class: 'btn sm ghost' }, icon('plus'), item && item.photo_url ? 'Changer la photo' : 'Ajouter une photo', fileInput),
+      item && item.photo_url ? el('button', {
+        class: 'btn sm danger', type: 'button',
+        onclick: () => { photo.blob = null; photo.remove = true; paintPreview(null); },
+      }, icon('trash'), 'Retirer') : null,
+      el('small', { text: 'Photo prise avec le téléphone ou choisie dans la galerie. Elle est réduite automatiquement.' })));
+
   formModal({
     title: item ? 'Modifier le plat' : 'Nouveau plat',
     wide: true,
     fields: [
+      photoField,
       field('Nom du plat', name),
       field('Description', description),
       el('div', { class: 'fld-row' }, field('Prix (FCFA)', price), field('Rubrique', category)),
@@ -643,24 +701,107 @@ function itemModal(item, categoryId, menu) {
         available: item ? item.available : true,
         option_groups: groups.map((g) => g.read()),
       };
-      if (item) await api(`/items/${item.id}`, { method: 'PUT', body });
-      else await api('/items', { method: 'POST', body });
+      const saved = item ? await api(`/items/${item.id}`, { method: 'PUT', body }) : await api('/items', { method: 'POST', body });
+      const itemId = item ? item.id : saved.id;
+      if (photo.blob) await uploadPhoto(itemId, photo.blob);
+      else if (photo.remove) await api(`/items/${itemId}/photo`, { method: 'DELETE' });
       toast(item ? 'Plat enregistré' : 'Plat ajouté au menu');
       renderMenu();
     },
   });
 }
 
+// « retour à 18 h 00 » / « retour demain à 9 h 00 ».
+function backAt(iso) {
+  const t = iso ? new Date(iso) : null;
+  if (!t || Number.isNaN(t.getTime())) return null;
+  const hour = t.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h ');
+  return t.toDateString() === new Date().toDateString() ? `retour à ${hour}` : `retour le ${t.toLocaleDateString('fr-FR', { weekday: 'long' })} à ${hour}`;
+}
+// Heure « HH:MM » choisie → prochaine occurrence (aujourd'hui, ou demain si elle est passée).
+function nextTimeIso(hhmm) {
+  if (!/^\d{2}:\d{2}$/.test(hhmm || '')) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
+const REASONS = ['Épuisé pour aujourd’hui', 'En cours de préparation', 'Ingrédient manquant', 'Plus servi à cette heure'];
+function unavailableModal(item) {
+  const reason = el('input', { type: 'text', maxlength: 100, placeholder: 'Ex. Épuisé, en cuisson… (facultatif)' });
+  const time = el('input', { type: 'time', step: 300 });
+  formModal({
+    title: `« ${item.name} » indisponible`,
+    intro: 'Le plat reste visible mais ne peut plus être commandé. Les clients voient la raison et l’heure de retour.',
+    fields: [
+      field('Raison', reason),
+      el('div', { class: 'reason-chips' }, REASONS.map((r) => el('button', { type: 'button', class: 'chip-btn', onclick: () => { reason.value = r; } }, r))),
+      field('De retour à', time, 'Facultatif. Le plat redevient disponible tout seul à cette heure (aujourd’hui, ou demain si l’heure est passée).'),
+    ],
+    okLabel: 'Rendre indisponible',
+    onSubmit: async () => {
+      await api(`/items/${item.id}`, { method: 'PATCH', body: { available: false, reason: reason.value.trim() || null, available_at: nextTimeIso(time.value) } });
+      toast(`${item.name} : indisponible`, 'check');
+      renderMenu();
+    },
+  });
+}
+
+// Photo choisie ou prise avec le téléphone : réduite (900 px, JPEG) pour rester légère en 3G.
+async function shrinkPhoto(file, max = 900) {
+  if (!file || !/^image\//.test(file.type)) throw new Error('Choisissez une image (photo du plat).');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Image illisible : essayez une autre photo.'));
+      i.src = url;
+    });
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.7, 0.55]) {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (blob && blob.size <= 550 * 1024) return blob;
+    }
+    throw new Error('Photo trop lourde : choisissez-en une autre.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function uploadPhoto(itemId, blob) {
+  let res;
+  try {
+    res = await fetch(`${API_SERVER}/api/partner/items/${itemId}/photo`, {
+      method: 'PUT', headers: { 'Content-Type': blob.type, Authorization: `Bearer ${sessionStorage.getItem(KEY)}` }, body: blob,
+    });
+  } catch { throw new Error('Plat enregistré, mais la photo n’a pas pu être envoyée. Vérifiez votre réseau.'); }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(`Plat enregistré, mais photo refusée : ${data.error || 'réessayez'}`);
+  }
+}
+
+const thumb = (item) => (item.photo_url
+  ? el('img', { class: 'thumb', src: `${API_SERVER}${item.photo_url}`, alt: '', loading: 'lazy' })
+  : el('div', { class: 'thumb empty', 'aria-hidden': 'true' }, icon('plus')));
+
 function availabilitySwitch(item) {
   const sw = el('button', {
     class: 'tgl', type: 'button', role: 'switch', 'aria-checked': String(item.available),
     'aria-label': `${item.name} : ${item.available ? 'disponible' : 'en rupture'}`,
-  }, el('span', { class: 't', text: item.available ? 'Disponible' : 'En rupture' }), el('span', { class: 'track' }));
+  }, el('span', { class: 't', text: item.available ? 'Disponible' : 'Indisponible' }), el('span', { class: 'track' }));
+  // Disponible → fenêtre (raison, heure de retour) ; indisponible → remis disponible tout de suite.
   sw.addEventListener('click', async () => {
+    if (item.available) { unavailableModal(item); return; }
     sw.disabled = true;
     try {
-      await api(`/items/${item.id}`, { method: 'PATCH', body: { available: !item.available } });
-      toast(!item.available ? `${item.name} : de nouveau disponible` : `${item.name} : en rupture`, 'check');
+      await api(`/items/${item.id}`, { method: 'PATCH', body: { available: true } });
+      toast(`${item.name} : de nouveau disponible`, 'check');
       renderMenu();
     } catch (err) {
       toast(err.message, 'alert');
@@ -692,8 +833,11 @@ function categorySection(cat, menu) {
         el('button', { class: 'icon-btn sm', type: 'button', 'aria-label': `Retirer ${cat.name}`, title: 'Retirer', onclick: remove }, icon('trash')))),
     cat.items.map((item) => {
       const choices = item.option_groups.length ? ` · ${item.option_groups.map((g) => g.name).join(', ')}` : '';
+      const off = !item.available ? ['Indisponible', item.unavailable_reason, backAt(item.available_at)].filter(Boolean).join(' · ') : null;
       return el('div', { class: item.available ? 'row' : 'row out' },
+        thumb(item),
         el('div', { class: 'grow' }, el('b', { text: item.name }), el('small', { text: `${fmt(item.price)}${choices}` }),
+          off ? el('small', { class: 'off', text: off }) : null,
           item.description ? el('small', { class: 'desc', text: item.description }) : null),
         el('button', { class: 'btn sm ghost', type: 'button', onclick: () => itemModal(item, cat.id, menu) }, icon('edit'), 'Modifier'),
         availabilitySwitch(item));

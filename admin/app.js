@@ -343,6 +343,63 @@ $('#partner-form').onsubmit = async (event) => {
   finally { button.disabled = false; }
 };
 
+// ---------------------------------------------------------------------
+// Livreurs
+// ---------------------------------------------------------------------
+
+function showCourierCode(name, code) {
+  const box = $('#new-courier-code');
+  box.replaceChildren(
+    element('p', `Code de connexion de « ${name} » :`),
+    element('b', code, 'code'),
+    element('p', 'Notez-le et remettez-le au livreur : il ne sera plus affiché. Il se connecte sur la page « Espace livreur » (/courier/).', 'small'));
+  box.hidden = false;
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function loadCouriers() {
+  try {
+    const data = await request('/admin/couriers');
+    const list = $('#couriers-list');
+    if (!data.couriers.length) { list.replaceChildren(element('p', 'Aucun livreur pour le moment.', 'small')); return; }
+    list.replaceChildren(...data.couriers.map((c) => {
+      const row = element('div', null, 'partner-row');
+      const status = c.active_order ? [`En course · commande n°${c.active_order}`, 'warn'] : c.online ? ['En ligne', 'ok'] : ['Hors ligne', 'bad'];
+      const info = element('div', null, 'grow');
+      info.append(element('b', c.name),
+        element('p', [c.vehicle === 'CAR' ? 'Voiture' : 'Moto', c.phone, `${c.delivered} livraison${c.delivered > 1 ? 's' : ''}`, ago(c.last_seen_at)].join(' · '), 'small'));
+      const reset = element('button', 'Nouveau code', 'secondary');
+      reset.type = 'button';
+      reset.onclick = async () => {
+        if (!window.confirm(`Créer un nouveau code pour « ${c.name} » ? L’ancien code ne fonctionnera plus.`)) return;
+        reset.disabled = true;
+        try { const r = await request(`/admin/couriers/${c.id}/code`, { method: 'POST' }); showCourierCode(r.name, r.courier_code); }
+        catch (error) { message(error.message); }
+        finally { reset.disabled = false; }
+      };
+      row.append(info, element('span', status[0], `badge ${status[1]}`), reset);
+      return row;
+    }));
+  } catch (error) { message(error.message); }
+}
+
+$('#courier-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const f = form.elements;
+  const button = form.querySelector('button[type=submit]');
+  $('#courier-error').textContent = '';
+  button.disabled = true;
+  try {
+    const created = await request('/admin/couriers', { method: 'POST', body: { name: f.name.value, phone: f.phone.value, vehicle: f.vehicle.value } });
+    form.reset();
+    $('#courier-form-box').open = false;
+    showCourierCode(created.name, created.courier_code);
+    loadCouriers();
+  } catch (error) { $('#courier-error').textContent = error.message; }
+  finally { button.disabled = false; }
+};
+
 $('#login-form').onsubmit = async (event) => {
   event.preventDefault();
   const button = event.currentTarget.querySelector('button');
@@ -355,7 +412,7 @@ $('#login-form').onsubmit = async (event) => {
     $('#login').hidden = true;
     $('#dashboard').hidden = false;
     $('#logout').hidden = false;
-    await Promise.all([loadSummary(), loadPartners()]);
+    await Promise.all([loadSummary(), loadPartners(), loadCouriers()]);
   } catch (error) { message(error.message); }
   finally { button.disabled = false; }
 };

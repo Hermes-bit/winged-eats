@@ -229,6 +229,23 @@
   .opt-row input[type=text] { flex: 1; }
   .opt-row input[type=number] { width: 86px; }
   .opt-row .plus-f, .opt-row .cur { color: var(--muted); font-weight: 700; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .thumb { width: 56px; height: 56px; flex: none; border-radius: 12px; object-fit: cover; background: var(--surface-2); }
+  .thumb.empty { display: grid; place-items: center; color: var(--muted); }
+  .row small.off { display: block; color: var(--red-600); font-weight: 700; }
+  .photo-field { display: flex; gap: 14px; align-items: center; margin-top: 10px; }
+  .photo-preview { width: 112px; height: 112px; flex: none; border-radius: 16px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); font-size: 13px; font-weight: 700; text-align: center; }
+  .photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+  .photo-preview span { display: grid; place-items: center; gap: 4px; }
+  .photo-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .photo-actions label.btn { cursor: pointer; }
+  .photo-actions small { color: var(--muted); font-size: 12.5px; }
+  .reason-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip-btn { border: 0; border-radius: 999px; padding: 7px 12px; background: var(--surface-2); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .chip-btn:hover { background: var(--gold-50); }
+  .courier-line { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--green-50); color: var(--green-900); font-size: 14px; }
+  .courier-line a { color: inherit; font-weight: 700; }
+  .courier-line.searching { background: var(--gold-50); color: #5C4200; }
   .presence-note { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--green-50); color: var(--green-900); font-size: 14px; }
   .presence-note svg.i { color: var(--green-700); flex: none; margin-top: 1px; }
   .presence-note.warn { background: var(--gold-50); color: #5C4200; }
