@@ -141,6 +141,10 @@ const PARTNER_CAT_KEY = {
 };
 // Photo d'un plat envoyée par le restaurant (posée sur l'illustration, qui reste visible si elle échoue).
 const photoSrc = (url) => (url ? `${API_SERVER}${url}` : null);
+// Logo du restaurant (envoyé par le restaurateur) dans un rond ; rien s'il n'en a pas.
+const restoLogo = (r, cls = 'rlogo') => (r && r.logo_url
+  ? el('img', { class: cls, src: photoSrc(r.logo_url), alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() })
+  : null);
 const dishPhoto = (item) => (item && item.photo_url
   ? el('img', { class: 'ph', src: photoSrc(item.photo_url), alt: '', loading: 'lazy', decoding: 'async', onerror: (e) => e.currentTarget.remove() })
   : null);
@@ -596,7 +600,7 @@ function partnerCard(r, onFavoriteChange = null) {
     : r.delivery_fee <= 400 ? [`Livraison ${fmtF(r.delivery_fee)}`, 'g'] : null;
   const name = displayName(r.name);
   return el('article', { class: out ? 'rc dim' : 'rc' },
-    F(restoKey(r), null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange)),
+    F(restoKey(r), null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange), restoLogo(r)),
     el('div', { class: 't ell', text: name }),
     el('div', { class: 'm ell' }, openPill(r.is_open), ` ${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}`),
     el('div', { class: 'm ell' }, modesText(r), isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
@@ -1153,7 +1157,7 @@ async function renderRestaurant(id, alive) {
   const tabs = menu.categories.map((c, i) => el('button', { class: i === 0 ? 'chip on' : 'chip', type: 'button', 'data-t': `c${c.id}`, onclick: () => document.getElementById(`c${c.id}`).scrollIntoView({ behavior: scrollBehavior() }) }, c.name));
   cartBarSlot = el('div');
   setView(
-    el('div', { class: 'hero' }, F(restoKey(menu), 220),
+    el('div', { class: 'hero' }, F(restoKey(menu), 220), restoLogo(menu, 'rlogo big'),
       el('div', { class: 'acts' }, el('button', { class: 'circ w', type: 'button', 'aria-label': 'Retour', onclick: () => goBack('#/') }, I('back')), favBtn(id, 'circ w'))),
     el('div', { class: 'pad restaurant-intro' },
       el('h1', { class: 'rname', style: 'margin-bottom:0' }, name, isDemo(menu.name) ? el('span', { class: 'soonp', style: 'font-size:12px', text: ' · Démo' }) : null),
@@ -1579,7 +1583,7 @@ function drive(marker, path, ms, onStep) {
 }
 
 // Partagé avec l'espace livreur (pro.js) : mêmes calculs sur les rues, même logo.
-window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing };
+window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing, icon: I };
 
 // Épingle nommée (restaurant, domicile) : le rond est centré sur le point, le nom s'affiche dessous.
 const trackPin = (cls, icon, label) => el('div', { class: `tpin ${cls}` }, el('span', { class: 'tdot' }, I(icon)), label ? el('span', { class: 'tlbl', text: label }) : null);
@@ -1783,7 +1787,9 @@ function courierCard(o) {
     const seen = c.position && c.position.at ? Math.round((Date.now() - Date.parse(`${c.position.at.replace(' ', 'T')}Z`)) / 1000) : null;
     const fresh = seen === null ? 'position en attente' : seen < 60 ? 'position en direct' : `position d’il y a ${Math.round(seen / 60)} min`;
     return el('div', { class: 'tcard courier-card' },
-      el('div', { class: 'tav' }, vehicleTop(c.vehicle)),
+      el('div', { class: 'tav' }, c.photo_url
+        ? el('img', { class: 'vphoto', src: photoSrc(c.photo_url), alt: `Photo de ${displayName(c.name)}`, onerror: (e) => e.currentTarget.replaceWith(vehicleTop(c.vehicle)) })
+        : vehicleTop(c.vehicle)),
       el('div', { class: 'who' }, el('b', { text: displayName(c.name) }), el('span', { text: `${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
       c.phone ? el('button', { class: 'tcontact', type: 'button', onclick: () => contactSheet(c) }, 'Contacter') : null);
   }
@@ -1814,7 +1820,7 @@ function trackView(o, r, host, onCancel, controls) {
         el('span', { 'data-phrase': '', class: 'm', text: `Commande n°${o.id} · ${trackPhrase(o)}` })),
       !failed && o.status !== 'DELIVERED' ? el('div', { class: 'code' }, pick ? 'Code à présenter au comptoir : ' : 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
       el('div', { class: 'fl', style: 'gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' },
-        el('div', { class: 'av', text: initials(r.name) }),
+        o.restaurant && o.restaurant.logo_url ? el('img', { class: 'av', src: photoSrc(o.restaurant.logo_url), alt: '' }) : el('div', { class: 'av', text: initials(r.name) }),
         el('div', { style: 'flex:1' }, el('div', { class: 't', text: displayName(r.name) }), el('div', { class: 'm', text: pick ? `Commande n°${o.id} · à emporter` : `Commande n°${o.id} · livraison` })),
         pick && hasPoint(r) ? el('a', { class: 'chip', href: directionsUrl(r.latitude, r.longitude), target: '_blank', rel: 'noopener noreferrer' }, 'Itinéraire') : null),
       el('div', { class: 't', style: 'margin:16px 0 4px' }, 'Détail'),
@@ -2915,8 +2921,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=7' });
-    const script = el('script', { src: 'pro.js?v=6' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=9' });
+    const script = el('script', { src: 'pro.js?v=8' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -2945,6 +2951,46 @@ async function renderPro(kind, alive) {
   }
 }
 
+// Photo du client (facultative) : recadrée en carré de 256 px et gardée sur ce téléphone seulement.
+function readSquarePhoto(file, size = 256) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.naturalWidth, img.naturalHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      canvas.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible')); };
+    img.src = url;
+  });
+}
+function clientAvatar(ini) {
+  const photo = store.get('we_avatar', null);
+  const pick = el('input', {
+    type: 'file', accept: 'image/*', hidden: true,
+    onchange: async (e) => {
+      const file = e.currentTarget.files && e.currentTarget.files[0];
+      if (!file) return;
+      try { store.set('we_avatar', await readSquarePhoto(file)); toast('Photo enregistrée sur ce téléphone'); renderAccount(); }
+      catch { toast('Cette image ne peut pas être lue', 'info'); }
+    },
+  });
+  const open = () => openSheet((close) => [
+    el('div', { class: 'grab' }), el('h2', { text: 'Votre photo' }),
+    el('p', { class: 'm', text: 'Facultative. Elle reste sur ce téléphone : elle n’est envoyée à personne.' }),
+    el('button', { class: 'btn', type: 'button', onclick: () => { close(); pick.click(); } }, photo ? 'Changer la photo' : 'Choisir une photo'),
+    photo ? el('button', { class: 'btn lt', type: 'button', style: 'margin-top:8px;color:var(--red2)', onclick: () => { close(); store.remove('we_avatar'); renderAccount(); } }, 'Retirer la photo') : null,
+    el('button', { class: 'btn lt', type: 'button', style: 'margin-top:8px', onclick: close }, 'Fermer'),
+  ], { label: 'Votre photo' });
+  return [el('button', { class: 'av me', type: 'button', 'aria-label': photo ? 'Changer votre photo' : 'Ajouter votre photo', onclick: open },
+    photo ? el('img', { src: photo, alt: '' }) : (ini || I('user')), el('span', { class: 'cam', 'aria-hidden': 'true' }, '+')), pick];
+}
+
 function renderAccount() {
   chrome('nav', 'account');
   const profile = store.get('we_profile', {});
@@ -2955,7 +3001,7 @@ function renderAccount() {
     el('div', { class: 'pad fl sp', style: 'padding-top:calc(20px + env(safe-area-inset-top))' },
       el('div', null, el('div', { style: 'font:800 24px Inter,sans-serif;letter-spacing:-.02em', text: profile.name || 'Bienvenue' }),
         el('div', { class: 'm', text: currentUser?.email || profile.phone || 'Restaurants et favoris' })),
-      el('div', { class: 'av', style: 'width:56px;height:56px;font-size:18px' }, ini || I('user'))),
+      clientAvatar(ini)),
     el('div', { class: 'list', style: 'margin-top:6px' },
       currentUser
         ? row('user', 'Se déconnecter', currentUser.email, async () => {
@@ -2989,7 +3035,7 @@ function renderAccount() {
               currentUser = null;
             } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
           }
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen'].forEach((k) => store.remove(k));
+          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
       }, 'Effacer les données de cet appareil')))),
