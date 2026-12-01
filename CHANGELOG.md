@@ -50,6 +50,28 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.13.0 · 01/12/2026
+### Ajouté
+- Inscriptions depuis l'application : « Inscrire mon restaurant » et « Devenir livreur ». Formulaire
+  court (restaurant : nom, cuisine, ville, quartier, repère, position facultative prise sur place,
+  responsable, téléphone ; livreur : nom, ville, quartier, moto ou voiture, pièces, téléphone),
+  abonnement souhaité, consentement à être appelé.
+- Suivi de la candidature dans l'espace pro : en cours d'examen (avec « Retirer ma candidature »),
+  acceptée, ou non retenue avec son motif. Acceptée : le code de connexion arrive une seule fois sur le
+  téléphone du candidat, qui ouvre directement son espace. Le code n'est jamais enregistré en clair.
+- Administration : panneau « Candidatures » (en attente, acceptées, refusées) ; acceptation avec la
+  position du restaurant, la catégorie, l'abonnement et le badge « Vérifié » ; refus avec motif.
+- Badges montrés aux clients : « Vérifié » et abonnement (Essentiel, Pro, Premium pour les
+  restaurants ; Standard, Pro pour les livreurs), sur la page et la carte du restaurant, sur la carte
+  du livreur pendant le suivi, avec une explication en touchant les badges. Réglables dans l'admin
+  sur chaque compte ; visibles dans l'onglet Restaurant et le profil du livreur.
+- Comptes de démonstration : Chez Maman Rose vérifié Premium, Le Baobab vérifié Pro, Issa vérifié
+  Pro, Awa vérifiée Standard.
+### Modifié
+- Base de données : colonnes `verified` et `plan` (restaurants, livreurs) et table `applications`,
+  ajoutées automatiquement aux bases existantes.
+- Page Abonnements : bouton « Inscrire mon restaurant » ou « Devenir livreur ».
+
 ## 0.12.1 · 01/12/2026
 ### Modifié
 - « Bons plans à moins de 3 000 F » : chaque plat est une vraie carte (grande image du plat, nom,

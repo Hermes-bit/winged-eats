@@ -17,6 +17,7 @@ const { distanceKm } = require('./geo');
 const { partnerPresent } = require('./catalog');
 const { normalizePhone, getOrderRow, COURIER_STATUSES } = require('./orders');
 const photos = require('./profile-photos');
+const { badgesOf } = require('./badges');
 
 const VEHICLES = ['MOTO', 'CAR'];
 const OPEN_FOR_COURIER = ['ACCEPTED', 'PREPARING', 'READY'];
@@ -65,12 +66,15 @@ const isOnline = (c) => c.is_online === 1 && partnerPresent(c.last_seen_at);
 
 // `codeSecret` : les comptes de test (démo) montrent leur code fixe, tant qu'il fonctionne.
 function listCouriers(db, { codeSecret = null } = {}) {
-  return db.prepare(`SELECT c.id, c.name, c.phone, c.vehicle, c.is_online, c.last_seen_at, c.created_at, c.code_hash,
+  return db.prepare(`SELECT c.id, c.name, c.phone, c.vehicle, c.is_online, c.last_seen_at, c.created_at, c.code_hash, c.verified, c.plan,
       (SELECT o.id FROM orders o WHERE o.courier_id = c.id AND o.status IN (${placeholders(COURIER_STATUSES)}) ORDER BY o.id DESC LIMIT 1) AS active_order,
-      (SELECT COUNT(*) FROM orders o WHERE o.courier_id = c.id AND o.status = 'DELIVERED') AS delivered
+      (SELECT COUNT(*) FROM orders o WHERE o.courier_id = c.id AND o.status = 'DELIVERED') AS delivered,
+      (SELECT CASE WHEN a.code_given_at IS NULL THEN 'waiting' ELSE 'given' END FROM applications a
+        WHERE a.kind = 'COURIER' AND a.account_id = c.id) AS signup
     FROM couriers c ORDER BY c.name`).all(...COURIER_STATUSES)
-    .map(({ is_online: online, code_hash: hash, ...c }) => ({
+    .map(({ is_online: online, code_hash: hash, verified, plan, ...c }) => ({
       ...c,
+      badges: badgesOf({ verified, plan }),
       online: isOnline({ is_online: online, last_seen_at: c.last_seen_at }),
       test_code: testCode(codeSecret, 'courier', c.name, hash),
     }));
@@ -141,6 +145,7 @@ function profile(db, courier) {
     name: courier.name,
     phone: courier.phone,
     vehicle: courier.vehicle,
+    badges: badgesOf(courier),
     stats: earnings(db, courier.id),
     photo_url: photos.photoUrl(db, photos.KINDS.COURIER, courier.id),
     is_online: courier.is_online === 1,

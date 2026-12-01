@@ -7,6 +7,8 @@ const { publicCategories } = require('../services/categories');
 const { isPublic } = require('./places');
 const partners = require('../services/partners');
 const couriers = require('../services/couriers');
+const applications = require('../services/applications');
+const badges = require('../services/badges');
 
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const EMPTY_DECISION = { status: null, category: null, quartier: null, photos_hidden: false, note: null };
@@ -78,7 +80,13 @@ function createAdminRouter(places, curation) {
     res.status(201).json(partners.createPartner(req.db, req.body));
   });
   router.post('/partners/:id/code', (req, res) => {
-    res.json(partners.resetPartnerCode(req.db, Number(req.params.id)));
+    const reset = partners.resetPartnerCode(req.db, Number(req.params.id));
+    applications.markCodeGiven(req.db, 'RESTAURANT', reset.id);
+    res.json(reset);
+  });
+  // Badges : { verified, plan } (abonnement ESSENTIEL, PRO, PREMIUM ou null).
+  router.patch('/partners/:id/badges', (req, res) => {
+    res.json(badges.setBadges(req.db, 'RESTAURANT', Number(req.params.id), req.body));
   });
 
   // Livreurs : comptes créés par l'administrateur, code de connexion montré une fois.
@@ -89,7 +97,24 @@ function createAdminRouter(places, curation) {
     res.status(201).json(couriers.createCourier(req.db, req.body));
   });
   router.post('/couriers/:id/code', (req, res) => {
-    res.json(couriers.resetCourierCode(req.db, Number(req.params.id)));
+    const reset = couriers.resetCourierCode(req.db, Number(req.params.id));
+    applications.markCodeGiven(req.db, 'COURIER', reset.id);
+    res.json(reset);
+  });
+  // Badges : { verified, plan } (abonnement STANDARD, PRO ou null).
+  router.patch('/couriers/:id/badges', (req, res) => {
+    res.json(badges.setBadges(req.db, 'COURIER', Number(req.params.id), req.body));
+  });
+
+  // Candidatures envoyées depuis l'application : à accepter (le compte est créé) ou à refuser.
+  router.get('/applications', (req, res) => {
+    res.json({ ...applications.listApplications(req.db, req.query.status), categories: partners.PARTNER_CATEGORIES, plans: badges.PLANS });
+  });
+  router.post('/applications/:id/approve', (req, res) => {
+    res.json(applications.approve(req.db, Number(req.params.id), req.body));
+  });
+  router.post('/applications/:id/reject', (req, res) => {
+    res.json(applications.reject(req.db, Number(req.params.id), req.body));
   });
 
   return router;

@@ -8,8 +8,14 @@ Dans les deux cas, le paiement se fait en espèces et un code à 4 chiffres conf
 
 Chaque restaurant affiche un indicateur **Ouvert / Fermé**. « Ouvert » prouve qu'il peut recevoir la commande : son interrupteur est sur Ouvert **et** son espace restaurateur a été actif dans les 15 dernières minutes (`PARTNER_PRESENCE_MINUTES`). Sinon il apparaît fermé et on ne peut pas y commander : aucune commande ne reste sans personne pour la voir.
 
+## Inscriptions et badges
+- **Inscription depuis l'application** : « Inscrire mon restaurant » et « Devenir livreur » (Compte → Mon restaurant, ou Livrer avec Winged Eats, ou la page Abonnements). Le candidat remplit un court formulaire ; son téléphone garde un jeton secret pour suivre la réponse (le serveur n'en garde que l'empreinte).
+- **Validation** dans l'admin, panneau « Candidatures » : l'administrateur appelle le candidat, vérifie ses pièces, puis accepte (pour un restaurant, il indique sa position si le candidat ne l'a pas envoyée depuis le restaurant) ou refuse avec un motif facultatif.
+- **Code de connexion** : à la visite suivante du candidat, son application reçoit son code, **une seule fois** (créé à ce moment-là, jamais enregistré en clair) et ouvre son espace. S'il a changé de téléphone : « Nouveau code » dans l'admin.
+- **Badges** montrés aux clients : « Vérifié » (pièces contrôlées) et l'abonnement — Essentiel, Pro ou Premium pour un restaurant ; Standard ou Pro pour un livreur. Tant que le paiement mobile n'existe pas, l'administrateur les attribue (case « Vérifié » et liste d'abonnement sur chaque compte). Ils apparaissent sur la page et la carte du restaurant, sur la carte du livreur pendant le suivi, et dans les espaces pro.
+
 ## Restaurants partenaires
-1. L'administrateur crée le compte du restaurant dans http://localhost:3000/admin/ (« Ajouter un restaurant partenaire » : nom, catégorie, quartier, repère, position, horaires, modes). Un code de connexion s'affiche **une seule fois** ; « Nouveau code » en crée un autre si besoin (l'ancien cesse de fonctionner).
+1. Le restaurant s'inscrit depuis l'application (voir plus haut), ou l'administrateur crée son compte dans http://localhost:3000/admin/ (« Ajouter un restaurant partenaire » : nom, catégorie, quartier, repère, position, horaires, modes). Un code de connexion s'affiche **une seule fois** ; « Nouveau code » en crée un autre si besoin (l'ancien cesse de fonctionner).
 2. Le restaurateur se connecte avec ce code dans l'application : **Compte → Mon restaurant**. Dans l'onglet **Mon menu**, il ajoute ses rubriques et ses plats : nom, description, prix en FCFA et choix proposés au client (accompagnement obligatoire, suppléments payants…). Il peut modifier, mettre en rupture ou retirer un plat.
 3. Il ouvre son restaurant avec l'interrupteur et garde la page ouverte (l'écran reste allumé sur les navigateurs qui le permettent) : les commandes arrivent dans l'onglet Commandes.
 
@@ -18,7 +24,7 @@ Un plat ou une rubrique retiré est caché mais conservé, car d'anciennes comma
 Chaque plat peut avoir une **photo** (prise avec le téléphone ou choisie dans la galerie, réduite automatiquement à moins de 550 Ko). Un plat peut être rendu **indisponible** avec une raison (« Épuisé », « En cuisson »…) et une heure de retour : les clients voient « Indisponible · En cuisson · retour à 18 h 00 », et le plat redevient disponible tout seul à cette heure.
 
 ## Livreurs et suivi en direct
-1. L'administrateur crée le compte du livreur (nom, téléphone, moto ou voiture) dans l'admin : un code s'affiche une seule fois.
+1. Le livreur s'inscrit depuis l'application (« Devenir livreur »), ou l'administrateur crée son compte (nom, téléphone, moto ou voiture) dans l'admin : un code s'affiche une seule fois.
 2. Le livreur se connecte dans l'application (**Compte → Livrer avec Winged Eats**), se met **en ligne** et partage sa position GPS. Il voit les livraisons acceptées par un restaurant à moins de 8 km, avec son gain, et en accepte une (une seule course à la fois ; si deux livreurs acceptent en même temps, un seul l'obtient).
 3. Le client voit « Recherche d'un livreur… », puis le livreur trouvé, son téléphone, et **sa moto ou sa voiture se déplacer sur la carte**, avec le trajet parcouru et le reste du chemin (vers le restaurant, puis vers son domicile).
 4. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
@@ -32,7 +38,7 @@ Les restaurants de Google Maps qui ne sont pas encore partenaires sont affichés
 
 Pharmacies de garde et mobilité sont prévues après validation du module restaurants.
 
-Écrans en **démonstration**, clairement signalés : paiement Orange Money et Moov Money, vérification par SMS, application livreur, abonnements.
+Écrans en **démonstration**, clairement signalés : paiement Orange Money et Moov Money, vérification par SMS, paiement des abonnements (les offres et les badges existent ; l'administrateur les attribue).
 
 ## Prérequis
 - Node.js 22.13 ou plus récent (version testée : 24.14.0).
@@ -114,7 +120,8 @@ Sans `ADMIN_PASSWORD` (cas du serveur en ligne), l'administration est fermée et
 ## Limites actuelles
 - Paiement en espèces uniquement.
 - Frais de livraison calculés à vol d'oiseau ; le trajet et l'heure d'arrivée suivent les rues (OSRM, données OpenStreetMap).
-- Restaurateurs et livreurs : connexion par code, compte créé par l'administrateur ; pas encore d'inscription en libre-service.
+- Restaurateurs et livreurs : connexion par code. Inscription depuis l'application, validée par l'administrateur ; abonnements attribués par l'administrateur (pas encore de paiement).
+- Sur l'offre gratuite de Render, les candidatures disparaissent aussi à chaque redémarrage du serveur : l'application du candidat le signale et propose de la renvoyer.
 - Paiement dans l'application (Orange Money, Moov Money) : nécessite un contrat avec un agrégateur de paiement (CinetPay, Ligdicash…).
 - Clients : connexion par e-mail (Supabase) ; la connexion par téléphone +226 et SMS reste à faire.
 

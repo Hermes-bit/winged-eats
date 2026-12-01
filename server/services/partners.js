@@ -6,6 +6,7 @@
 const { ApiError } = require('../errors');
 const { hashCode, randomCode, testCode } = require('../seed');
 const { partnerPresent } = require('./catalog');
+const { badgesOf } = require('./badges');
 
 // Catégories proposées (les mêmes libellés que l'application client sait illustrer).
 const PARTNER_CATEGORIES = ['Maquis', 'Grillades', 'Cuisine africaine', 'Fast-food', 'Pizza', 'Chawarma', 'Asiatique', 'Européenne', 'Café', 'Boulangerie', 'Desserts'];
@@ -56,10 +57,14 @@ function validatePartner(body) {
 function listPartners(db, { codeSecret = null } = {}) {
   return db.prepare(`SELECT r.id, r.name, r.category, r.quartier, r.address_hint, r.latitude, r.longitude, r.opening_hours,
       r.prep_minutes, r.is_open, r.delivery_enabled, r.pickup_enabled, r.last_seen_at, r.created_at, r.partner_code_hash, r.always_open,
+      r.verified, r.plan,
       (SELECT COUNT(*) FROM menu_items i WHERE i.restaurant_id = r.id AND i.archived = 0) AS dishes,
-      (SELECT COUNT(*) FROM orders o WHERE o.restaurant_id = r.id) AS orders
-    FROM restaurants r ORDER BY r.name`).all().map(({ partner_code_hash: hash, ...r }) => ({
+      (SELECT COUNT(*) FROM orders o WHERE o.restaurant_id = r.id) AS orders,
+      (SELECT CASE WHEN a.code_given_at IS NULL THEN 'waiting' ELSE 'given' END FROM applications a
+        WHERE a.kind = 'RESTAURANT' AND a.account_id = r.id) AS signup
+    FROM restaurants r ORDER BY r.name`).all().map(({ partner_code_hash: hash, verified, plan, ...r }) => ({
     ...r,
+    badges: badgesOf({ verified, plan }),
     test_code: testCode(codeSecret, 'restaurant', r.name, hash),
     always_open: r.always_open === 1,
     is_open: r.is_open === 1,
@@ -99,4 +104,4 @@ function resetPartnerCode(db, id) {
   return { id: row.id, name: row.name, partner_code: code };
 }
 
-module.exports = { listPartners, createPartner, resetPartnerCode, validatePartner, PARTNER_CATEGORIES };
+module.exports = { listPartners, createPartner, resetPartnerCode, validatePartner, text, PARTNER_CATEGORIES, BOUNDS };

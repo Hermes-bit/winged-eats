@@ -12,6 +12,7 @@ const { createCuration } = require('./services/curation');
 const { createNotifier } = require('./services/notify');
 const { createRouting } = require('./services/routing');
 const { createAdminRouter } = require('./routes/admin');
+const { createApplicationsRouter } = require('./routes/applications');
 const config = require('./config');
 
 // Site publié sur GitHub Pages : il appelle ce serveur depuis un autre domaine.
@@ -53,6 +54,7 @@ function createApp(db, options = {}) {
   app.use('/api/partner', partnerRoutes);
   app.use('/api/courier', courierRoutes);
   app.use('/api/admin', createAdminRouter(places, curation));
+  app.use('/api/applications', createApplicationsRouter());
   app.use('/api', createPlacesRouter(places, options.google || config.GOOGLE, curation));
   app.use('/api', publicRoutes);
 

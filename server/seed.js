@@ -41,6 +41,9 @@ const DEMO_RESTAURANTS = [
     opening_hours: '24h/24',
     always_open: true,
     prep_minutes: 20,
+    // Badges montrés aux clients : vérifié, abonnement Premium.
+    verified: true,
+    plan: 'PREMIUM',
     menu: [
       {
         category: 'Grillades',
@@ -90,6 +93,8 @@ const DEMO_RESTAURANTS = [
     longitude: -1.5040,
     opening_hours: '11h - 22h30',
     prep_minutes: 25,
+    verified: true,
+    plan: 'PRO',
     menu: [
       {
         category: 'Plats du jour',
@@ -157,10 +162,10 @@ function seedDemoData(db, { codeSecret = null } = {}) {
       const code = demoCode(codeSecret, 'restaurant', r.name);
       const info = db
         .prepare(`INSERT INTO restaurants
-          (name, category, quartier, address_hint, latitude, longitude, opening_hours, prep_minutes, always_open, partner_code_hash)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          (name, category, quartier, address_hint, latitude, longitude, opening_hours, prep_minutes, always_open, verified, plan, partner_code_hash)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(r.name, r.category, r.quartier, r.address_hint, r.latitude, r.longitude,
-          r.opening_hours, r.prep_minutes, r.always_open ? 1 : 0, hashCode(code));
+          r.opening_hours, r.prep_minutes, r.always_open ? 1 : 0, r.verified ? 1 : 0, r.plan || null, hashCode(code));
       const restaurantId = Number(info.lastInsertRowid);
 
       for (const [ci, cat] of r.menu.entries()) {
@@ -213,16 +218,16 @@ function applyDemoSettings(db, { codeSecret = null } = {}) {
 
 // Livreurs de démonstration (un à moto, une en voiture), créés si aucun livreur n'existe.
 const DEMO_COURIERS = [
-  { name: 'Issa (démo)', phone: '+22670000101', vehicle: 'MOTO' },
-  { name: 'Awa (démo)', phone: '+22670000102', vehicle: 'CAR' },
+  { name: 'Issa (démo)', phone: '+22670000101', vehicle: 'MOTO', verified: true, plan: 'PRO' },
+  { name: 'Awa (démo)', phone: '+22670000102', vehicle: 'CAR', verified: true, plan: 'STANDARD' },
 ];
 function seedDemoCouriers(db, { codeSecret = null } = {}) {
   const { count } = db.prepare('SELECT COUNT(*) AS count FROM couriers').get();
   if (count > 0) return [];
   return DEMO_COURIERS.map((c) => {
     const code = demoCode(codeSecret, 'courier', c.name);
-    const id = Number(db.prepare('INSERT INTO couriers (name, phone, vehicle, code_hash) VALUES (?, ?, ?, ?)')
-      .run(c.name, c.phone, c.vehicle, hashCode(code)).lastInsertRowid);
+    const id = Number(db.prepare('INSERT INTO couriers (name, phone, vehicle, verified, plan, code_hash) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(c.name, c.phone, c.vehicle, c.verified ? 1 : 0, c.plan || null, hashCode(code)).lastInsertRowid);
     return { id, name: c.name, vehicle: c.vehicle, courier_code: code };
   });
 }

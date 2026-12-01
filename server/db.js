@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS restaurants (
   -- Restaurant de test ouvert 24h/24 : commandable même sans restaurateur connecté
   -- (son interrupteur Ouvert/Fermé reste respecté). Réservé aux comptes de démonstration.
   always_open INTEGER NOT NULL DEFAULT 0,
+  -- Badges montrés aux clients : « Vérifié » (pièces contrôlées par Winged Eats) et abonnement.
+  verified INTEGER NOT NULL DEFAULT 0,
+  plan TEXT CHECK (plan IN ('ESSENTIEL', 'PRO', 'PREMIUM')),
   partner_code_hash TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -81,6 +84,9 @@ CREATE TABLE IF NOT EXISTS couriers (
   name TEXT NOT NULL,
   phone TEXT NOT NULL,
   vehicle TEXT NOT NULL CHECK (vehicle IN ('MOTO', 'CAR')),
+  -- Badges montrés aux clients : « Vérifié » (identité et permis contrôlés) et abonnement.
+  verified INTEGER NOT NULL DEFAULT 0,
+  plan TEXT CHECK (plan IN ('STANDARD', 'PRO')),
   code_hash TEXT NOT NULL UNIQUE,
   is_online INTEGER NOT NULL DEFAULT 0,
   -- Dernière position GPS envoyée par l'espace livreur.
@@ -91,6 +97,35 @@ CREATE TABLE IF NOT EXISTS couriers (
   last_seen_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Inscriptions envoyées depuis l'application (« Inscrire mon restaurant », « Devenir livreur »).
+-- Le téléphone du candidat garde un jeton secret pour suivre la réponse ; le serveur n'en garde que
+-- l'empreinte. Acceptée : le compte est créé (account_id) et son code est remis une seule fois au
+-- téléphone du candidat (code_given_at). Le code n'est jamais enregistré en clair.
+CREATE TABLE IF NOT EXISTS applications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK (kind IN ('RESTAURANT', 'COURIER')),
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  name TEXT NOT NULL,
+  contact_name TEXT,
+  phone TEXT NOT NULL,
+  city TEXT NOT NULL CHECK (city IN ('ouaga', 'bobo')),
+  quartier TEXT,
+  address_hint TEXT,
+  category TEXT,
+  vehicle TEXT CHECK (vehicle IN ('MOTO', 'CAR')),
+  latitude REAL,
+  longitude REAL,
+  plan TEXT,
+  message TEXT,
+  token_hash TEXT NOT NULL UNIQUE,
+  account_id INTEGER,
+  reason TEXT,
+  code_given_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_applications_status ON applications(status, id);
 
 -- Trajet du livreur pendant une course : affiché au client sur la carte de suivi.
 CREATE TABLE IF NOT EXISTS courier_positions (
@@ -207,6 +242,12 @@ function migrate(db) {
   if (!restaurants.has('pickup_enabled')) db.exec('ALTER TABLE restaurants ADD COLUMN pickup_enabled INTEGER NOT NULL DEFAULT 1');
   if (!restaurants.has('last_seen_at')) db.exec('ALTER TABLE restaurants ADD COLUMN last_seen_at TEXT');
   if (!restaurants.has('always_open')) db.exec('ALTER TABLE restaurants ADD COLUMN always_open INTEGER NOT NULL DEFAULT 0');
+  // Badges (0.13.0).
+  if (!restaurants.has('verified')) db.exec('ALTER TABLE restaurants ADD COLUMN verified INTEGER NOT NULL DEFAULT 0');
+  if (!restaurants.has('plan')) db.exec("ALTER TABLE restaurants ADD COLUMN plan TEXT CHECK (plan IN ('ESSENTIEL', 'PRO', 'PREMIUM'))");
+  const riders = columns('couriers');
+  if (!riders.has('verified')) db.exec('ALTER TABLE couriers ADD COLUMN verified INTEGER NOT NULL DEFAULT 0');
+  if (!riders.has('plan')) db.exec("ALTER TABLE couriers ADD COLUMN plan TEXT CHECK (plan IN ('STANDARD', 'PRO'))");
   if (!columns('menu_categories').has('archived')) db.exec('ALTER TABLE menu_categories ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
   if (!columns('menu_items').has('archived')) db.exec('ALTER TABLE menu_items ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
   const items = columns('menu_items');

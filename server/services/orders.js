@@ -6,6 +6,7 @@ const { distanceKm, deliveryFee } = require('./geo');
 const { ApiError } = require('../errors');
 const { isReceiving, isItemAvailable } = require('./catalog');
 const photos = require('./profile-photos');
+const { badgesOf } = require('./badges');
 
 // Commande prête (READY) :
 // - retrait : remise au client au comptoir → DELIVERED ;
@@ -55,10 +56,10 @@ function requireCoordinates(body) {
 // Livreur Winged Eats affecté : identité, véhicule, position en direct et (pour le client) trajet parcouru.
 function courierInfo(db, row, { trail = false } = {}) {
   if (!row.courier_id) return null;
-  const c = db.prepare('SELECT name, phone, vehicle, latitude, longitude, heading, position_at FROM couriers WHERE id = ?').get(row.courier_id);
+  const c = db.prepare('SELECT name, phone, vehicle, verified, plan, latitude, longitude, heading, position_at FROM couriers WHERE id = ?').get(row.courier_id);
   if (!c) return null;
   const info = {
-    name: c.name, phone: c.phone, vehicle: c.vehicle, assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null,
+    name: c.name, phone: c.phone, vehicle: c.vehicle, badges: badgesOf(c), assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null,
     // Photo du livreur : le client la voit avec sa commande (pour le reconnaître à la remise).
     photo_url: photos.photoUrl(db, photos.KINDS.COURIER, row.courier_id),
   };
