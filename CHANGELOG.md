@@ -59,6 +59,9 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 - L'application occupe tout l'écran sur tous les téléphones et toutes les tablettes (de 320 à 1366 px
   et plus) : rangées, listes et menu se réorganisent par paliers ; panier, compte et commandes restent
   en colonne lisible au centre des grands écrans. Vérifié sur 9 écrans × 12 tailles, sans débordement.
+- Tablette, espaces restaurateur et livreur : la barre latérale passait par-dessus la barre du haut
+  (logo et nom coupés sur iPad). Elle se place maintenant sous la barre du haut, quelle que soit sa
+  hauteur (zone de l'heure sur iPad, rotation de l'écran) ; colonne blanche jusqu'en bas de l'écran.
 - iPhone : haut de l'accueil vide quelques secondes, puis saut de la page. Ombre de l'illustration de
   la bannière retirée (très lente à dessiner sur iPhone) ; position de défilement gérée par
   l'application (Safari ne la restaure plus à la réouverture).

@@ -422,13 +422,15 @@ body.pro-mode #app { max-width: none; background: transparent; box-shadow: none;
 @media (min-width: 768px) {
   .pro-c .cx { display: grid; grid-template-columns: 104px 1fr; grid-template-rows: auto 1fr; }
   .pro-c .cx-top { grid-column: 1 / -1; padding-left: 24px; padding-right: 24px; }
-  .pro-c .cx-tabs { position: sticky; top: 66px; grid-column: 1; grid-row: 2; align-self: start; flex-direction: column; justify-content: flex-start; gap: 8px; height: calc(100dvh - 66px); border-top: 0; border-right: 1px solid var(--line); padding: 14px 10px; }
+  .pro-c .cx-tabs { position: sticky; top: var(--cx-head, 66px); z-index: 15; grid-column: 1; grid-row: 2; align-self: start; flex-direction: column; justify-content: flex-start; gap: 8px; height: calc(100dvh - var(--cx-head, 66px)); border-top: 0; border-right: 0; background: none; padding: 14px 10px; }
+  .pro-c .cx-top { z-index: 30; }
+  .pro-c .cx { background: linear-gradient(90deg, #fff 0 103px, var(--line) 103px 104px, var(--bg) 104px); }
   .pro-c .cx-tabs button { flex: none; padding: 12px 0; }
   .pro-c .cx-body { grid-column: 2; grid-row: 2; padding: 24px; max-width: 980px; }
   .pro-c .cx.running .cx-body { padding: 0; }
   .pro-c .cx-offers { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
   .pro-c .cx-offers .cx-card { margin: 0; }
-  .pro-c .cx-run { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; height: calc(100dvh - 66px); }
+  .pro-c .cx-run { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; height: calc(100dvh - var(--cx-head, 66px)); }
   .pro-c .cx-run .cx-map { order: 2; height: 100%; min-height: 0; }
   .pro-c .cx-run .cx-sheet { order: 1; margin: 0; border-radius: 0; overflow: auto; box-shadow: none; border-right: 1px solid var(--line); }
   .pro-c .cx-sheet .grab { display: none; }
@@ -477,7 +479,9 @@ body.pro-mode #app { max-width: none; background: transparent; box-shadow: none;
 @media (min-width: 768px) {
   .pro-r .rx { display: grid; grid-template-columns: 104px 1fr; grid-template-rows: auto 1fr; }
   .pro-r .rx-top { grid-column: 1 / -1; }
-  .pro-r .rx-tabs { position: sticky; top: 72px; grid-column: 1; grid-row: 2; align-self: start; flex-direction: column; justify-content: flex-start; gap: 8px; height: calc(100dvh - 72px); border-top: 0; border-right: 1px solid var(--line); padding: 14px 10px; }
+  .pro-r .rx-tabs { position: sticky; top: var(--rx-head, 72px); z-index: 15; grid-column: 1; grid-row: 2; align-self: start; flex-direction: column; justify-content: flex-start; gap: 8px; height: calc(100dvh - var(--rx-head, 72px)); border-top: 0; border-right: 0; background: none; padding: 14px 10px; }
+  .pro-r .rx-top { z-index: 30; }
+  .pro-r .rx { background: linear-gradient(90deg, #fff 0 103px, var(--line) 103px 104px, transparent 104px); }
   .pro-r .rx-tabs button { flex: none; padding: 12px 0; max-width: none; }
   .pro-r .rx-main { grid-column: 2; grid-row: 2; width: 100%; padding: 8px 24px 32px; }
   .pro-r .rx-cover { height: 240px; }
@@ -494,4 +498,6 @@ body.pro-mode #app { max-width: none; background: transparent; box-shadow: none;
 .pro-r .rx-link { border: 0; background: none; color: var(--pri2); font: inherit; font-weight: 700; padding: 6px 0; cursor: pointer; }
 .pro-r .rx-top .topbar-row { width: 100%; box-sizing: border-box; }
 .pro-r .rx-top .who { flex: 1 1 auto; }
+/* Espaces pro : fond uni jusqu'en bas de l'écran (iPad, barre d'outils de Safari repliée). */
+body.pro-mode { background: #FBF3E8; }
 
