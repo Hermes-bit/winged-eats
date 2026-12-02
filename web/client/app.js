@@ -3644,8 +3644,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=18' });
-    const script = el('script', { src: 'pro.js?v=18' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=19' });
+    const script = el('script', { src: 'pro.js?v=19' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -3748,34 +3748,109 @@ function renderAccount() {
         : joinSaved().RESTAURANT ? 'Candidature envoyée · voir la réponse' : 'Se connecter, ou inscrire votre restaurant', () => { location.hash = '#/pro/restaurant'; }),
       row('moto', 'Livrer avec Winged Eats', hasProCode('we_courier_code') ? 'Connecté · courses près de vous'
         : joinSaved().COURIER ? 'Candidature envoyée · voir la réponse' : 'Se connecter, ou devenir livreur', () => { location.hash = '#/pro/livreur'; }),
-      row('help', 'Aide', null, () => infoSheet('Aide', HELP)),
-      row('gear', 'Paramètres', 'Confidentialité, données, à propos', () => infoSheet('Paramètres', PRIVACY, el('button', {
-        class: 'btn lt', type: 'button', style: 'margin-top:14px;color:var(--red2)',
-        onclick: async () => {
-          if (!(await confirmSheet({ title: 'Effacer les données ?', text: 'Adresse, panier, favoris et liste de commandes seront supprimés de cet appareil.', ok: 'Tout effacer' }))) return;
-          if (currentUser && window.WEAuth) {
-            try {
-              const { error } = await window.WEAuth.signOut({ scope: 'local' });
-              if (error) { toast(authMessage(error), 'info'); return; }
-              currentUser = null;
-            } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
-          }
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join', 'we_order_keys', 'we_order_cache', 'we_rate_asked', 'we_rate_later'].forEach((k) => store.remove(k));
-          cache.clear(); closeAllSheets(); location.hash = '#/'; route();
-        },
-      }, 'Effacer les données de cet appareil')))),
+      el('div', { class: 'pro-section', text: 'Aide et informations' }),
+      INFO_ROWS.map(([slug, ic, title, sub]) => row(ic, title, sub, () => { location.hash = `#/infos/${slug}`; }))),
     el('div', { class: 'fl', style: 'justify-content:center;gap:8px;margin:24px 0 8px' }, logo(28), el('b', { class: 'unb', text: 'Winged Eats' })),
     el('p', { class: 'm', style: 'text-align:center', text: `Ouagadougou · Bobo-Dioulasso · version ${appConfig.version || 'test'}` }));
 }
-const HELP = [
-  ['Puis-je commander ?', 'Oui, chez les restaurants partenaires (badge « Livraison » ou « À emporter »). Les autres établissements, affichés depuis Google Maps, ne sont pas encore partenaires : vous pouvez les appeler depuis leur fiche.'],
-  ['Livraison ou à emporter ?', 'En livraison, un livreur vous apporte la commande (frais selon la distance ; vous placez votre point de livraison sur la carte). À emporter, vous passez la récupérer au restaurant, sans frais de livraison. Dans les deux cas, un code à 4 chiffres confirme la remise.'],
-  ['Comment retrouver un restaurant ?', 'Utilisez la recherche, la carte ou vos favoris.'],
+// ---------------------------------------------------------------------
+// Aide et informations : aide, compte, communication, confidentialité, accessibilité, conditions,
+// à propos, entreprise. Les textes sont dans legal.js, chargé à la demande (#/infos/…).
+// ---------------------------------------------------------------------
+const INFO_ROWS = [
+  ['aide', 'help', 'Aide', 'Commander, suivre, payer, régler un problème'],
+  ['compte', 'user', 'Gérer le compte Winged Eats', 'Vos informations, effacer vos données'],
+  ['communication', 'bell', 'Communication', 'Notifications, messages et appels'],
+  ['confidentialite', 'lock', 'Confidentialité', 'Vos données et vos droits'],
+  ['accessibilite', 'eye', 'Accessibilité', 'Une application utilisable par tous'],
+  ['conditions', 'doc', 'Conditions d’utilisation', 'Règles pour les clients et les partenaires'],
+  ['a-propos', 'info', 'À propos', 'Winged Eats, version, crédits'],
+  ['entreprise', 'store', 'Informations sur l’entreprise', 'Mentions légales'],
 ];
-const PRIVACY = [
-  ['Sur cet appareil', 'Adresse, panier, favoris, recherches, liste de vos commandes et préférence de bienvenue. La session de connexion est conservée sur cet appareil jusqu’à la déconnexion.'],
-  ['Restaurants de la ville', 'Les favoris Google conservent uniquement leur identifiant sur cet appareil ; noms, notes, horaires et photos sont chargés en direct.'],
-];
+// Effacer les données de ce téléphone (côté client ; les espaces pro gardent leur code).
+async function clearDeviceData() {
+  if (!(await confirmSheet({ title: 'Effacer les données ?', text: 'Adresse, panier, favoris, liste de commandes, photo et préférences seront supprimés de ce téléphone.', ok: 'Tout effacer' }))) return;
+  if (currentUser && window.WEAuth) {
+    try {
+      const { error } = await window.WEAuth.signOut({ scope: 'local' });
+      if (error) { toast(authMessage(error), 'info'); return; }
+      currentUser = null;
+    } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
+  }
+  ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join', 'we_order_keys', 'we_order_cache', 'we_rate_asked', 'we_rate_later', 'we_celebrated'].forEach((k) => store.remove(k));
+  // Conversations du client avec ses livreurs (messages vus, en attente, notifications).
+  try { Object.keys(localStorage).filter((k) => k.startsWith('we_talk_') && k.includes('_api_orders_')).forEach((k) => localStorage.removeItem(k)); } catch { /* navigation privée */ }
+  cache.clear(); closeAllSheets(); location.hash = '#/'; route();
+}
+let legalLoading = null;
+function loadLegal() {
+  if (window.WELegal) return Promise.resolve(window.WELegal);
+  if (legalLoading) return legalLoading;
+  legalLoading = new Promise((resolve, reject) => {
+    const script = el('script', { src: 'legal.js?v=1' });
+    script.onload = () => resolve(window.WELegal);
+    script.onerror = () => { legalLoading = null; script.remove(); reject(new Error('Page indisponible : vérifiez votre connexion puis réessayez.')); };
+    document.head.append(script);
+  });
+  return legalLoading;
+}
+// {contact}, {societe}, {version} dans les textes ; ce qui manque encore s'affiche « à compléter ».
+function legalText(lg, text) {
+  const c = lg.COMPANY;
+  const todo = (t) => el('span', { class: 'todo', text: t });
+  return String(text).split(/(\{contact\}|\{societe\}|\{version\})/).map((part) => {
+    if (part === '{contact}') {
+      const bits = [c.email ? el('a', { href: `mailto:${c.email}`, text: c.email }) : null, c.phone ? el('a', { href: `tel:${String(c.phone).replace(/[^0-9+]/g, '')}`, text: c.phone }) : null].filter(Boolean);
+      return ['l’assistance Winged Eats (', bits.length ? bits.flatMap((x, i) => (i ? [' · ', x] : [x])) : todo('coordonnées à compléter'), ')'];
+    }
+    if (part === '{societe}') return c.name || ['la société qui édite Winged Eats (', todo('raison sociale à compléter'), ')'];
+    if (part === '{version}') return `Version ${appConfig.version || 'test'}`;
+    return part;
+  });
+}
+function legalAction(name) {
+  if (name === 'clear-device') return el('button', { class: 'btn lt legal-btn', type: 'button', onclick: clearDeviceData }, 'Effacer les données de ce téléphone');
+  if (name === 'notifications') {
+    const p = 'Notification' in window ? Notification.permission : 'unsupported';
+    const text = { granted: 'autorisées', denied: 'refusées (à réautoriser dans les réglages)', default: 'pas encore demandées', unsupported: 'non disponibles sur ce navigateur' }[p] || p;
+    return el('p', { class: 'legal-state' }, I('bell'), el('span', { text: `Sur ce téléphone : notifications ${text}.` }));
+  }
+  if (name === 'motion') {
+    return el('p', { class: 'legal-state' }, I('info'), el('span', { text: calm() ? 'Sur ce téléphone : animations réduites (réglage du téléphone).' : 'Sur ce téléphone : animations normales. Pour les réduire, activez « Réduire les animations » dans les réglages d’accessibilité du téléphone.' }));
+  }
+  return null;
+}
+async function renderInfos(slug, alive) {
+  chrome('nonav');
+  const head = (title, back) => topbar(title, { back });
+  setView(head('Aide et informations', '#/account'), el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:140px;margin-top:20px' })));
+  let lg;
+  try { lg = await loadLegal(); } catch (e) {
+    if (!alive()) return;
+    return setView(head('Aide et informations', '#/account'), el('div', { class: 'pad' }, alertBox(e.message), el('button', { class: 'btn', type: 'button', style: 'margin-top:12px', onclick: () => route() }, 'Réessayer')));
+  }
+  if (!alive()) return;
+  const page = slug && lg.PAGES.find((x) => x.slug === slug);
+  if (!page) {
+    return setView(head('Aide et informations', '#/account'),
+      el('div', { class: 'list legal-index' }, INFO_ROWS.map(([s, ic, title, sub]) => el('button', { type: 'button', onclick: () => { location.hash = `#/infos/${s}`; } },
+        I(ic), el('span', { class: 'grow' }, title, el('br'), el('span', { class: 'm', text: sub })), I('right')))));
+  }
+  const T = (t) => legalText(lg, t);
+  setView(head(page.title, '#/infos'),
+    el('article', { class: 'pad legal' },
+      el('p', { class: 'legal-date', text: `Mise à jour : ${lg.UPDATED}` }),
+      page.intro ? el('p', { class: 'legal-intro' }, T(page.intro)) : null,
+      page.sections.map((s) => el('section', null,
+        el('h2', { text: s.h }),
+        (s.p || []).map((x) => el('p', null, T(x))),
+        s.list ? el('ul', null, s.list.map((x) => el('li', null, T(x)))) : null,
+        s.qa ? el('dl', { class: 'legal-qa' }, s.qa.map(([q, a]) => [el('dt', null, T(q)), el('dd', null, T(a))])) : null,
+        s.fields ? el('dl', { class: 'legal-fields' }, s.fields.map(([label, key]) => [el('dt', { text: label }), el('dd', null, lg.COMPANY[key] || el('span', { class: 'todo', text: 'à compléter' }))])) : null,
+        (s.note || []).map((x) => el('p', null, T(x))),
+        s.action ? legalAction(s.action) : null)),
+      el('p', { class: 'legal-foot', text: `Winged Eats · version ${appConfig.version || 'test'}` })));
+}
 
 // ---------------------------------------------------------------------
 // Routage
@@ -3930,7 +4005,7 @@ const SPACES = {
   client: { title: null, sub: 'Mode client', icon: null },
 };
 // Abonnements et inscriptions : pages de passage, elles ne changent pas d'espace.
-const spaceOf = (a, b) => (a === 'pro' ? ({ livreur: 'courier', restaurant: 'restaurant' }[b] || null) : ['abonnement', 'inscription'].includes(a) ? null : 'client');
+const spaceOf = (a, b) => (a === 'pro' ? ({ livreur: 'courier', restaurant: 'restaurant' }[b] || null) : ['abonnement', 'inscription', 'infos'].includes(a) ? null : 'client');
 let currentSpace = null;
 let lastTap = null;
 document.addEventListener('pointerdown', (e) => { lastTap = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { capture: true, passive: true });
@@ -4005,6 +4080,7 @@ function showRoute(a, b, alive) {
   if (a === 'account') return renderAccount();
   if (a === 'pro') return renderPro(b, alive);
   if (a === 'inscription') return renderJoin(b);
+  if (a === 'infos') return renderInfos(b, alive);
   if (a === 'connexion') return renderSignIn();
   if (a === 'livreur') return renderRider();
   if (a === 'abonnement') return renderSubscription(b === 'l' ? 'l' : 'r');

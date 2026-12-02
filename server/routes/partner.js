@@ -6,6 +6,7 @@ const { getRestaurantMenu, partnerPresent } = require('../services/catalog');
 const orders = require('../services/orders');
 const menu = require('../services/menu');
 const photos = require('../services/profile-photos');
+const history = require('../services/history');
 const { PARTNER_PRESENCE_MINUTES } = require('../config');
 const { ApiError } = require('../errors');
 
@@ -54,6 +55,14 @@ router.get('/menu', (req, res) => {
 
 router.get('/orders', (req, res) => {
   res.json(orders.listPartnerOrders(req.db, req.restaurant.id));
+});
+
+// Historique des commandes terminées et bilans (jour, semaine, mois, année, depuis le début).
+router.get('/history', (req, res) => {
+  res.json(history.history(req.db, 'restaurant', req.restaurant.id, req.query));
+});
+router.get('/stats', (req, res) => {
+  res.json(history.stats(req.db, 'restaurant', req.restaurant.id, req.query));
 });
 
 router.post('/orders/:id/status', (req, res) => {

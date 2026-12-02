@@ -77,6 +77,31 @@ body.bare #app { padding-bottom: 0; }
 @keyframes sv-in { to { clip-path: circle(var(--r) at var(--x) var(--y)); } }
 @keyframes sv-content { from { opacity: 0; transform: translateY(10px) scale(.82); } }
 @keyframes sv-ripple { from { width: calc(var(--sv-ic) * 1.5); height: calc(var(--sv-ic) * 1.5); opacity: 0; } 15% { opacity: .8; } to { width: calc(var(--sv-ic) * 3.6); height: calc(var(--sv-ic) * 3.6); opacity: 0; } }
+/* Aide et informations : pages de texte lisibles (colonne étroite, titres, questions-réponses). */
+.legal { max-width: 720px; margin: 0 auto; padding-bottom: 40px; color: var(--ink); font-size: 15px; line-height: 1.6; }
+.legal .legal-date { margin: 6px 0 0; color: var(--mute); font-size: 13px; }
+.legal .legal-intro { margin: 12px 0 0; font-size: 16px; }
+.legal section { margin-top: 26px; }
+.legal h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; letter-spacing: -.01em; line-height: 1.3; }
+.legal p { margin: 8px 0 0; }
+.legal ul { margin: 8px 0 0; padding-left: 20px; }
+.legal li { margin-top: 6px; }
+.legal li::marker { color: var(--red); }
+.legal .legal-qa { margin: 0; }
+.legal .legal-qa dt { margin-top: 14px; font-weight: 700; }
+.legal .legal-qa dd { margin: 4px 0 0; color: #4A3F38; }
+.legal .legal-fields { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 0; margin: 8px 0 0; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.legal .legal-fields dt, .legal .legal-fields dd { margin: 0; padding: 11px 14px; border-top: 1px solid var(--line); }
+.legal .legal-fields dt:first-of-type, .legal .legal-fields dd:first-of-type { border-top: 0; }
+.legal .legal-fields dt { color: var(--mute); font-size: 14px; }
+.legal .legal-fields dd { font-weight: 600; }
+.legal .todo { display: inline-block; padding: 0 8px; border-radius: 999px; background: #FFF3D6; color: #8A5A00; font-size: 13px; font-weight: 700; line-height: 1.6; }
+.legal .legal-state { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: #F4ECE4; }
+.legal .legal-state .ic { flex: none; margin-top: 3px; }
+.legal .legal-btn { margin-top: 12px; color: var(--red2); }
+.legal .legal-foot { margin-top: 32px; color: var(--mute); font-size: 13px; text-align: center; }
+.legal a { color: var(--red2); font-weight: 600; }
+.legal-index { max-width: 720px; margin: 12px auto 0; }
 /* Mouvements de l'application (désactivés si le téléphone demande moins d'animations). */
 /* Passage d'une page à l'autre (View Transitions) : la barre du bas reste en place. */
 .nb { view-transition-name: tabbar; }

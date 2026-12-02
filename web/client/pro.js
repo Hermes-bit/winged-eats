@@ -45,6 +45,179 @@
   const pushOn = (flag) => { try { return localStorage.getItem(flag) === '1' && 'Notification' in window && Notification.permission === 'granted'; } catch { return false; } };
 
   // ===================================================================
+  // Bilans et historique (restaurateur et livreur)
+  // ===================================================================
+  // Bilans par jour (14 derniers jours), par semaine (12), par mois (12) ou par année (toutes) : une seule
+  // mesure à la fois dans les barres (le montant, ou le nombre de commandes), les totaux de la période
+  // affichée et depuis le début ; on remonte dans le temps avec ‹. Sous les barres, les commandes passées
+  // de la période (ou de la barre touchée), page par page.
+  const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const GROUPS = [['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année']];
+  const dayOf = (s) => new Date(`${String(s).slice(0, 10)}T00:00:00Z`);
+  const shortDay = (s) => { const d = dayOf(s); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+  const longDay = (s) => { const d = dayOf(s); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+  // Date et heure d'une commande (la base est en UTC, l'heure de Ouagadougou).
+  const whenOf = (s) => { const d = new Date(String(s).replace(' ', 'T') + 'Z'); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} · ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  function periodName(p, group) {
+    const d = dayOf(p.start);
+    if (group === 'day') return longDay(p.start);
+    if (group === 'week') return `Semaine du ${shortDay(p.start)} au ${shortDay(p.end)}`;
+    if (group === 'month') return `${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+    return `Année ${p.key}`;
+  }
+  function tickName(p, group) {
+    const d = dayOf(p.start);
+    if (group === 'day') return String(d.getUTCDate());
+    if (group === 'week') return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
+    if (group === 'month') return MONTHS[d.getUTCMonth()].replace('.', '');
+    return p.key;
+  }
+  function windowName(data) {
+    const a = data.periods[0];
+    const b = data.periods[data.periods.length - 1];
+    if (data.group === 'year') return a.key === b.key ? `Année ${a.key}` : `${a.key} – ${b.key}`;
+    if (data.group === 'month') { const x = dayOf(a.start); const y = dayOf(b.start); return `${MONTHS[x.getUTCMonth()]} ${x.getUTCFullYear()} – ${MONTHS[y.getUTCMonth()]} ${y.getUTCFullYear()}`; }
+    return `${shortDay(a.start)} – ${longDay(b.end)}`;
+  }
+  // Haut de l'échelle : un nombre rond (1, 2, 2,5 ou 5 × 10ⁿ) au-dessus de la plus grande barre.
+  function niceMax(v) {
+    if (!(v > 0)) return 1;
+    const p = 10 ** Math.floor(Math.log10(v));
+    return [1, 2, 2.5, 5, 10].map((m) => m * p).find((x) => x >= v);
+  }
+  function mk(tag, props = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat(Infinity)) if (c !== null && c !== undefined && c !== false) node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    return node;
+  }
+  // put(élément, …enfants) : défini plus bas (candidatures), partagé.
+
+  // api(chemin) : requête de l'espace (restaurateur ou livreur). measures : [{ key, label, format }]
+  // (la première est affichée d'abord). tiles(totaux) : [[libellé, valeur], …]. row(commande) : une ligne
+  // de l'historique. Renvoie l'élément, avec refresh() pour le recharger.
+  function statsPanel({ api, title, measures, tiles, row, allTime, listTitle, empty }) {
+    const state = { group: 'day', offset: 0, measure: measures[0].key, picked: null, data: null, list: [], next: null, seq: 0 };
+    const head = mk('div', { class: 'stx-head' });
+    const nav = mk('div', { class: 'stx-nav' });
+    const tilesBox = mk('div', { class: 'stx-tiles' });
+    const switchBox = mk('div', { class: 'stx-measure', role: 'group', 'aria-label': 'Mesure affichée' });
+    const chart = mk('div', { class: 'stx-chart' });
+    const since = mk('p', { class: 'stx-since' });
+    const listHead = mk('div', { class: 'stx-list-head' });
+    const listBox = mk('ul', { class: 'stx-list' });
+    const more = mk('div', { class: 'stx-more' });
+    const root = mk('section', { class: 'stx', 'aria-label': title },
+      mk('h2', { class: 'stx-title', text: title }), head, nav, tilesBox, switchBox, chart, since, listHead, listBox, more);
+
+    function paintHead() {
+      put(head, mk('div', { class: 'stx-groups', role: 'group', 'aria-label': 'Période' }, GROUPS.map(([g, label]) => mk('button', {
+        type: 'button', class: state.group === g ? 'on' : '', 'aria-pressed': String(state.group === g),
+        onclick: () => { if (state.group !== g) { state.group = g; state.offset = 0; state.picked = null; load(); } },
+      }, label))));
+      put(switchBox, measures.map((m) => mk('button', {
+        type: 'button', class: state.measure === m.key ? 'on' : '', 'aria-pressed': String(state.measure === m.key),
+        onclick: () => { state.measure = m.key; paintHead(); paintChart(); },
+      }, m.label)));
+    }
+    function paintNav() {
+      const d = state.data;
+      if (!d || d.group === 'year') { put(nav); return; }
+      put(nav,
+        mk('button', { type: 'button', class: 'stx-arrow', 'aria-label': 'Période précédente', disabled: !d.has_older, onclick: () => { state.offset += 1; state.picked = null; load(); } }, '‹'),
+        mk('span', { class: 'stx-window', text: windowName(d) }),
+        mk('button', { type: 'button', class: 'stx-arrow', 'aria-label': 'Période suivante', disabled: state.offset === 0, onclick: () => { state.offset -= 1; state.picked = null; load(); } }, '›'));
+    }
+    function paintTiles() {
+      const d = state.data;
+      const p = state.picked === null ? null : d.periods[state.picked];
+      const list = tiles(p || d.totals);
+      tilesBox.className = `stx-tiles n${list.length}`;
+      put(tilesBox, list.map(([label, value]) => mk('div', { class: 'stx-tile' }, mk('small', { text: label }), mk('b', { text: value }))));
+      put(since, allTime(d.all_time), d.first_at ? ` · depuis le ${longDay(d.first_at)}` : '');
+    }
+    function paintChart() {
+      const d = state.data;
+      if (!d) return;
+      const m = measures.find((x) => x.key === state.measure);
+      const values = d.periods.map((p) => Number(p[m.key]) || 0);
+      const top = niceMax(Math.max(...values));
+      const hot = state.picked !== null ? state.picked : values.some((v) => v > 0) ? values.indexOf(Math.max(...values)) : -1;
+      const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      put(chart,
+        mk('div', { class: 'stx-axis', 'aria-hidden': 'true' }, mk('span', { text: m.format(top) }), mk('span', { text: '0' })),
+        mk('div', { class: `stx-bars g-${d.group}${state.picked !== null ? ' picking' : ''}` },
+          d.periods.map((p, i) => {
+            const v = values[i];
+            const h = v > 0 ? Math.max(2, (v / top) * 100) : 0;
+            return mk('button', {
+              type: 'button', class: i === state.picked ? 'stx-col on' : 'stx-col',
+              'aria-pressed': String(i === state.picked), 'aria-label': `${periodName(p, d.group)} : ${m.format(v)}`,
+              onclick: () => { state.picked = state.picked === i ? null : i; paintTiles(); paintChart(); loadList(true); },
+            },
+            mk('span', { class: 'stx-slot' },
+              i === hot && v > 0 ? mk('span', { class: `stx-val${i < 2 ? ' l' : i > d.periods.length - 3 ? ' r' : ''}`, style: `bottom:${h}%`, text: m.format(v) }) : null,
+              mk('span', { class: 'stx-bar', style: `height:${h}%;${animate ? `--i:${i}` : 'animation:none'}` })),
+            mk('span', { class: 'stx-x', text: tickName(p, d.group) }));
+          })),
+        values.every((v) => v === 0) ? mk('p', { class: 'stx-empty', text: empty }) : null);
+    }
+    function paintList() {
+      const d = state.data;
+      const p = state.picked === null ? null : d.periods[state.picked];
+      put(listHead, mk('h3', { text: listTitle }), mk('span', { text: p ? periodName(p, d.group) : windowName(d) }));
+      put(listBox, state.list.length ? state.list.map(row) : mk('li', { class: 'stx-none', text: 'Aucune commande terminée sur cette période.' }));
+      put(more, state.next ? mk('button', { type: 'button', class: 'stx-more-btn', onclick: () => loadList(false) }, 'Voir plus') : null);
+    }
+    async function loadList(reset) {
+      const seq = ++state.seq;
+      const d = state.data;
+      const p = state.picked === null ? null : d.periods[state.picked];
+      const q = new URLSearchParams({ from: p ? p.start : d.from, to: p ? p.end : d.to, limit: '20' });
+      if (!reset && state.next) q.set('before', String(state.next));
+      if (reset) { state.list = []; state.next = null; put(listBox, mk('li', { class: 'stx-none', text: 'Chargement…' })); put(more); }
+      try {
+        const r = await api(`/history?${q}`);
+        if (seq !== state.seq) return;
+        state.list = reset ? r.orders : state.list.concat(r.orders);
+        state.next = r.next_before;
+        paintList();
+      } catch (err) {
+        if (seq !== state.seq) return;
+        put(listBox, mk('li', { class: 'stx-none', text: err.message }));
+      }
+    }
+    async function load() {
+      const seq = ++state.seq;
+      paintHead();
+      put(chart, mk('div', { class: 'stx-loading', text: 'Chargement du bilan…' }));
+      try {
+        const data = await api(`/stats?group=${state.group}&offset=${state.offset}`);
+        if (seq !== state.seq) return;
+        state.data = data;
+        paintNav();
+        paintTiles();
+        paintChart();
+        loadList(true);
+      } catch (err) {
+        if (seq !== state.seq) return;
+        put(chart, mk('div', { class: 'stx-loading' }, err.message, ' ', mk('button', { type: 'button', class: 'stx-more-btn', onclick: () => load() }, 'Réessayer')));
+      }
+    }
+    root.refresh = () => load();
+    paintHead();
+    load();
+    return root;
+  }
+
+  // ===================================================================
   // Candidature envoyée depuis ce téléphone (« Inscrire mon restaurant », « Devenir livreur »)
   // ===================================================================
   // Sa réponse s'affiche sur l'écran de connexion de l'espace. Acceptée : le code de connexion arrive
@@ -195,6 +368,7 @@
       edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
       trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
       info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+      chart: '<path d="M5 20v-8M11 20V5M17 20v-5M3 20h18"/>',
     };
 
     let timer = null;
@@ -508,15 +682,41 @@
         class: tab === key ? 'on' : '', type: 'button', 'aria-current': tab === key ? 'page' : null,
         onclick: () => { if (tab !== key) { tab = key; renderTabs(); showTab(key); } },
       }, ic, el('span', { text: label }), count ? el('span', { class: 'cnt', text: String(count) }) : null);
-      fill(shell.tabs, tabBtn('orders', 'Commandes', shell.pending, icon('bag')), tabBtn('menu', 'Menu', 0, icon('note')), tabBtn('restaurant', 'Restaurant', 0, AI('store')));
+      fill(shell.tabs, tabBtn('orders', 'Commandes', shell.pending, icon('bag')), tabBtn('menu', 'Menu', 0, icon('note')), tabBtn('history', 'Historique', 0, icon('chart')), tabBtn('restaurant', 'Restaurant', 0, AI('store')));
     }
 
     function showTab(key) {
       stopTimer();
       window.scrollTo({ top: 0 });
       if (key === 'menu') return renderMenu();
+      if (key === 'history') return renderHistory();
       if (key === 'restaurant') return renderRestaurantTab();
       return renderOrders();
+    }
+
+    // ---------------------------------------------------------------------
+    // Historique et bilans : commandes passées, chiffres par jour, semaine, mois, année
+    // ---------------------------------------------------------------------
+
+    const DONE_TEXT = { DELIVERED: 'Livrée', REFUSED: 'Refusée', CANCELLED: 'Annulée' };
+    function renderHistory() {
+      const n = (x) => Number(x).toLocaleString('fr-FR').replace(/\s/g, NBSP);
+      fill(shell.content, statsPanel({
+        api,
+        title: 'Historique et bilans',
+        measures: [{ key: 'revenue', label: 'Votre part', format: fmt }, { key: 'orders', label: 'Commandes', format: n }],
+        tiles: (t) => [['Votre part', fmt(t.revenue)], ['Ventes livrées', fmt(t.sales)], ['Commandes', n(t.orders)], ['Refusées ou annulées', n(t.cancelled)]],
+        allTime: (a) => `Depuis le début : ${fmt(a.revenue)} · ${n(a.orders)} commande${a.orders > 1 ? 's' : ''}`,
+        listTitle: 'Commandes passées',
+        empty: 'Aucune commande sur cette période.',
+        row: (o) => el('li', { class: 'stx-row' },
+          el('div', { class: 'grow' },
+            el('b', { text: `n°${o.id} · ${o.customer_name}` }),
+            el('small', { text: `${whenOf(o.created_at)} · ${o.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}` })),
+          el('div', { class: 'stx-amt' },
+            el('b', { text: o.net_to_restaurant ? fmt(o.net_to_restaurant) : '—' }),
+            el('span', { class: `stx-st s-${o.status}`, text: o.status === 'DELIVERED' && o.fulfillment === 'PICKUP' ? 'Retirée' : DONE_TEXT[o.status] || o.status }))),
+      }));
     }
 
     // ---------------------------------------------------------------------
@@ -1205,6 +1405,7 @@
         modesPanel(menu),
         pushCard(),
         el('div', { class: 'rx-list' },
+          row(AI('help'), 'Aide et informations', 'Aide, confidentialité, conditions d’utilisation', () => { location.hash = '#/infos'; }),
           row(AI('home'), 'Mode client', 'Voir l’application comme vos clients', () => { location.hash = '#/'; }),
           row(icon('logout'), 'Se déconnecter', 'Le code sera redemandé', async () => {
             if (await confirmModal('Se déconnecter ?', 'Les commandes ne seront plus reçues sur cet appareil.', 'Se déconnecter')) logout();
@@ -1806,7 +2007,32 @@
         el('div', { class: 'cx-stats' },
           el('div', { class: 'cx-stat' }, el('small', { text: '7 derniers jours' }), countB('week', s.week.earnings), el('span', { class: 'muted', text: courses(s.week.deliveries) })),
           el('div', { class: 'cx-stat' }, el('small', { text: 'Depuis le début' }), countB('total', s.total.earnings), el('span', { class: 'muted', text: courses(s.total.deliveries) }))),
-        el('p', { class: 'small muted', style: 'margin-top:14px', text: 'Vos gains sont les frais de livraison des courses terminées. Le client paie la commande en espèces : vous remettez la part du restaurant selon l’accord avec Winged Eats.' })));
+        el('p', { class: 'small muted', style: 'margin-top:14px', text: 'Vos gains sont les frais de livraison des courses terminées. Le client paie la commande en espèces : vous remettez la part du restaurant selon l’accord avec Winged Eats.' })),
+        gainsHistory());
+    }
+
+    // Sous les gains : bilans par jour, semaine, mois, année et courses livrées (gardés d'un affichage à
+    // l'autre, rechargés quand les gains changent).
+    let gainsPanel = null;
+    function gainsHistory() {
+      if (gainsPanel) { gainsPanel.refresh(); return gainsPanel; }
+      const n = (x) => Number(x).toLocaleString('fr-FR').replace(/\s/g, ' ');
+      const km = (x) => `${String(Math.round(Number(x) * 10) / 10).replace('.', ',')} km`;
+      gainsPanel = statsPanel({
+        api,
+        title: 'Historique et bilans',
+        measures: [{ key: 'earnings', label: 'Gains', format: fmt }, { key: 'deliveries', label: 'Livraisons', format: n }],
+        tiles: (t) => [['Gains', fmt(t.earnings)], ['Livraisons', n(t.deliveries)], ['Distance', km(t.km)]],
+        allTime: (a) => `Depuis le début : ${fmt(a.earnings)} · ${n(a.deliveries)} livraison${a.deliveries > 1 ? 's' : ''}`,
+        listTitle: 'Courses livrées',
+        empty: 'Aucune livraison sur cette période.',
+        row: (c) => el('li', { class: 'stx-row' },
+          el('div', { class: 'grow' },
+            el('b', { text: [displayName(c.restaurant.name), c.restaurant.quartier].filter(Boolean).join(' · ') }),
+            el('small', { text: `${whenOf(c.delivered_at)} · ${km(c.distance_km)} · course n°${c.id}` })),
+          el('div', { class: 'stx-amt' }, el('b', { text: fmt(c.earning) }))),
+      });
+      return gainsPanel;
     }
 
     // Photo du livreur : recadrée en carré de 512 px (JPEG), envoyée au serveur.
@@ -1868,6 +2094,7 @@
           row('bell', 'Notifications', pushOn('we_push_c') ? 'Activées sur ce téléphone' : 'Touchez pour être prévenu des courses proches', pushOn('we_push_c') ? null : (e) => activatePush(e.currentTarget)),
           row(me.badges && me.badges.plan === 'PRO' ? 'star' : 'crown', 'Abonnement',
             me.badges && me.badges.plan ? `Livreur ${T.planLabel[me.badges.plan]} · voir les offres` : 'Sans abonnement · voir les offres', () => { location.hash = '#/abonnement/l'; }),
+          row('help', 'Aide et informations', 'Aide, confidentialité, conditions d’utilisation', () => { location.hash = '#/infos'; }),
           row('home', 'Mode client', 'Commander comme client', () => { location.hash = '#/'; }),
           row('x', 'Se déconnecter', 'Le code sera redemandé', () => { if (window.confirm('Se déconnecter de l’espace livreur ?')) logout(); }))));
     }

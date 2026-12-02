@@ -8,6 +8,7 @@ const { tracking } = require('../services/tracking');
 const photos = require('../services/profile-photos');
 const { MAX_PHOTO_BYTES } = require('../services/menu');
 const { getOrderRow } = require('../services/orders');
+const history = require('../services/history');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
@@ -80,6 +81,14 @@ router.post('/deliveries/:id/unreachable', (req, res) => {
 
 router.get('/deliveries', (req, res) => {
   res.json(couriers.availableDeliveries(req.db, req.courier));
+});
+
+// Historique des courses livrées et bilans des gains (jour, semaine, mois, année, depuis le début).
+router.get('/history', (req, res) => {
+  res.json(history.history(req.db, 'courier', req.courier.id, req.query));
+});
+router.get('/stats', (req, res) => {
+  res.json(history.stats(req.db, 'courier', req.courier.id, req.query));
 });
 router.post('/deliveries/:id/accept', (req, res) => {
   res.json(couriers.acceptDelivery(req.db, req.courier, Number(req.params.id)));

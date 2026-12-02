@@ -50,6 +50,22 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.19.0 · 02/12/2026
+### Ajouté
+- Historique et bilans des partenaires :
+  - restaurateur : nouvel onglet « Historique » ; livreur : sous ses gains (onglet « Gains ») ;
+  - bilans par jour (14 derniers), semaine (12), mois (12) ou année (toutes), en remontant dans le
+    temps avec ‹ ; barres du montant (part du restaurant, gains du livreur) ou du nombre de
+    commandes ; totaux de la période et depuis le début ;
+  - commandes passées (livrées, retirées, refusées, annulées ; courses livrées pour le livreur), de
+    toute la période ou de la barre touchée, page par page, sans le numéro du client ;
+  - serveur : `GET /api/partner/history|stats` et `GET /api/courier/history|stats`.
+- Compte → « Aide et informations » (aussi depuis les espaces pro) : Aide, Gérer le compte Winged
+  Eats (dont « Effacer les données de ce téléphone »), Communication, Confidentialité, Accessibilité,
+  Conditions d’utilisation, À propos, Informations sur l’entreprise. Les coordonnées et
+  l’immatriculation de la société restent « à compléter ». Ces pages remplacent les anciennes fiches
+  « Aide » et « Paramètres ».
+
 ## 0.18.0 · 02/12/2026
 ### Ajouté
 - Une application plus vivante (tout reste immobile si le téléphone demande moins d'animations) :
