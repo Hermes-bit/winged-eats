@@ -585,3 +585,21 @@ body.pro-mode { background: #FBF3E8; }
 .pro-c .cx-sheet.is-collapsed { overflow: hidden; }
 .pro-c .cx-sheet.is-collapsed h2 { margin-bottom: 10px; }
 
+/* Mouvements des espaces pro (désactivés si le téléphone demande moins d'animations). */
+/* Livreur : nouvelle course qui monte avec un halo, passage en ligne avec une onde. */
+.pro-c .cx-offer.cx-new { animation: cx-rise .55s cubic-bezier(.2, .9, .25, 1.1) both, cx-halo 1.2s ease-out .45s 3; }
+@keyframes cx-rise { from { opacity: 0; transform: translateY(44px) scale(.97); } }
+@keyframes cx-halo { 0% { box-shadow: 0 0 0 0 rgba(232, 182, 84, .65), 0 10px 24px -14px rgba(26, 23, 20, .28); } 100% { box-shadow: 0 0 0 16px rgba(232, 182, 84, 0), 0 10px 24px -14px rgba(26, 23, 20, .28); } }
+.pro-c .cx-online.wave { animation: cx-wave 1s ease-out 2; }
+.pro-c .cx-online.wave .dot { animation: cx-dot .5s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes cx-wave { from { box-shadow: 0 0 0 0 rgba(47, 164, 99, .7); } to { box-shadow: 0 0 0 16px rgba(47, 164, 99, 0); } }
+@keyframes cx-dot { from { transform: scale(.2); } }
+/* Restaurateur : nouvelle commande qui entre, compteurs qui défilent. */
+.pro-r .ocard.is-new { animation: or-in .55s cubic-bezier(.2, .9, .25, 1.1) both, pro-r-glow 2.2s ease-in-out .55s infinite; }
+@keyframes or-in { from { opacity: 0; transform: translateY(-18px) scale(.96); } }
+.pro-r .kpi b.roll { animation: kpi-roll .5s cubic-bezier(.2, .8, .2, 1); }
+@keyframes kpi-roll { from { opacity: 0; transform: translateY(60%); } }
+@media (prefers-reduced-motion: reduce) {
+  .pro-c .cx-offer.cx-new, .pro-c .cx-online.wave, .pro-c .cx-online.wave .dot, .pro-r .kpi b.roll { animation: none; }
+  .pro-r .ocard.is-new { animation: pro-r-glow 2.2s ease-in-out infinite; }
+}
