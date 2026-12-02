@@ -7,6 +7,8 @@
 
 (function attach(global) {
   // Sonnerie et vibration quand l'application est ouverte : nouvelle commande ou nouvelle course.
+  // Téléphone réglé sur « moins d'animations » : tout s'affiche directement.
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function ring() {
     try { if (navigator.vibrate) navigator.vibrate([300, 120, 300, 120, 300]); } catch { /* pas de vibreur */ }
     try {
@@ -572,7 +574,7 @@
       const count = o.items.reduce((n, it) => n + it.quantity, 0);
       const tel = String(o.customer_phone || '').replace(/[^\d+]/g, '');
 
-      return el('article', { class: `ocard s-${o.status}`, 'aria-label': `Commande ${o.id}, ${label}` },
+      return el('article', { class: `ocard s-${o.status}`, 'data-id': String(o.id), 'aria-label': `Commande ${o.id}, ${label}` },
         el('div', { class: 'in' },
           el('div', { class: 'o-head' },
             el('div', null,
@@ -633,6 +635,23 @@
         el('span', { class: 'grow' }, el('b', { text: 'Soyez prévenu de chaque commande. ' }), 'Activez les notifications : le téléphone sonne même écran verrouillé.'), btn);
     }
 
+    // Tableau des commandes redessiné : chaque carte glisse de son ancienne place à la nouvelle (changement
+    // d'étape), une nouvelle commande entre en montant, les compteurs qui changent défilent.
+    function animateBoard(content, beforeCards, beforeKpis, wasLoaded) {
+      if (calm() || !wasLoaded) return;
+      for (const n of content.querySelectorAll('.ocard[data-id]')) {
+        const r0 = beforeCards.get(n.dataset.id);
+        if (!r0) { if (n.classList.contains('s-PENDING')) n.classList.add('is-new'); continue; }
+        const r1 = n.getBoundingClientRect();
+        const dx = r0.left - r1.left;
+        const dy = r0.top - r1.top;
+        if (Math.abs(dx) + Math.abs(dy) > 2) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+      }
+      content.querySelectorAll('.kpi b').forEach((b, i) => {
+        if (beforeKpis[i] !== undefined && beforeKpis[i] !== b.textContent) b.classList.add('roll');
+      });
+    }
+
     function renderOrders() {
       const content = shell.content;
       fill(content,
@@ -653,6 +672,9 @@
           const today = new Date().toDateString();
           const earned = by('DELIVERED').filter((o) => orderDate(o.created_at).toDateString() === today)
             .reduce((s, o) => s + o.net_to_restaurant, 0);
+          const wasLoaded = shell.loadedOnce;
+          const beforeCards = new Map([...content.querySelectorAll('.ocard[data-id]')].map((n) => [n.dataset.id, n.getBoundingClientRect()]));
+          const beforeKpis = [...content.querySelectorAll('.kpi b')].map((n) => n.textContent);
           if (shell.loadedOnce && pending.length > shell.pending) { toast('Nouvelle commande à accepter', 'bell'); ring(); }
           shell.pending = pending.length;
           shell.loadedOnce = true;
@@ -695,6 +717,7 @@
                 class: 'btn ghost block more', type: 'button',
                 onclick: () => { showAllDone = true; load(); },
               }, `Voir les ${done.length - doneShown.length} autres`) : null) : null);
+          animateBoard(content, beforeCards, beforeKpis, wasLoaded);
         } catch (err) {
           if (tab !== 'orders' || !shell) return;
           fill(content, alertBox(err.message), el('button', { class: 'btn block', type: 'button', style: 'margin-top:12px', onclick: () => load() }, icon('refresh'), 'Réessayer'));
@@ -1470,17 +1493,20 @@
     const avatar = (cls = 'cx-av') => el('span', { class: cls },
       me.photo_url ? el('img', { src: `${API_SERVER}${me.photo_url}`, alt: '' }) : T.vehicleTop(me.vehicle));
 
+    // Passage en ligne : le bouton s'allume avec une onde verte.
+    let wentOnline = false;
     async function setOnline(online, button) {
       if (button) button.disabled = true;
-      try { await api('/me', { method: 'PATCH', body: { is_online: online } }); await refresh(true); }
+      try { await api('/me', { method: 'PATCH', body: { is_online: online } }); wentOnline = online && !calm(); await refresh(true); }
       catch (err) { toast(err.message); if (button) button.disabled = false; }
     }
 
     function topBar() {
       const sw = el('button', {
-        class: me.is_online ? 'cx-online on' : 'cx-online', type: 'button', role: 'switch', 'aria-checked': String(me.is_online),
+        class: me.is_online ? (wentOnline ? 'cx-online on wave' : 'cx-online on') : 'cx-online', type: 'button', role: 'switch', 'aria-checked': String(me.is_online),
         onclick: (e) => setOnline(!me.is_online, e.currentTarget),
       }, el('span', { class: 'dot' }), el('span', { text: me.is_online ? 'En ligne' : 'Hors ligne' }));
+      wentOnline = false;
       return el('header', { class: 'cx-top' }, avatar(),
         el('div', { class: 'cx-who' }, el('b', null, displayName(me.name), me.badges && me.badges.verified ? T.seal('Livreur vérifié') : null),
           el('small', { text: `Livreur · ${VEHICLE_LABEL[me.vehicle]}${isDemo() ? ' · compte de test' : ''}` })),
@@ -1538,6 +1564,8 @@
       if (!me || me.delivery || tab !== 'courses') return;
       if (data.position_required) { fill(body, positionHelp()); return; }
       const ids = data.deliveries.map((d) => d.id);
+      // Nouvelle course : sa fiche monte, entourée d'un halo qui pulse.
+      const freshIds = new Set(offersSeen && !calm() ? ids.filter((i) => !offersSeen.has(i)) : []);
       if (offersSeen && ids.some((i) => !offersSeen.has(i))) { ring(); toast('Nouvelle course près de vous'); }
       offersSeen = new Set(ids);
       fill(body,
@@ -1546,7 +1574,7 @@
         pushNote(),
         data.deliveries.length
           ? [el('h1', { class: 'cx-h', text: `Courses disponibles · ${data.deliveries.length}` }),
-            el('div', { class: 'cx-offers' }, data.deliveries.map((d) => el('article', { class: 'cx-card cx-offer' },
+            el('div', { class: 'cx-offers' }, data.deliveries.map((d) => el('article', { class: freshIds.has(d.id) ? 'cx-card cx-offer cx-new' : 'cx-card cx-offer' },
               el('div', { class: 'cx-offer-head' },
                 el('div', { class: 'grow' }, el('b', { text: displayName(d.restaurant.name) }),
                   el('div', { class: 'small muted', text: [d.restaurant.quartier, d.restaurant.address_hint].filter(Boolean).join(' · ') })),
@@ -1752,15 +1780,32 @@
     }
     let sheetDown = null;
 
+    // Gains : les montants défilent jusqu'à leur valeur (depuis la valeur affichée la fois d'avant).
+    const shownGains = {};
+    function countB(key, value) {
+      const b = el('b', { text: fmt(value) });
+      const from = shownGains[key] === undefined ? 0 : shownGains[key];
+      shownGains[key] = value;
+      if (from === value || calm()) return b;
+      const t0 = performance.now();
+      const step = (t) => {
+        const k = Math.min(1, (t - t0) / 900);
+        b.textContent = fmt(Math.round(from + (value - from) * (1 - (1 - k) ** 3)));
+        if (k < 1 && b.isConnected) requestAnimationFrame(step);
+      };
+      b.textContent = fmt(from);
+      requestAnimationFrame(step);
+      return b;
+    }
     function renderGains(body) {
       const s = me.stats || { today: { deliveries: 0, earnings: 0 }, week: { deliveries: 0, earnings: 0 }, total: { deliveries: 0, earnings: 0 } };
       const courses = (n) => `${n} livraison${n > 1 ? 's' : ''}`;
       fill(body, el('section', null,
         el('h1', { class: 'cx-h', text: 'Gains' }),
-        el('div', { class: 'cx-gain-hero' }, el('small', { text: 'Aujourd’hui' }), el('b', { text: fmt(s.today.earnings) }), el('span', { text: courses(s.today.deliveries) })),
+        el('div', { class: 'cx-gain-hero' }, el('small', { text: 'Aujourd’hui' }), countB('today', s.today.earnings), el('span', { text: courses(s.today.deliveries) })),
         el('div', { class: 'cx-stats' },
-          el('div', { class: 'cx-stat' }, el('small', { text: '7 derniers jours' }), el('b', { text: fmt(s.week.earnings) }), el('span', { class: 'muted', text: courses(s.week.deliveries) })),
-          el('div', { class: 'cx-stat' }, el('small', { text: 'Depuis le début' }), el('b', { text: fmt(s.total.earnings) }), el('span', { class: 'muted', text: courses(s.total.deliveries) }))),
+          el('div', { class: 'cx-stat' }, el('small', { text: '7 derniers jours' }), countB('week', s.week.earnings), el('span', { class: 'muted', text: courses(s.week.deliveries) })),
+          el('div', { class: 'cx-stat' }, el('small', { text: 'Depuis le début' }), countB('total', s.total.earnings), el('span', { class: 'muted', text: courses(s.total.deliveries) }))),
         el('p', { class: 'small muted', style: 'margin-top:14px', text: 'Vos gains sont les frais de livraison des courses terminées. Le client paie la commande en espèces : vous remettez la part du restaurant selon l’accord avec Winged Eats.' })));
     }
 

@@ -50,6 +50,24 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.18.0 · 02/12/2026
+### Ajouté
+- Une application plus vivante (tout reste immobile si le téléphone demande moins d'animations) :
+  - passage d'une page à l'autre : la page suivante arrive de la droite, et repart à droite au
+    retour ; fondu entre les onglets du bas ; en ouvrant un restaurant, la photo de sa carte
+    s'agrandit jusqu'en haut de sa page ;
+  - accueil : les blocs et les cartes apparaissent l'un après l'autre ;
+  - ajout au panier : la photo du plat file vers le panier, qui rebondit avec son compteur ;
+  - commande envoyée : coche qui se dessine, « Commande envoyée ! », puis le suivi ;
+  - suivi : la barre d'étapes se remplit en glissant et chaque étape s'allume, les minutes
+    d'arrivée défilent, confettis à la livraison (une fois par commande) ;
+  - favoris : le cœur éclate ; notes : les étoiles s'allument une à une ; cartes et lignes
+    s'enfoncent légèrement sous le doigt ;
+  - livreur : une nouvelle course monte avec un halo qui pulse, « En ligne » s'allume avec une
+    onde verte, les gains défilent jusqu'à leur montant ;
+  - restaurateur : une nouvelle commande entre en glissant, les compteurs qui changent défilent,
+    une commande qui change d'étape glisse jusqu'à sa nouvelle place.
+
 ## 0.17.0 · 02/12/2026
 ### Ajouté
 - Transition en passant d'un espace à l'autre (compte client → espace livreur ou restaurateur, et

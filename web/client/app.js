@@ -208,6 +208,8 @@ const fmtKm = (km) => (km === null || km === undefined ? '' : km < 0.5 ? `< 500$
 const fmtRating = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 const scrollBehavior = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+// Téléphone réglé sur « moins d'animations » : tout s'affiche directement.
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const displayName = (name) => String(name || '').replace(/\s*\(démo\)\s*$/i, '');
 const isDemo = (name) => /\(démo\)\s*$/i.test(String(name || ''));
@@ -676,6 +678,37 @@ function paintMiniCart() {
       el('b', { class: 'mc-total', text: fmtF(cartTotal()) })),
     el('button', { class: 'mc-x', type: 'button', 'aria-label': 'Vider le panier', onclick: () => clearCart() }, I('x')));
 }
+// Plat ajouté : sa photo file en arc jusqu'au panier, qui rebondit. Préparé avant la fermeture de la
+// fiche du plat (position de la photo), lancé une fois le panier redessiné.
+function prepareFly(photo) {
+  if (!photo || calm()) return null;
+  const from = photo.getBoundingClientRect();
+  const art = photo.querySelector('.ft') || photo;
+  const ghost = el('div', { class: 'fly-dish', 'aria-hidden': 'true' }, art.cloneNode(true));
+  return () => requestAnimationFrame(() => {
+    const target = ['.cartbar .btn', '#minicart .mc-ic', '.cartbtn'].map((q) => document.querySelector(q)).find((n) => n && n.getClientRects().length);
+    if (!target) return;
+    const to = target.getBoundingClientRect();
+    const size = 84;
+    const x0 = from.left + from.width / 2 - size / 2;
+    const y0 = from.top + Math.min(from.height, 230) / 2 - size / 2;
+    const x1 = to.left + (target.matches('.cartbar .btn') ? 34 : to.width / 2) - size / 2;
+    const y1 = to.top + to.height / 2 - size / 2;
+    const lift = Math.min(y0, y1) - 120;
+    const frames = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+      const x = x0 + (x1 - x0) * t;
+      const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * lift + t * t * y1;
+      return { transform: `translate(${x}px, ${y}px) scale(${1.5 - 1.3 * t})`, opacity: t < 0.85 ? 1 : 0.7 };
+    });
+    document.body.append(ghost);
+    const run = ghost.animate(frames, { duration: 700, easing: 'cubic-bezier(.45, 0, .55, 1)' });
+    run.onfinish = () => {
+      ghost.remove();
+      target.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+      document.querySelectorAll('.cart-badge:not([hidden]), #minicart .mc-ic b').forEach((n) => n.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3, 1.6, .5, 1)' }));
+    };
+  });
+}
 // Annuler : vider le panier (après confirmation).
 async function clearCart() {
   const ok = await confirmSheet({ title: 'Vider le panier ?', text: 'Les articles choisis seront retirés. Vous pourrez en choisir d’autres.', ok: 'Vider le panier', cancel: 'Garder mon panier' });
@@ -699,6 +732,7 @@ function favBtn(id, cls = 'heart', onChange = null) {
       return;
     }
     paint();
+    if (isFav(id) && !calm()) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
     toast(isFav(id) ? 'Ajouté à vos favoris' : 'Retiré de vos favoris', 'heart');
     if (onChange) onChange();
   });
@@ -1226,6 +1260,7 @@ async function renderHome(alive) {
   const redraw = () => fill(body, homeView(list, origin, redraw));
   redraw();
   setView(body);
+  cascade(body);
   // Commande en cours (carte flottante « Suivre »), ou invitation à noter la livraison puis le repas.
   showLiveOrder(alive);
 }
@@ -1427,10 +1462,12 @@ function openItem(item, menu, onAdded) {
     const u = unit();
     cart.lines.push({ item_id: item.id, name: item.name, unit_price: u, quantity: state.quantity, option_ids: chosen.map((o) => o.id), options_label: chosen.map((o) => o.name).join(' + '), line_total: u * state.quantity });
     store.set('we_cart', cart);
+    const fly = prepareFly(document.querySelector('.bsheet .platimg'));
     close();
     updateCartBadge();
     toast(`Ajouté : ${state.quantity} × ${item.name}`, 'bag');
     if (onAdded) onAdded();
+    if (fly) fly();
   };
   refresh();
 }
@@ -1446,7 +1483,7 @@ async function renderRestaurant(id, alive) {
   const origin = store.get('we_origin', null);
   if (!origin) return renderLogin('Choisissez une adresse de livraison avant de commander.');
   chrome('nonav');
-  setView(el('div', { class: 'skel', style: 'height:190px;border-radius:0' }), el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:26px;width:60%;margin-top:30px' }), el('div', { class: 'skel', style: 'height:70px;margin-top:16px' })));
+  setView(heroSkeleton() || el('div', { class: 'skel', style: 'height:190px;border-radius:0' }), el('div', { class: 'pad' }, el('div', { class: 'skel', style: 'height:26px;width:60%;margin-top:30px' }), el('div', { class: 'skel', style: 'height:70px;margin-top:16px' })));
   let menu;
   let info = null;
   try {
@@ -1711,6 +1748,7 @@ function renderCart(alive) {
         store.set('we_profile', { ...store.get('we_profile', {}), name: body.customer_name, phone: body.customer_phone });
         store.remove('we_cart');
         updateCartBadge();
+        orderDone();
         location.hash = `#/order/${order.id}`;
       } catch (err) {
         fill(errorSlot, alertBox(err.message));
@@ -2075,9 +2113,9 @@ function rateSheet(order, target, { name, key, done = null, tags = [] }) {
     const hint = el('p', { class: 'rate-hint', text: 'Touchez une étoile' });
     const send = el('button', { class: 'btn', type: 'button', disabled: true }, 'Envoyer ma note');
     const row = el('div', { class: 'rate-stars', role: 'radiogroup', 'aria-label': 'Note sur 5' });
-    const paint = () => fill(row, [1, 2, 3, 4, 5].map((n) => el('button', {
-      type: 'button', role: 'radio', class: n <= stars ? 'on' : '', 'aria-checked': String(stars === n), 'aria-label': `${n} étoile${n > 1 ? 's' : ''}`,
-      onclick: () => { stars = n; paint(); hint.textContent = STAR_WORDS[n]; send.disabled = false; },
+    const paint = (lit = false) => fill(row, [1, 2, 3, 4, 5].map((n) => el('button', {
+      type: 'button', role: 'radio', class: n <= stars ? (lit && !calm() ? 'on lit' : 'on') : '', style: lit && n <= stars ? `--d:${(n - 1) * 60}ms` : null, 'aria-checked': String(stars === n), 'aria-label': `${n} étoile${n > 1 ? 's' : ''}`,
+      onclick: () => { stars = n; paint(true); hint.textContent = STAR_WORDS[n]; send.disabled = false; },
     }, I('star'))));
     paint();
     const tagRow = tags.length ? el('div', { class: 'rate-tags' }, tags.map((t) => el('button', {
@@ -2146,6 +2184,7 @@ function etaText(o, now = Date.now()) {
 }
 
 // Barre en trois étapes : préparation, récupération (ou « prête »), livraison (ou retrait).
+const barSeen = new Map();
 function trackBar(o) {
   const pick = isPickupOrder(o);
   const labels = pick ? ['Reçue', 'Préparation', 'Prête', 'Retirée'] : ['Reçue', 'Préparation', 'En route', 'Arrivée'];
@@ -2153,10 +2192,20 @@ function trackBar(o) {
   const p = !pick && o.status === 'IN_DELIVERY' && o.courier && o.courier.arrived_at ? 0.9 : base;
   const reached = (i) => p >= i / 3 - 1e-6;
   const current = [0, 1, 2, 3].filter(reached).pop();
+  // La barre se remplit en glissant depuis l'étape d'avant (depuis le début à l'ouverture du suivi) ;
+  // chaque étape atteinte s'allume quand le remplissage y arrive.
+  const prev = barSeen.get(o.id);
+  barSeen.set(o.id, p);
+  const from = prev === undefined ? 0 : prev;
+  const grow = !calm() && p > from + 1e-6;
+  const fresh = (i) => grow && reached(i) && !(prev !== undefined && prev >= i / 3 - 1e-6);
   return [
-    el('div', { class: 'tbar2', role: 'img', 'aria-label': `Étape : ${labels[current]}`, style: `--p:${p.toFixed(3)}` },
+    el('div', { class: grow ? 'tbar2 filling' : 'tbar2', role: 'img', 'aria-label': `Étape : ${labels[current]}`, style: `--p:${p.toFixed(3)};--p0:${from.toFixed(3)}` },
       el('span', { class: 'tb-fill' }),
-      labels.map((_, i) => el('i', { class: !reached(i) ? '' : i === current && o.status !== 'DELIVERED' ? 'now' : 'on' }))),
+      labels.map((_, i) => el('i', {
+        class: [!reached(i) ? '' : i === current && o.status !== 'DELIVERED' ? 'now' : 'on', fresh(i) ? 'pop' : ''].join(' ').trim(),
+        style: fresh(i) ? `--d:${Math.max(0, ((i / 3 - from) / Math.max(p - from, 0.01)) * 0.75).toFixed(2)}s` : null,
+      }))),
     el('div', { class: 'tbar2-l', 'aria-hidden': 'true' }, labels.map((l, i) => el('span', { class: !reached(i) ? '' : i === current && o.status !== 'DELIVERED' ? 'now' : 'on', text: l }))),
   ];
 }
@@ -2306,7 +2355,7 @@ async function renderOrder(id, alive) {
   // Décompte de l'heure d'arrivée entre deux actualisations.
   const tick = setInterval(() => {
     const etaEl = latest && main.querySelector('[data-eta]');
-    if (etaEl) etaEl.textContent = etaLabel(latest);
+    setEta(etaEl, etaLabel(latest));
   }, 20000);
   // La fiche se réduit (glisser vers le bas, ou toucher la poignée) pour laisser voir la carte.
   let sheetCtl = null;
@@ -2394,7 +2443,7 @@ async function renderOrder(id, alive) {
         const fresh = courierCard(o, talk);
         if (card && fresh) card.replaceWith(fresh);
         const etaEl = main.querySelector('[data-eta]');
-        if (etaEl) etaEl.textContent = etaLabel(o);
+        setEta(etaEl, etaLabel(o));
         const phrase = main.querySelector('[data-phrase]');
         if (phrase) phrase.textContent = `Commande n°${o.id} · ${trackPhrase(o)}`;
       }
@@ -2415,6 +2464,11 @@ async function renderOrder(id, alive) {
         track.update(o);
       }
       offlineBar(null);
+      // Livrée sous nos yeux (ou il y a moins de 30 min) : petite fête, une seule fois par commande.
+      if (o.status === 'DELIVERED' && o.ratings && o.ratings.food_open_at && Date.now() < Date.parse(o.ratings.food_open_at)) {
+        const fete = store.get('we_celebrated', {});
+        if (!fete[id]) { fete[id] = true; store.set('we_celebrated', fete); confetti(); }
+      }
       if (o.status === 'DELIVERED' && o.ratings && o.ratings.can_rate_courier && !o.ratings.courier && orderKey) {
         const asked = store.get('we_rate_asked', {});
         if (!asked[id]) {
@@ -3590,8 +3644,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=17' });
-    const script = el('script', { src: 'pro.js?v=17' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=18' });
+    const script = el('script', { src: 'pro.js?v=18' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -3763,6 +3817,108 @@ function chrome(mode, section) {
 }
 
 // ---------------------------------------------------------------------
+// Mouvements : passage d'une page à l'autre, commande envoyée, livraison fêtée…
+// ---------------------------------------------------------------------
+// Page suivante : elle arrive de la droite (en avant) ou de la gauche (retour), comme dans une
+// application ; entre les onglets du bas, un fondu. Ouverture d'un restaurant : la photo de sa carte
+// s'agrandit jusqu'en haut de sa page. Navigateurs sans « View Transitions » : affichage direct.
+const TAB_PAGES = ['', 'map', 'search', 'favorites', 'account'];
+const navTrail = [];
+function navDirection(hash) {
+  const h = hash || '#/';
+  const last = navTrail[navTrail.length - 1];
+  if (h === last) return 'same';
+  const back = navTrail.length >= 2 && h === navTrail[navTrail.length - 2];
+  if (back) navTrail.pop();
+  else { navTrail.push(h); if (navTrail.length > 60) navTrail.shift(); }
+  if (!last) return 'first';
+  // Onglets de la barre du bas : toujours un fondu, même en revenant à l'onglet d'avant.
+  const tab = (x) => TAB_PAGES.includes(x.replace(/^#/, '').replace(/^[/]/, '').split('/')[0]);
+  if (tab(last) && tab(h)) return 'tab';
+  return back ? 'back' : 'forward';
+}
+let heroPick = null;
+let heroCover = null;
+document.addEventListener('click', (e) => {
+  const link = e.target.closest && e.target.closest('a[href^="#/r/"]');
+  const card = link && link.closest('.rc');
+  const cover = card && card.querySelector('.ft');
+  heroPick = cover ? { id: Number(link.getAttribute('href').split('/')[2]), node: cover, t: performance.now() } : null;
+}, true);
+const canSlide = (dir) => Boolean(document.startViewTransition) && ['forward', 'back', 'tab'].includes(dir) && !calm()
+  && !document.getElementById('launch-screen') && !document.querySelector('.space-veil, .order-ok');
+function pageTransition(dir, a, b, update) {
+  const root = document.documentElement;
+  const hero = dir === 'forward' && a === 'r' && heroPick && heroPick.id === Number(b) && performance.now() - heroPick.t < 1500 && heroPick.node.isConnected ? heroPick.node : null;
+  heroPick = null;
+  if (hero) hero.style.viewTransitionName = 'hero';
+  heroCover = hero;
+  root.dataset.vt = dir;
+  let shown;
+  const t = document.startViewTransition(() => { shown = update(); heroCover = null; });
+  const end = () => { delete root.dataset.vt; document.querySelectorAll('.hero-skel').forEach((n) => { n.style.viewTransitionName = ''; }); };
+  t.finished.then(end, end);
+  t.ready.catch(() => {});
+  return t.updateCallbackDone.then(() => shown, () => shown);
+}
+// Page du restaurant en cours de chargement : sa photo est déjà là, à la place du gris.
+function heroSkeleton() {
+  if (!heroCover) return null;
+  const n = heroCover.cloneNode(true);
+  n.querySelectorAll('.tag, .heart, .rlogo, button').forEach((x) => x.remove());
+  n.classList.add('hero-skel');
+  n.style.height = '220px';
+  n.style.viewTransitionName = 'hero';
+  return n;
+}
+// Accueil : les blocs et les cartes apparaissent l'un après l'autre.
+function cascade(rootEl) {
+  if (calm() || document.getElementById('launch-screen')) return;
+  let k = 0;
+  for (const block of rootEl.children) {
+    if (k > 14) break;
+    const cards = [...block.querySelectorAll('.rc, .deal, .cat')].slice(0, 6);
+    if (cards.length) {
+      cards.forEach((c) => { c.classList.add('casc'); c.style.setProperty('--k', String(k)); k += 0.6; });
+    } else {
+      block.classList.add('casc');
+      block.style.setProperty('--k', String(k));
+      k += 1;
+    }
+  }
+}
+// Commande envoyée : coche qui se dessine, puis le suivi apparaît dessous.
+function orderDone() {
+  if (calm()) return;
+  const badge = el('div', { class: 'ok-badge' });
+  badge.innerHTML = '<svg viewBox="0 0 52 52" aria-hidden="true"><circle class="ok-c" cx="26" cy="26" r="23"/><path class="ok-p" d="M15 27l7 7 15-16"/></svg>';
+  for (let i = 0; i < 8; i += 1) badge.append(el('i', { class: 'ok-dot', style: `--a:${i * 45}deg` }));
+  const node = el('div', { class: 'order-ok', role: 'status' }, badge, el('b', { text: 'Commande envoyée !' }), el('p', { text: 'Le restaurant la reçoit à l’instant.' }));
+  document.body.append(node);
+  setTimeout(() => { node.classList.add('leaving'); setTimeout(() => node.remove(), 450); }, 1500);
+}
+// Livraison terminée : confettis aux couleurs de l'application.
+function confetti() {
+  if (calm()) return;
+  const box = el('div', { class: 'confetti', 'aria-hidden': 'true' });
+  const colors = ['#D6F24A', '#F6B21B', '#E0362A', '#FFFFFF', '#2FA463'];
+  for (let i = 0; i < 40; i += 1) {
+    box.append(el('i', { style: `left:${(Math.random() * 100).toFixed(1)}%;background:${colors[i % colors.length]};--x:${Math.round((Math.random() * 2 - 1) * 90)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;animation-delay:${(Math.random() * 0.3).toFixed(2)}s;animation-duration:${(1.5 + Math.random() * 0.9).toFixed(2)}s` }));
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 3000);
+}
+// Heure d'arrivée : quand les minutes changent, le texte défile vers le haut.
+function setEta(node, text) {
+  if (!node || node.textContent === text) return;
+  node.textContent = text;
+  if (calm()) return;
+  node.classList.remove('roll');
+  void node.offsetWidth;
+  node.classList.add('roll');
+}
+
+// ---------------------------------------------------------------------
 // Passage d'un espace à l'autre : client ↔ livreur ↔ restaurateur
 // ---------------------------------------------------------------------
 // Un voile aux couleurs de l'espace s'ouvre en cercle depuis le doigt, l'icône de l'espace apparaît
@@ -3808,10 +3964,11 @@ function route() {
   const token = ++routeSeq;
   const alive = () => token === routeSeq;
   const [a, b] = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
+  const dir = navDirection(location.hash);
   const space = spaceOf(a, b);
   const veil = space && currentSpace && space !== currentSpace ? spaceVeil(space) : null;
   if (space) currentSpace = space;
-  if (!veil) return enterRoute(a, b, alive);
+  if (!veil) return canSlide(dir) ? pageTransition(dir, a, b, () => enterRoute(a, b, alive)) : enterRoute(a, b, alive);
   // Changement d'espace : le voile couvre d'abord l'écran quitté, puis le nouvel espace s'installe
   // dessous ; le voile s'ouvre quand il est prêt (espace pro chargé).
   return new Promise((r) => setTimeout(r, 430)).then(() => {
