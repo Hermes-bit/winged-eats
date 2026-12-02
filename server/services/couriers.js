@@ -18,6 +18,7 @@ const { partnerPresent } = require('./catalog');
 const { normalizePhone, getOrderRow, COURIER_STATUSES, PHONE_HELP } = require('./orders');
 const photos = require('./profile-photos');
 const { badgesOf } = require('./badges');
+const { courierRating } = require('./ratings');
 const { SUPPORT_PHONE } = require('../config');
 
 const VEHICLES = ['MOTO', 'CAR'];
@@ -80,6 +81,7 @@ function listCouriers(db, { codeSecret = null } = {}) {
     .map(({ is_online: online, code_hash: hash, verified, plan, ...c }) => ({
       ...c,
       badges: badgesOf({ verified, plan }),
+      rating: courierRating(db, c.id),
       online: isOnline({ is_online: online, last_seen_at: c.last_seen_at }),
       test_code: testCode(codeSecret, 'courier', c.name, hash),
     }));
@@ -156,6 +158,7 @@ function profile(db, courier) {
     phone: courier.phone,
     vehicle: courier.vehicle,
     badges: badgesOf(courier),
+    rating: courierRating(db, courier.id),
     stats: earnings(db, courier.id),
     photo_url: photos.photoUrl(db, photos.KINDS.COURIER, courier.id),
     is_online: courier.is_online === 1,
@@ -321,7 +324,7 @@ function completeDelivery(db, courier, orderId, code) {
     const left = MAX_CODE_ATTEMPTS - row.code_attempts - 1;
     throw new ApiError(422, left > 0 ? `Code incorrect. Il reste ${left} essai${left > 1 ? 's' : ''}.` : 'Code incorrect. Plus aucun essai : appelez le client.');
   }
-  db.prepare("UPDATE orders SET status = 'DELIVERED', updated_at = datetime('now') WHERE id = ?").run(orderId);
+  db.prepare("UPDATE orders SET status = 'DELIVERED', delivered_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(orderId);
   return { delivered: true, collected: row.total };
 }
 

@@ -7,6 +7,7 @@ const { ApiError } = require('../errors');
 const { hashCode, randomCode, testCode } = require('../seed');
 const { partnerPresent } = require('./catalog');
 const { badgesOf } = require('./badges');
+const { foodRating } = require('./ratings');
 
 // Catégories proposées (les mêmes libellés que l'application client sait illustrer).
 const PARTNER_CATEGORIES = ['Maquis', 'Grillades', 'Cuisine africaine', 'Fast-food', 'Pizza', 'Chawarma', 'Asiatique', 'Européenne', 'Café', 'Boulangerie', 'Desserts'];
@@ -65,6 +66,7 @@ function listPartners(db, { codeSecret = null } = {}) {
     FROM restaurants r ORDER BY r.name`).all().map(({ partner_code_hash: hash, verified, plan, ...r }) => ({
     ...r,
     badges: badgesOf({ verified, plan }),
+    rating: foodRating(db, r.id),
     test_code: testCode(codeSecret, 'restaurant', r.name, hash),
     always_open: r.always_open === 1,
     is_open: r.is_open === 1,

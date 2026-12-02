@@ -7,6 +7,7 @@ const { ApiError } = require('../errors');
 const { isReceiving, isItemAvailable } = require('./catalog');
 const photos = require('./profile-photos');
 const { badgesOf } = require('./badges');
+const { courierRating } = require('./ratings');
 
 // Commande prête (READY) :
 // - retrait : remise au client au comptoir → DELIVERED ;
@@ -71,6 +72,7 @@ function courierInfo(db, row, { trail = false, phone = false } = {}) {
     name: c.name, ...(phone ? { phone: c.phone } : {}), vehicle: c.vehicle, badges: badgesOf(c), assigned_at: row.courier_assigned_at, picked_up_at: row.picked_up_at, position: null,
     // Arrivé au point du client ; client signalé injoignable (le livreur l'attend).
     arrived_at: row.arrived_at || null, unreachable_at: row.unreachable_at || null,
+    rating: courierRating(db, row.courier_id),
     // Photo du livreur : le client la voit avec sa commande (pour le reconnaître à la remise).
     photo_url: photos.photoUrl(db, photos.KINDS.COURIER, row.courier_id),
   };
@@ -295,6 +297,8 @@ function updatePartnerOrderStatus(db, restaurantId, id, nextStatus) {
     db.prepare("UPDATE orders SET status = 'IN_DELIVERY', picked_up_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
   } else if (nextStatus === 'ACCEPTED') {
     db.prepare("UPDATE orders SET status = 'ACCEPTED', accepted_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
+  } else if (nextStatus === 'DELIVERED') {
+    db.prepare("UPDATE orders SET status = 'DELIVERED', delivered_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(id);
   } else {
     db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(nextStatus, id);
   }

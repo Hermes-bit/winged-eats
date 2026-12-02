@@ -27,7 +27,9 @@ if (config.SEED_DEMO) {
   }
 }
 
-createApp(db, { hideDemo: !config.SEED_DEMO, demoCodeSecret: config.DEMO_CODE_SECRET }).listen(config.PORT, () => {
+const app = createApp(db, { hideDemo: !config.SEED_DEMO, demoCodeSecret: config.DEMO_CODE_SECRET });
+app.locals.startReminders();
+app.listen(config.PORT, () => {
   console.log(`Winged Eats démarré sur http://localhost:${config.PORT}`);
   console.log(`  Client      : http://localhost:${config.PORT}/client/`);
   console.log(`  Partenaire  : http://localhost:${config.PORT}/partner/`);

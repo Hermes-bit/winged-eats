@@ -207,6 +207,8 @@ CREATE TABLE IF NOT EXISTS orders (
   arrived_at TEXT,
   -- Le livreur n'arrive pas à joindre le client : il attend, Winged Eats est prévenu (assistance).
   unreachable_at TEXT,
+  -- Commande livrée (ou retirée au comptoir).
+  delivered_at TEXT,
   code_attempts INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -230,6 +232,25 @@ CREATE TABLE IF NOT EXISTS order_messages (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_order_messages ON order_messages(order_id, id);
+
+-- Notes du client après la livraison : le livreur (tout de suite), le repas du restaurant (30 min à 1 h
+-- plus tard, quand il l'a goûté : un message le lui demande, food_asked_at). Une ligne par commande.
+CREATE TABLE IF NOT EXISTS order_ratings (
+  order_id INTEGER PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+  restaurant_id INTEGER NOT NULL,
+  courier_id INTEGER,
+  courier_stars INTEGER CHECK (courier_stars BETWEEN 1 AND 5),
+  courier_tags TEXT,
+  courier_comment TEXT,
+  courier_rated_at TEXT,
+  food_stars INTEGER CHECK (food_stars BETWEEN 1 AND 5),
+  food_tags TEXT,
+  food_comment TEXT,
+  food_rated_at TEXT,
+  food_asked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ratings_restaurant ON order_ratings(restaurant_id);
+CREATE INDEX IF NOT EXISTS idx_ratings_courier ON order_ratings(courier_id);
 
 -- Téléphones du client à prévenir (messages et appels de son livreur), pour une commande.
 CREATE TABLE IF NOT EXISTS order_push (
@@ -301,6 +322,8 @@ function migrate(db) {
   // Livreur arrivé au point du client ; client signalé injoignable (0.14.0).
   if (!orders.has('arrived_at')) db.exec('ALTER TABLE orders ADD COLUMN arrived_at TEXT');
   if (!orders.has('unreachable_at')) db.exec('ALTER TABLE orders ADD COLUMN unreachable_at TEXT');
+  // Heure de la livraison (ou du retrait) : point de départ du message « notez votre repas » (0.15.0).
+  if (!orders.has('delivered_at')) db.exec('ALTER TABLE orders ADD COLUMN delivered_at TEXT');
   // Messagerie créée sans accusés de réception ni événements (essais de la 0.14.0) : table reconstruite.
   const talk = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'order_messages'").get();
   if (talk && !talk.sql.includes("'EVENT'")) {

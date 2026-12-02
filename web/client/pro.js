@@ -1121,7 +1121,7 @@
     }
 
     // Badges montrés aux clients sur la page du restaurant : « Vérifié » et abonnement.
-    function badgesPanel(b) {
+    function badgesPanel(b, rating = null) {
       const plan = b.plan ? window.WETrack.planLabel[b.plan] : null;
       const line = (on, ic, title, text, action) => el('div', { class: on ? 'rx-badge on' : 'rx-badge' },
         el('span', { class: 'rx-badge-ic' }, AI(ic)),
@@ -1135,7 +1135,9 @@
         line(Boolean(plan), b.plan === 'PREMIUM' ? 'crown' : 'star', plan ? `Abonnement ${plan}` : 'Sans abonnement', plan
           ? 'Affiché sur votre page, avec ses avantages.'
           : 'Commission de 15 % par commande.',
-        el('a', { class: 'rx-link', href: '#/abonnement/r' }, 'Les offres')));
+        el('a', { class: 'rx-link', href: '#/abonnement/r' }, 'Les offres')),
+        line(Boolean(rating), 'star', rating ? `Note des clients : ${String(rating.avg.toFixed(1)).replace('.', ',')} sur 5` : 'Pas encore de note',
+          rating ? `${rating.count} avis sur vos repas, donnés 30 min à 1 h après la livraison.` : 'Les clients notent votre repas 30 min à 1 h après la livraison.'));
     }
 
     async function renderRestaurantTab() {
@@ -1176,7 +1178,7 @@
                 : el('p', { class: 'small muted', text: 'Touchez le rond pour ajouter votre logo.' }))),
           coverPick, logoPick,
           el('p', { class: 'small muted rx-hint', text: 'Dans l’application, la photo de couverture s’affiche en haut de votre page et sur votre carte ; le logo, dans un rond.' })),
-        badgesPanel(menu.badges || {}),
+        badgesPanel(menu.badges || {}, menu.rating),
         modesPanel(menu),
         pushCard(),
         el('div', { class: 'rx-list' },
@@ -1675,7 +1677,8 @@
       const error = el('div');
       const leg = d.route ? `${Math.max(1, Math.round(d.route.duration_s / 60))} min · ${km(d.route.distance_m / 1000)}` : null;
       fill(body, el('div', { class: 'cx-run' }, mapHost, el('section', { class: 'cx-sheet' },
-        el('div', { class: 'grab', 'aria-hidden': 'true' }),
+        el('div', { class: 'sheet-handle' }, el('span', { class: 'grab' }),
+          el('button', { class: 'sheet-toggle', type: 'button', 'data-sheet-toggle': '', 'aria-label': 'Réduire ou agrandir la fiche' }, I('down'))),
         el('div', { class: 'cx-step' }, el('span', { class: 'chip', text: picked ? 'Étape 2 sur 2 · livraison' : 'Étape 1 sur 2 · récupération' }),
           leg ? el('span', { class: 'cx-eta', text: leg }) : null),
         el('h2', { text: picked ? `Livrez ${d.customer.name}` : displayName(d.restaurant.name) }),
@@ -1737,7 +1740,16 @@
             },
           }, 'Abandonner la course')])));
       showMap(mapHost, d);
+      // Feuille du bas : glisser vers le bas (ou toucher la poignée) pour voir toute la carte.
+      const sheet = body.querySelector('.cx-sheet');
+      const handle = sheet.querySelector('.sheet-handle');
+      const ctl = T.sheet(sheet, handle, {
+        peek: () => { const h = sheet.querySelector('h2'); return h ? Math.round(h.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 14) : 140; },
+        onChange: (down) => { sheetDown = down ? d.id : null; },
+      });
+      if (sheetDown === d.id) ctl.collapse(false);
     }
+    let sheetDown = null;
 
     function renderGains(body) {
       const s = me.stats || { today: { deliveries: 0, earnings: 0 }, week: { deliveries: 0, earnings: 0 }, total: { deliveries: 0, earnings: 0 } };
@@ -1799,6 +1811,9 @@
           el('h1', { class: 'cx-h', text: displayName(me.name) }),
           el('p', { class: 'muted', text: [`Livreur à ${VEHICLE_LABEL[me.vehicle]}`, me.phone].filter(Boolean).join(' · ') }),
           T.badges(me.badges),
+          me.rating
+            ? el('p', { class: 'cx-rating' }, I('star'), el('b', { text: String(me.rating.avg.toFixed(1)).replace('.', ',') }), ` · ${me.rating.count} note${me.rating.count > 1 ? 's' : ''} de clients`)
+            : el('p', { class: 'small muted', text: 'Pas encore de note : les clients notent chaque livraison.' }),
           me.badges && me.badges.verified ? null : el('p', { class: 'small muted', text: 'Pas encore vérifié : Winged Eats contrôle votre pièce d’identité et votre permis, puis active le badge.' }),
           me.photo_url
             ? el('button', { class: 'btn link', type: 'button', onclick: async () => { try { await sendPhoto(null); toast('Photo retirée'); } catch (err) { toast(err.message); } refresh(true); } }, 'Retirer la photo')
@@ -1849,7 +1864,13 @@
         body, tabBar()));
       // Tablette : la barre latérale se place juste sous la barre du haut, quelle que soit sa hauteur.
       const head = root.querySelector('.cx-top');
-      const measure = () => root.querySelector('.cx')?.style.setProperty('--cx-head', `${head.offsetHeight}px`);
+      const measure = () => {
+        const cx = root.querySelector('.cx');
+        if (!cx) return;
+        cx.style.setProperty('--cx-head', `${head.offsetHeight}px`);
+        const bar = root.querySelector('.cx-tabs');
+        cx.style.setProperty('--cx-tabs', bar && !window.matchMedia('(min-width: 768px)').matches ? `${bar.offsetHeight}px` : '0px');
+      };
       measure();
       if (headObserver) headObserver.disconnect();
       headObserver = window.ResizeObserver ? new ResizeObserver(measure) : null;

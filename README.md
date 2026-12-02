@@ -30,6 +30,7 @@ Chaque plat peut avoir une **photo** (prise avec le téléphone ou choisie dans 
 4. Client et livreur se joignent **uniquement dans l'application** : messages (avec réponses rapides) et **appels audio** de téléphone à téléphone. Aucun numéro n'est échangé entre eux. Chacun est prévenu par une notification, même application fermée (le client l'active depuis la conversation).
    - **Coupures de réseau** : chacun voit si l'autre est dans l'application ; un message écrit sans réseau part tout seul au retour du réseau (« Reçu », « Lu ») ; le suivi et la course restent affichés sans réseau ; le code du client saisi sans réseau est vérifié au retour du réseau.
    - **Arrivée** : à moins de 100 m du point du client (ou « Je suis arrivé »), le client est prévenu.
+   - **Notes** : juste après la livraison, le client note le livreur ; 30 min à 1 h plus tard (message à 45 min), le repas du restaurant. Les moyennes s'affichent sur les restaurants, la carte du livreur, les espaces pro et l'admin.
    - **Client injoignable** : le livreur le signale, le client est relancé, et la livraison apparaît dans le panneau « Assistance » de l'admin, avec les deux numéros (`SUPPORT_PHONE` : numéro de l'assistance montré au livreur, facultatif).
 5. Au restaurant, la commande prête lui est remise (« Remettre à … » côté restaurateur, ou « J'ai récupéré la commande » côté livreur).
 6. Chez le client, le livreur saisit le **code à 4 chiffres** du client pour terminer la livraison (5 essais au plus) et encaisse en espèces.

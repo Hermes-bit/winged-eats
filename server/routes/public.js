@@ -6,6 +6,7 @@ const { getPhoto } = require('../services/menu');
 const orders = require('../services/orders');
 const { tracking } = require('../services/tracking');
 const { getByToken } = require('../services/profile-photos');
+const ratings = require('../services/ratings');
 const { ApiError } = require('../errors');
 
 const router = express.Router();
@@ -78,7 +79,9 @@ router.post('/orders', (req, res) => {
 router.get('/orders/:id', (req, res, next) => {
   checkDemoOrder(req, req.params.id);
   const order = orders.getCustomerOrder(req.db, Number(req.params.id), req.query.phone);
-  tracking(req.routing, order).then((t) => res.json({ ...order, ...t })).catch(next);
+  // Livrée : notes du client (livreur, repas) et heure à partir de laquelle le repas se note.
+  const rating = order.status === 'DELIVERED' ? ratings.view(req.db, orders.getOrderRow(req.db, order.id)) : null;
+  tracking(req.routing, order).then((t) => res.json({ ...order, ...t, ratings: rating })).catch(next);
 });
 
 // Messagerie et appels avec le livreur, réservés au téléphone qui a passé la commande : il présente la
@@ -101,6 +104,11 @@ router.post('/orders/:id/talk/messages', (req, res) => {
   if (message.duplicate) { res.json(message); return; }
   req.notifier.toCourier(req.db, row.courier_id, { title: `Message de ${shortName(row.customer_name)}`, body: message.body.slice(0, 140), tag: `talk-${row.id}` });
   res.status(201).json(message);
+});
+// Notes du client (téléphone qui a commandé) : { target: 'COURIER' | 'FOOD', stars, tags, comment }.
+router.post('/orders/:id/rating', (req, res) => {
+  const row = customerRow(req);
+  res.json(ratings.rate(req.db, row, (req.body || {}).target, req.body));
 });
 router.post('/orders/:id/talk/read', (req, res) => {
   res.json(req.talk.markRead(req.db, customerRow(req), 'CUSTOMER', (req.body || {}).up_to));

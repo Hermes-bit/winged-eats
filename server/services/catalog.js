@@ -3,6 +3,7 @@
 const { DELIVERY, PICKUP, PARTNER_PRESENCE_MINUTES } = require('../config');
 const { distanceKm, deliveryFee } = require('./geo');
 const { badgesOf } = require('./badges');
+const { foodRating } = require('./ratings');
 
 // Date SQLite (« AAAA-MM-JJ HH:MM:SS », UTC) → millisecondes.
 const sqlTime = (s) => (s ? Date.parse(`${String(s).replace(' ', 'T')}Z`) : NaN);
@@ -47,6 +48,7 @@ function listRestaurants(db, origin) {
       logo_url: logoUrl(r.logo_token),
       cover_url: logoUrl(r.cover_token),
       badges: badgesOf(r),
+      rating: foodRating(db, r.id),
       prep_minutes: r.prep_minutes,
       is_open: isReceiving(r),
       delivery_enabled: r.delivery_enabled === 1,
@@ -107,6 +109,7 @@ function getRestaurantMenu(db, restaurantId, { partner = false } = {}) {
   const menu = {
     ...pub,
     badges: badgesOf({ verified, plan }),
+    rating: foodRating(db, restaurant.id),
     logo_url: logoUrl(logoToken),
     cover_url: logoUrl(coverToken),
     is_open: partner ? restaurant.is_open === 1 : isReceiving(restaurant),

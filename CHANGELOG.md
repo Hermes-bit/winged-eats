@@ -50,6 +50,26 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.15.0 · 02/12/2026
+### Ajouté
+- Notes après la livraison :
+  - la livraison, juste après : fenêtre « Comment s'est passée la livraison avec Issa ? » (étoiles,
+    mots-clés, commentaire facultatif), proposée une fois, et sur la fiche de suivi ;
+  - le repas, une fois goûté : notable 30 min après la livraison, et message « Comment était votre
+    repas ? » envoyé 45 min après (une seule fois, notifications activées) ; invitation aussi sur l'accueil.
+- Moyennes des notes : sur les cartes et la page des restaurants, sur la carte du livreur pendant le
+  suivi, dans le profil du livreur, dans l'onglet Restaurant du restaurateur et dans l'admin.
+### Modifié
+- Feuilles du bas : toutes les fenêtres qui montent du bas se ferment en les tirant vers le bas ou
+  avec la croix. La fiche de suivi et la fiche de course du livreur sont posées sur la carte : on les
+  réduit en les tirant (ou d'un toucher sur la poignée) pour voir toute la carte. La conversation se
+  ferme en la tirant vers le bas.
+- Statut de la livraison : carte sombre avec l'heure d'arrivée, le véhicule, les étapes en pastilles
+  (Reçue, Préparation, En route, Arrivée) et « Suivre sur la carte » (réduit la fiche). Même style pour
+  la carte « commande en cours » et l'invitation à noter de l'accueil.
+### Corrigé
+- La carte « commande en cours » de l'accueil ne s'affichait plus.
+
 ## 0.14.1 · 02/12/2026
 ### Corrigé
 - Carte qui restait bloquée sur « Carte indisponible » (paiement, suivi, course du livreur) :

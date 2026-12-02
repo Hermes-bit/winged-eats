@@ -14,6 +14,7 @@ const { createRouting } = require('./services/routing');
 const { createAdminRouter } = require('./routes/admin');
 const { createApplicationsRouter } = require('./routes/applications');
 const { createTalk } = require('./services/talk');
+const { askFoodRatings } = require('./services/ratings');
 const config = require('./config');
 
 // Site publié sur GitHub Pages : il appelle ce serveur depuis un autre domaine.
@@ -73,6 +74,15 @@ function createApp(db, options = {}) {
   app.use('/shared', express.static(path.join(webRoot, 'shared')));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Route introuvable' }));
+
+  // Rappels programmés (serveur en marche seulement, pas dans les tests) : « Comment était votre repas ? ».
+  app.locals.startReminders = () => {
+    const tick = () => { try { askFoodRatings(db, notifier); } catch (err) { console.error('[notes]', err.message); } };
+    const timer = setInterval(tick, 60000);
+    timer.unref();
+    tick();
+    return timer;
+  };
 
   // Gestionnaire d'erreurs unique : messages lisibles, aucune trace interne exposée.
   // eslint-disable-next-line no-unused-vars

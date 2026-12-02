@@ -562,3 +562,20 @@ body.pro-mode { background: #FBF3E8; }
 .pro-c .cx-arrive { margin-top: 4px; }
 .pro-c .cx-arrive .btn { margin-top: 8px; }
 
+/* Course en cours : la carte occupe l'écran ; la fiche est une feuille du bas posée dessus. On la
+   tire vers le bas (ou on touche sa poignée) pour voir toute la carte. */
+.pro-c .cx.running .cx-body { padding: 0; max-width: none; }
+.pro-c .cx.running .cx-run { display: block; height: auto; }
+.pro-c .cx.running .cx-map { position: fixed; top: var(--cx-head, 66px); left: 0; right: 0; bottom: 0; height: auto; min-height: 0; z-index: 0; }
+.pro-c .cx.running .cx-sheet { position: fixed; z-index: 14; left: 0; right: 0; bottom: var(--cx-tabs, 64px); width: min(640px, 100%); margin: 0 auto; max-height: calc(100dvh - var(--cx-head, 66px) - var(--cx-tabs, 64px) - 70px); overflow-y: auto; overscroll-behavior: contain; padding-top: 0; border-radius: 24px 24px 0 0; border-right: 0; box-shadow: 0 -12px 30px -12px rgba(26, 23, 20, .35); }
+.pro-c .cx-sheet .sheet-handle { position: sticky; top: 0; z-index: 2; margin: 0 -18px 4px; padding-left: 18px; padding-right: 18px; background: #fff; border-radius: 24px 24px 0 0; }
+.pro-c .cx-sheet .sheet-handle .grab { display: block; margin: 0; }
+.pro-c .cx-rating { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+.pro-c .cx-rating .ic { width: 17px; height: 17px; fill: #E9A400; stroke: #E9A400; }
+.pro-c .cx-rating b { color: var(--ink); }
+@media (min-width: 768px) {
+  .pro-c .cx.running .cx-map { left: 104px; }
+  .pro-c .cx.running .cx-sheet { left: 104px; right: 0; bottom: 16px; width: min(560px, calc(100% - 136px)); border-radius: 24px; max-height: calc(100dvh - var(--cx-head, 66px) - 60px); }
+  .pro-c .cx-sheet .grab { display: block; }
+}
+
