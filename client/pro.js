@@ -1744,6 +1744,7 @@
       const sheet = body.querySelector('.cx-sheet');
       const handle = sheet.querySelector('.sheet-handle');
       const ctl = T.sheet(sheet, handle, {
+        compact: true,
         peek: () => { const h = sheet.querySelector('h2'); return h ? Math.round(h.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 14) : 140; },
         onChange: (down) => { sheetDown = down ? d.id : null; },
       });
