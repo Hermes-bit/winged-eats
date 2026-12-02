@@ -1247,8 +1247,11 @@ async function showLiveOrder(alive) {
     }
     if (TERMINAL.includes(o.status)) continue;
     const meta = store.get('we_order_meta', {})[id] || {};
+    const unread = liveUnread(id);
     const node = el('div', { class: 'live' }, el('a', { href: `#/order/${id}` },
-      I('moto'), el('span', { class: 'grow' }, el('div', { class: 't', text: `${statusOf(o).label} · n°${id}${isPickupOrder(o) ? ' · à emporter' : ''}` }), el('div', { class: 'm', text: meta.restaurant_name ? displayName(meta.restaurant_name) : 'Suivre la commande' })), I('right')));
+      I('moto'), el('span', { class: 'grow' }, el('div', { class: 't', text: `${statusOf(o).label} · n°${id}${isPickupOrder(o) ? ' · à emporter' : ''}` }), el('div', { class: 'm', text: meta.restaurant_name ? displayName(meta.restaurant_name) : 'Suivre la commande' })),
+      el('span', { class: 'live-dot', 'data-live-unread': String(id), hidden: !unread, text: String(unread), 'aria-label': `${unread} message${unread > 1 ? 's' : ''} du livreur` }),
+      I('right')));
     document.body.append(node);
     onCleanup(() => node.remove());
     return;
@@ -1265,6 +1268,67 @@ async function showLiveOrder(alive) {
     el('button', { class: 'live-x', type: 'button', 'aria-label': 'Plus tard', onclick: () => { const l = store.get('we_rate_later', {}); l[o.id] = true; store.set('we_rate_later', l); node.remove(); } }, I('x')));
   document.body.append(node);
   onCleanup(() => node.remove());
+}
+
+// ---------------------------------------------------------------------
+// Messages du livreur, partout dans l'application
+// ---------------------------------------------------------------------
+// Pendant une livraison, le client n'est pas toujours sur l'écran de suivi (accueil, menus…). Le
+// téléphone relève quand même la conversation : le livreur voit « Reçu », et le client voit le message
+// arriver (bandeau en haut de l'écran, pastille sur la carte de la commande en cours). L'écran de suivi
+// de la commande a sa propre messagerie : la relève s'y arrête, comme dans l'espace pro.
+const liveTalk = { id: 0, watcher: null, unread: 0, ringing: null, ended: new Set() };
+const liveUnread = (id) => (liveTalk.id === id ? liveTalk.unread : 0);
+function paintLiveUnread() {
+  document.querySelectorAll('[data-live-unread]').forEach((dot) => {
+    const n = liveUnread(Number(dot.dataset.liveUnread));
+    dot.textContent = String(n);
+    dot.hidden = !n;
+    dot.setAttribute('aria-label', `${n} message${n > 1 ? 's' : ''} du livreur`);
+  });
+}
+function messagePop(id, who, text, icon, action, openChat) {
+  document.querySelectorAll('.msg-pop').forEach((n) => n.remove());
+  const pop = el('div', { class: 'msg-pop', role: 'status' },
+    el('button', { type: 'button', onclick: () => {
+      pop.remove();
+      if (openChat) { try { sessionStorage.setItem('we_talk_open', String(id)); } catch { /* rien */ } }
+      if (location.hash === `#/order/${id}`) route(); else location.hash = `#/order/${id}`;
+    } },
+    I(icon), el('span', { class: 'grow' }, el('b', { text: who }), el('span', { text })), el('span', { class: 'msg-pop-go', text: action })));
+  document.body.append(pop);
+  try { if (navigator.vibrate) navigator.vibrate(80); } catch { /* pas de vibreur */ }
+  setTimeout(() => pop.remove(), 8000);
+}
+function syncLiveTalk(a, b) {
+  const keys = store.get('we_order_keys', {});
+  const id = Math.max(0, ...Object.keys(keys).map(Number).filter(Number.isSafeInteger));
+  const run = id > 0 && !liveTalk.ended.has(`${id}:${keys[id]}`) && a !== 'pro' && !(a === 'order' && Number(b) === id) && Boolean(window.WETalk && window.WETalk.watch);
+  if (liveTalk.watcher && (!run || liveTalk.id !== id)) { liveTalk.watcher.stop(); liveTalk.watcher = null; liveTalk.unread = 0; }
+  if (!run || liveTalk.watcher) return;
+  liveTalk.id = id;
+  const shownKey = `we_talk_shown_${id}`;
+  liveTalk.watcher = window.WETalk.watch({
+    role: 'CUSTOMER',
+    base: `${API_SERVER}/api/orders/${id}`,
+    auth: () => ({ Authorization: `Bearer ${keys[id]}` }),
+    onUpdate: ({ unread, fresh, peer, call }) => {
+      liveTalk.unread = unread;
+      paintLiveUnread();
+      const who = peer && peer.name ? displayName(peer.name) : 'Votre livreur';
+      let shown = 0;
+      try { shown = Number(sessionStorage.getItem(shownKey)) || 0; } catch { /* rien */ }
+      const last = fresh.filter((m) => m.id > shown).pop();
+      if (last) { try { sessionStorage.setItem(shownKey, String(last.id)); } catch { /* rien */ } }
+      // Appel du livreur : on rejoint l'écran de suivi, qui fait sonner et permet de décrocher.
+      if (call && call.from === 'peer' && call.state === 'ringing') {
+        if (liveTalk.ringing !== call.id) { liveTalk.ringing = call.id; messagePop(id, who, 'vous appelle', 'phone', 'Répondre', false); }
+      } else if (last) {
+        messagePop(id, who, last.body, last.kind === 'CALL' ? 'phone' : last.kind === 'EVENT' ? 'pin' : 'chat', 'Voir', last.kind === 'TEXT');
+      }
+    },
+    onEnd: () => { liveTalk.ended.add(`${id}:${keys[id]}`); liveTalk.watcher = null; liveTalk.unread = 0; paintLiveUnread(); },
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -2271,15 +2335,19 @@ async function renderOrder(id, alive) {
   // Messagerie et appels avec le livreur : depuis le téléphone qui a passé la commande (clé secrète).
   const orderKey = store.get('we_order_keys', {})[id] || null;
   let talk = null;
-  const paintTalk = ({ unread }) => {
+  let openTalkWhenReady = false;
+  const paintTalk = ({ unread, peer }) => {
     const dot = main.querySelector('.courier-card [data-unread]');
     if (dot) { dot.textContent = String(unread); dot.hidden = !unread; }
     const btn = main.querySelector('.courier-card .tround.msg');
     if (btn) btn.setAttribute('aria-label', unreadLabel(unread));
+    if (openTalkWhenReady && talk && peer) { openTalkWhenReady = false; talk.openChat(); }
   };
   const syncTalk = (o) => {
     const live = Boolean(o.courier) && !isPickupOrder(o) && !TERMINAL.includes(o.status);
     if (live && !talk && orderKey && window.WETalk) {
+      // Arrivée par le bandeau « nouveau message » : la conversation s'ouvre dès la première relève.
+      try { if (sessionStorage.getItem('we_talk_open') === String(id)) { sessionStorage.removeItem('we_talk_open'); openTalkWhenReady = true; } } catch { /* rien */ }
       talk = window.WETalk.create({ role: 'CUSTOMER', base: `${API_SERVER}/api/orders/${id}`, auth: () => ({ Authorization: `Bearer ${orderKey}` }), onChange: paintTalk, pushPath: '/push' });
     } else if (!live && talk) { talk.stop(); talk = null; }
   };
@@ -3705,6 +3773,7 @@ function route() {
   const [a, b] = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
   // Écran affiché : sur les grands écrans, les formulaires restent en colonne lisible au centre.
   document.body.dataset.view = a || 'home';
+  syncLiveTalk(a, b);
   if (a === 'r' && b) return renderRestaurant(Number(b), alive);
   if (a === 'p' && b) return renderPlace(decodeURIComponent(b), alive);
   if (a === 'cart') return renderCart(alive);
@@ -3741,9 +3810,10 @@ navCount = 0;
   main.inert = true;
   const finishLaunch = () => {
     launch.classList.add('leaving');
-    setTimeout(() => { launch.remove(); main.inert = false; }, reducedMotion ? 0 : 300);
+    setTimeout(() => { launch.remove(); main.inert = false; }, reducedMotion ? 0 : 750);
   };
-  setTimeout(finishLaunch, reducedMotion ? 0 : 1100);
+  // Écran d'ouverture : 3 s d'animation (icône, ondes, nom, accroche), puis 0,75 s de sortie.
+  setTimeout(finishLaunch, reducedMotion ? 0 : 3000);
   introActive = !store.get('we_intro_seen', false) && ['', '#/', '#/login'].includes(location.hash);
   if (introActive) renderWelcome(true); else showBootLoading();
   loadGoogleConfig().then(() => {

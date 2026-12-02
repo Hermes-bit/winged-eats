@@ -1,7 +1,8 @@
 'use strict';
 
 // Messagerie et appels entre le client et son livreur, dans l'application : aucun numéro de téléphone
-// n'est échangé. Utilisé par l'écran de suivi du client (app.js) et par l'espace livreur (pro.js).
+// n'est échangé. Utilisé par l'écran de suivi du client (app.js) et par l'espace livreur (pro.js) ;
+// watch() relève les messages du livreur quand le client est ailleurs dans l'application (app.js).
 //
 // Appels : audio de téléphone à téléphone (WebRTC). Le serveur ne fait que la mise en relation :
 // l'appelant y dépose son offre, l'appelé la récupère en interrogeant le serveur et y dépose sa réponse.
@@ -571,5 +572,44 @@
     };
   }
 
-  global.WETalk = { create };
+  // Relève discrète, hors de l'écran de suivi (accueil, menus, commandes…) : les messages de l'autre
+  // arrivent sur ce téléphone (l'autre voit « Reçu »), sans être marqués lus et sans appel ouvert ici.
+  // onUpdate({ unread, fresh, peer, call, open, status }) : fresh = ses messages arrivés depuis la
+  // relève précédente (à la première, ceux qui ne sont pas encore lus). onEnd() : commande terminée.
+  function watch({ role, base, auth, onUpdate = () => {}, onEnd = () => {} }) {
+    const key = `we_talk_seen_${role}_${base.replace(/[^\w]/g, '_')}`;
+    const seen = () => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } };
+    const peerIds = [];
+    let lastId = 0;
+    let timer = null;
+    let stopped = false;
+    async function poll() {
+      if (stopped) return;
+      let wait = POLL_MS;
+      try {
+        const res = await fetch(`${base}/talk?after=${lastId}`, { cache: 'no-store', headers: auth() });
+        if (res.status === 404) { stopped = true; onEnd(); return; }
+        const r = await res.json();
+        if (res.ok && !stopped) {
+          const first = lastId === 0;
+          const fresh = [];
+          for (const m of r.messages || []) {
+            lastId = Math.max(lastId, m.id);
+            if (m.mine) continue;
+            peerIds.push(m.id);
+            if (!first || m.id > seen()) fresh.push(m);
+          }
+          const read = seen();
+          onUpdate({ unread: peerIds.filter((id) => id > read).length, fresh, peer: r.peer || null, call: r.call || null, open: r.open, status: r.status });
+          if (['DELIVERED', 'REFUSED', 'CANCELLED'].includes(r.status)) { stopped = true; onEnd(); return; }
+          if (!r.open) wait = 15000; // pas encore de livreur : relève plus espacée
+        }
+      } catch { wait = 6000; /* pas de réseau : on réessaie */ }
+      if (!stopped) timer = setTimeout(poll, wait);
+    }
+    poll();
+    return { stop() { stopped = true; clearTimeout(timer); } };
+  }
+
+  global.WETalk = { create, watch };
 }(window));
