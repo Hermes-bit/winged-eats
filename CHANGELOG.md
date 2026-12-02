@@ -50,6 +50,22 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.16.0 · 02/12/2026
+### Ajouté
+- Nouvel écran d'ouverture, comme la vidéo de présentation : l'icône grandit dans un halo doré,
+  des ondes s'en écartent, puis « Winged Eats », « Vos bonnes adresses, tout près. » et « Préparé
+  avec soin pour vous » apparaissent ; l'accueil s'ouvre ensuite dans une fenêtre aux coins
+  arrondis qui s'agrandit jusqu'à l'écran entier (3 s, puis 0,75 s de transition ; immobile si le
+  téléphone demande moins d'animations).
+
+### Corrigé
+- Messages du livreur quand le client n'est pas sur l'écran de suivi (accueil, menus, commandes) :
+  le téléphone ne les relevait plus, le livreur restait sur « Envoyé » et le client ne voyait rien.
+  Pendant une livraison, l'application les relève maintenant partout : le livreur voit « Reçu »,
+  le client voit un bandeau en haut de l'écran (« Voir » ouvre la conversation) et une pastille sur
+  la carte de la commande en cours ; un appel du livreur affiche « Répondre ». L'écran de suivi et
+  la conversation ne changent pas.
+
 ## 0.15.1 · 02/12/2026
 ### Corrigé
 - Fiche de suivi réduite : le haut de la carte sombre du statut dépassait en bas de l'écran (iPhone

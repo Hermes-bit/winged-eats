@@ -342,7 +342,7 @@ body.nonav .toasts,body.bare .toasts{bottom:96px}
 .mrow .ftw .ft{border-radius:14px}
 @media(max-width:350px){.banner-copy{max-width:70%}.banner .bt{font-size:21px}.hs{grid-auto-columns:58%}}
 </style>
-<link rel="stylesheet" href="refinement.css?v=38">
+<link rel="stylesheet" href="refinement.css?v=39">
 </head>
 <body class="bare">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -402,9 +402,14 @@ body.nonav .toasts,body.bare .toasts{bottom:96px}
 <main id="app"></main>
 
 <div id="launch-screen" class="launch-screen" role="status" aria-label="Ouverture de Winged Eats">
+  <span class="launch-hole" aria-hidden="true"></span>
   <div class="launch-content">
-    <svg class="launch-logo" aria-hidden="true"><use href="#logo"></use></svg>
-    <div class="launch-wordmark">Winged <span>Eats</span></div>
+    <div class="launch-mark" aria-hidden="true">
+      <span class="launch-glow"></span>
+      <span class="launch-rings"><span class="launch-ring" style="--i:0"></span><span class="launch-ring" style="--i:1"></span><span class="launch-ring" style="--i:2"></span><span class="launch-ring" style="--i:3"></span><span class="launch-ring" style="--i:4"></span></span>
+      <svg class="launch-logo"><use href="#logo"></use></svg>
+    </div>
+    <div class="launch-wordmark"><b>Winged</b> <span>Eats</span></div>
     <p>Vos bonnes adresses, tout près.</p>
   </div>
   <span class="launch-footer">Préparé avec soin pour vous</span>
@@ -422,7 +427,7 @@ body.nonav .toasts,body.bare .toasts{bottom:96px}
 <script src="open-map.js?v=8"></script>
 <script src="osm-places.js?v=8"></script>
 <script src="auth.js?v=1"></script>
-<script src="app.js?v=60"></script>
-<script src="talk.js?v=2"></script>
+<script src="app.js?v=61"></script>
+<script src="talk.js?v=3"></script>
 </body>
 </html>
