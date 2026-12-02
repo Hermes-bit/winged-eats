@@ -355,15 +355,20 @@
       footEl = el('div', { class: 'talk-foot' });
       chat = el('div', { class: 'talk-bg', onclick: (e) => { if (e.target === chat) close(); } },
         el('section', { class: 'talk', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Conversation avec ${shortName(peer && peer.name)}` },
-          el('header', { class: 'talk-head' },
-            el('button', { class: 'talk-icon', type: 'button', 'aria-label': 'Fermer la conversation', onclick: close }, I('back')),
-            avatar('talk-av'),
-            el('div', { class: 'talk-who' }, el('b', { text: shortName(peer && peer.name) || (role === 'CUSTOMER' ? 'Votre livreur' : 'Votre client') }),
-              subEl = el('small', { class: 'talk-pres' })),
-            el('button', { class: 'talk-icon call', type: 'button', 'aria-label': 'Appeler', onclick: () => startCall() }, I('phone'))),
+          // Poignée et en-tête : on tire vers le bas pour fermer la conversation.
+          el('div', { class: 'talk-top' },
+            el('div', { class: 'talk-grab', 'aria-hidden': 'true' }, el('span', { class: 'grab' })),
+            el('header', { class: 'talk-head' },
+              el('button', { class: 'talk-icon', type: 'button', 'aria-label': 'Fermer la conversation', onclick: close }, I('back')),
+              avatar('talk-av'),
+              el('div', { class: 'talk-who' }, el('b', { text: shortName(peer && peer.name) || (role === 'CUSTOMER' ? 'Votre livreur' : 'Votre client') }),
+                subEl = el('small', { class: 'talk-pres' })),
+              el('button', { class: 'talk-icon call', type: 'button', 'aria-label': 'Appeler', onclick: () => startCall() }, I('phone')))),
           pushOffer(),
           listEl, footEl));
       document.body.append(chat);
+      const panel = chat.querySelector('.talk');
+      if (global.WETrack && global.WETrack.sheet) global.WETrack.sheet(panel, panel.querySelector('.talk-top'), { onClose: close });
       document.addEventListener('keydown', onKey);
       paintHead();
       paintList();

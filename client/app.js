@@ -422,7 +422,9 @@ function toast(message, ic = 'check') {
 const alertBox = (msg, info = false) => el('div', { class: info ? 'alert i' : 'alert', role: info ? 'status' : 'alert' }, I('info'), el('span', { text: msg }));
 const demoNote = (text) => el('div', { class: 'demo' }, I('info'), el('span', null, el('b', { text: 'Démonstration · ' }), text));
 
-function openSheet(build, { flush = false, label = '', onClose = null, swipeDown = false } = {}) {
+// Feuille du bas : on la ferme en la tirant vers le bas, avec la croix en haut à droite, en touchant le
+// fond ou avec Échap.
+function openSheet(build, { flush = false, label = '', onClose = null, swipeDown = true, closeButton = !flush } = {}) {
   const prev = document.activeElement;
   const bg = el('div', { class: 'sheet-bg' });
   const sheet = el('div', { class: flush ? 'bsheet flush' : 'bsheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
@@ -441,6 +443,7 @@ function openSheet(build, { flush = false, label = '', onClose = null, swipeDown
   bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
   document.addEventListener('keydown', onKey);
   sheet.append(...[build(close)].flat(Infinity).filter(Boolean));
+  if (closeButton) sheet.prepend(el('button', { class: 'sheet-x', type: 'button', 'aria-label': 'Fermer', onclick: close }, I('x')));
   if (swipeDown) {
     let gesture = null;
     sheet.addEventListener('touchstart', (e) => {
@@ -487,9 +490,62 @@ function openSheet(build, { flush = false, label = '', onClose = null, swipeDown
   bg.append(sheet);
   document.body.append(bg);
   document.body.style.overflow = 'hidden';
-  requestAnimationFrame(() => { const f = sheet.querySelector('[autofocus]') || sheet.querySelector('button, input, a[href]'); if (f) f.focus({ preventScroll: true }); });
+  requestAnimationFrame(() => { const f = sheet.querySelector('[autofocus]') || sheet.querySelector('button:not(.sheet-x), input, a[href]'); if (f) f.focus({ preventScroll: true }); });
   return close;
 }
+// Feuille posée sur l'écran (suivi, course du livreur, conversation) : on la tire par sa poignée vers
+// le bas pour la réduire (ou la fermer, avec `onClose`), vers le haut pour l'agrandir ; un toucher sur la
+// poignée fait de même. `peek()` : hauteur qui reste visible une fois réduite.
+function sheetDrag(sheet, handle, { peek = () => 150, onClose = null, onChange = null } = {}) {
+  let collapsed = false;
+  let start = null;
+  const height = () => sheet.getBoundingClientRect().height;
+  const max = () => (onClose ? height() : Math.max(0, height() - peek()));
+  const place = (y, animate) => {
+    sheet.style.transition = animate ? 'transform .3s cubic-bezier(.2, .8, .2, 1)' : 'none';
+    sheet.style.transform = y > 0 ? `translateY(${Math.round(y)}px)` : '';
+  };
+  function set(down, animate = true) {
+    if (down && onClose) { place(height(), animate); setTimeout(onClose, animate ? 230 : 0); return; }
+    collapsed = down;
+    if (down) sheet.scrollTop = 0;
+    sheet.classList.toggle('is-collapsed', down);
+    place(down ? max() : 0, animate);
+    if (onChange) onChange(down);
+  }
+  handle.style.touchAction = 'none';
+  // Bouton de la poignée (souris, doigt ou clavier) : réduire / agrandir, ou fermer.
+  const toggleBtn = handle.querySelector('[data-sheet-toggle]');
+  if (toggleBtn) toggleBtn.addEventListener('click', () => set(!collapsed));
+  handle.addEventListener('pointerdown', (e) => {
+    if ((e.button !== undefined && e.button !== 0) || e.target.closest('a, input, textarea, button')) return;
+    start = { y: e.clientY, t: performance.now(), base: collapsed ? max() : 0, moved: false, id: e.pointerId };
+    try { handle.setPointerCapture(e.pointerId); } catch { /* ancien navigateur */ }
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = e.clientY - start.y;
+    if (Math.abs(dy) > 5) start.moved = true;
+    if (start.moved) place(Math.min(max(), Math.max(0, start.base + dy)), false);
+  });
+  handle.addEventListener('pointerup', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const s = start;
+    start = null;
+    const dy = e.clientY - s.y;
+    if (!s.moved) { if (!onClose) set(!collapsed); return; }
+    const speed = dy / Math.max(1, performance.now() - s.t);
+    set(speed > 0.45 ? true : speed < -0.45 ? false : s.base + dy > max() / 2);
+  });
+  handle.addEventListener('pointercancel', () => { if (start) { start = null; set(collapsed); } });
+  return {
+    collapse: (animate = true) => set(true, animate),
+    expand: (animate = true) => set(false, animate),
+    toggle: () => set(!collapsed),
+    get collapsed() { return collapsed; },
+  };
+}
+
 function closeAllSheets() { document.querySelectorAll('.sheet-bg').forEach((n) => n.remove()); document.body.style.overflow = ''; }
 
 function confirmSheet({ title, text, ok = 'Confirmer', cancel = 'Annuler' }) {
@@ -705,7 +761,7 @@ function partnerCard(r, onFavoriteChange = null) {
   return el('article', { class: out ? 'rc dim' : 'rc' },
     coverFrame(r, null, tag ? el('span', { class: `tag ${tag[1]}`, text: tag[0] }) : null, favBtn(r.id, 'heart', onFavoriteChange), restoLogo(r)),
     el('div', { class: 't tn' }, el('span', { class: 'ell', text: name }), r.badges && r.badges.verified ? sealMark('Restaurant vérifié') : null),
-    el('div', { class: 'm ell' }, openPill(r.is_open), ` ${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}`),
+    el('div', { class: 'm ell' }, openPill(r.is_open), r.rating ? el('b', { class: 'rate-in', text: ` ★ ${fmtRate(r.rating.avg)}` }) : null, ` ${r.prep_minutes}–${r.prep_minutes + 10} min · ${fmtKm(r.distance_km)} · ${r.quartier}`),
     el('div', { class: 'm ell' }, modesText(r), isDemo(r.name) ? el('span', { class: 'soonp', text: ' · Démo' }) : null),
     out ? null : el('a', { class: 'stretch', href: `#/r/${r.id}`, 'aria-label': `${name}, ${r.category}` }));
 }
@@ -1161,14 +1217,25 @@ async function renderHome(alive) {
   const redraw = () => fill(body, homeView(list, origin, redraw));
   redraw();
   setView(body);
+  // Commande en cours (carte flottante « Suivre »), ou invitation à noter la livraison puis le repas.
+  showLiveOrder(alive);
 }
 
 async function showLiveOrder(alive) {
   const phones = store.get('we_orders', {});
+  const keys = store.get('we_order_keys', {});
+  const later = store.get('we_rate_later', {});
+  let toRate = null;
   for (const id of Object.keys(phones).map(Number).sort((a, b) => b - a).slice(0, 3)) {
     let o;
     try { o = await api(`/orders/${id}?phone=${encodeURIComponent(phones[id])}`); } catch { continue; }
     if (!alive()) return;
+    // Livrée dans les dernières 24 h et pas encore notée : invitation (livraison, puis repas une fois goûté).
+    if (o.status === 'DELIVERED' && !toRate && keys[id] && o.ratings && !later[id] && Date.now() - Date.parse(o.ratings.food_open_at || 0) < 23.5 * 3600000) {
+      const courierDue = o.ratings.can_rate_courier && !o.ratings.courier;
+      const foodDue = !o.ratings.food && Date.now() >= Date.parse(o.ratings.food_open_at);
+      if (courierDue || foodDue) toRate = { o, key: keys[id], target: courierDue ? 'COURIER' : 'FOOD' };
+    }
     if (TERMINAL.includes(o.status)) continue;
     const meta = store.get('we_order_meta', {})[id] || {};
     const node = el('div', { class: 'live' }, el('a', { href: `#/order/${id}` },
@@ -1177,6 +1244,18 @@ async function showLiveOrder(alive) {
     onCleanup(() => node.remove());
     return;
   }
+  if (!toRate || !alive()) return;
+  const { o, key, target } = toRate;
+  const meta = store.get('we_order_meta', {})[o.id] || {};
+  const name = target === 'COURIER' ? displayName(o.courier.name) : displayName(meta.restaurant_name || 'le restaurant');
+  const node = el('div', { class: 'live rate' },
+    el('button', { class: 'live-go', type: 'button', onclick: () => rateSheet(o, target, { name, key, tags: o.ratings.tags[target], done: () => { node.remove(); route(); } }) },
+      I(target === 'COURIER' ? 'moto' : 'cutlery'),
+      el('span', { class: 'grow' }, el('div', { class: 't', text: target === 'COURIER' ? `Notez la livraison ${deName(name)}` : 'Comment était votre repas ?' }), el('div', { class: 'm', text: target === 'COURIER' ? `Commande n°${o.id}` : name })),
+      starRow(0)),
+    el('button', { class: 'live-x', type: 'button', 'aria-label': 'Plus tard', onclick: () => { const l = store.get('we_rate_later', {}); l[o.id] = true; store.set('we_rate_later', l); node.remove(); } }, I('x')));
+  document.body.append(node);
+  onCleanup(() => node.remove());
 }
 
 // ---------------------------------------------------------------------
@@ -1315,6 +1394,7 @@ async function renderRestaurant(id, alive) {
     el('div', { class: 'pad restaurant-intro' },
       el('h1', { class: 'rname', style: 'margin-bottom:0' }, name, isDemo(menu.name) ? el('span', { class: 'soonp', style: 'font-size:12px', text: ' · Démo' }) : null),
       badgeChips(menu.badges, { onInfo: () => badgeSheet('r', menu.badges) }),
+      menu.rating ? el('div', { class: 'rate-line' }, I('star'), el('b', { text: fmtRate(menu.rating.avg) }), el('span', { text: ` · ${menu.rating.count} avis de clients Winged Eats` })) : null,
       el('div', { class: 'm', text: [menu.category, menu.quartier, menu.address_hint].filter(Boolean).join(' · ') }),
       el('div', { class: 'kp2' },
         el('div', null, el('b', { text: `${menu.prep_minutes}–${menu.prep_minutes + 10} min` }), el('span', { class: 'm', text: info ? `${modesText(info)} · ${fmtKm(info.distance_km)}` : 'Livraison selon distance' })),
@@ -1749,7 +1829,7 @@ function drive(marker, path, ms, onStep) {
 }
 
 // Partagé avec l'espace livreur (pro.js) : mêmes calculs sur les rues, même logo.
-window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing, icon: I, badges: (b) => badgeChips(b), seal: sealMark, planLabel: PLAN_LABEL };
+window.WETrack = { vehicleTop, projectOnPath, trimRoute, metersBetween, bearingOf, startBearing, icon: I, badges: (b) => badgeChips(b), seal: sealMark, planLabel: PLAN_LABEL, sheet: sheetDrag, stars: (n) => starsText(n) };
 
 // Épingle nommée (restaurant, domicile) : le rond est centré sur le point, le nom s'affiche dessous.
 const trackPin = (cls, icon, label) => el('div', { class: `tpin ${cls}` }, el('span', { class: 'tdot' }, I(icon)), label ? el('span', { class: 'tlbl', text: label }) : null);
@@ -1809,10 +1889,10 @@ async function createTrackMap(host, o, r) {
     const ne = b.getNorthEast();
     const sw = b.getSouthWest();
     if (ne.lng === sw.lng && ne.lat === sw.lat) { map.jumpTo({ center: b.getCenter(), zoom: 15 }); return; }
-    // En bas : place pour les mentions de la carte et le haut de la fiche, sans cacher « Votre livraison ».
-    // Tablette : la fiche flotte sur la carte ; le trajet se cadre dans la partie visible au-dessus.
-    const floating = window.matchMedia('(min-width: 900px)').matches;
-    const bottom = floating ? Math.round(window.innerHeight * 0.4) + 40 : 150;
+    // La fiche est posée sur la carte : le trajet se cadre dans la partie visible au-dessus d'elle.
+    const sheet = document.querySelector('.tsheet');
+    const visible = sheet ? Math.max(0, window.innerHeight - sheet.getBoundingClientRect().top) : 150;
+    const bottom = Math.round(Math.min(visible + 30, window.innerHeight * 0.72));
     map.fitBounds(b, { padding: { top: 100, bottom, left: 80, right: 96 }, maxZoom: 16, duration: animate ? 600 : 0 });
   };
   return {
@@ -1894,7 +1974,91 @@ async function createTrackMap(host, o, r) {
   };
 }
 
+// ---------------------------------------------------------------------
+// Notes : la livraison juste après, le repas une fois goûté (30 min plus tard)
+// ---------------------------------------------------------------------
+const fmtRate = (n) => Number(n).toFixed(1).replace('.', ',');
+const starsText = (n) => `${fmtRate(n)} ★`;
+const STAR_WORDS = ['', 'Très décevant', 'Décevant', 'Correct', 'Très bien', 'Excellent'];
+const deName = (n) => (/^[aeiouyhàâäéèêëîïôöûüAEIOUYHÀÂÉÈÊÎÏÔÛ]/.test(String(n)) ? `d’${n}` : `de ${n}`);
+const starRow = (n) => el('span', { class: 'rate-mini', 'aria-hidden': 'true', text: '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n) });
+
+// Note envoyée depuis le téléphone qui a passé la commande (clé secrète de la commande).
+async function sendRating(orderId, key, body) {
+  let res;
+  try {
+    res = await fetch(`${API_SERVER}/api/orders/${orderId}/rating`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify(body) });
+  } catch { throw new Error('Pas de connexion : réessayez dans un instant.'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Envoi impossible, réessayez.');
+  return data;
+}
+
+// Fenêtre de note : étoiles, mots-clés, commentaire facultatif. `target` : COURIER ou FOOD.
+function rateSheet(order, target, { name, key, done = null, tags = [] }) {
+  let stars = 0;
+  const chosen = new Set();
+  openSheet((close) => {
+    const hint = el('p', { class: 'rate-hint', text: 'Touchez une étoile' });
+    const send = el('button', { class: 'btn', type: 'button', disabled: true }, 'Envoyer ma note');
+    const row = el('div', { class: 'rate-stars', role: 'radiogroup', 'aria-label': 'Note sur 5' });
+    const paint = () => fill(row, [1, 2, 3, 4, 5].map((n) => el('button', {
+      type: 'button', role: 'radio', class: n <= stars ? 'on' : '', 'aria-checked': String(stars === n), 'aria-label': `${n} étoile${n > 1 ? 's' : ''}`,
+      onclick: () => { stars = n; paint(); hint.textContent = STAR_WORDS[n]; send.disabled = false; },
+    }, I('star'))));
+    paint();
+    const tagRow = tags.length ? el('div', { class: 'rate-tags' }, tags.map((t) => el('button', {
+      type: 'button', class: 'chip', 'aria-pressed': 'false',
+      onclick: (e) => { const b = e.currentTarget; if (chosen.has(t)) chosen.delete(t); else chosen.add(t); b.classList.toggle('on', chosen.has(t)); b.setAttribute('aria-pressed', String(chosen.has(t))); },
+    }, t))) : null;
+    const comment = el('textarea', { maxlength: 300, rows: 2, 'aria-label': 'Commentaire (facultatif)', placeholder: target === 'COURIER' ? 'Un mot pour votre livreur (facultatif)' : 'Un mot sur le repas (facultatif)' });
+    const err = el('div', { role: 'alert' });
+    send.onclick = async () => {
+      send.disabled = true;
+      fill(err);
+      try {
+        const data = await sendRating(order.id, key, { target, stars, tags: [...chosen], comment: comment.value.trim() || null });
+        close();
+        toast('Merci pour votre note !', 'star');
+        if (done) done(data);
+      } catch (e) { fill(err, alertBox(e.message)); send.disabled = false; }
+    };
+    return [
+      el('div', { class: 'grab' }),
+      el('div', { class: 'rate-art', 'aria-hidden': 'true' }, target === 'COURIER' ? vehicleTop((order.courier && order.courier.vehicle) || 'MOTO') : I('cutlery')),
+      el('h2', { class: 'rate-title', text: target === 'COURIER' ? `Comment s’est passée la livraison avec ${name} ?` : `Comment était votre repas ${deName(name)} ?` }),
+      row, hint, tagRow,
+      el('div', { class: 'field' }, comment),
+      err, send,
+      el('button', { class: 'btn lt', type: 'button', style: 'margin-top:8px', onclick: close }, 'Plus tard'),
+    ];
+  }, { label: target === 'COURIER' ? 'Noter la livraison' : 'Noter le repas' });
+}
+
+// Bloc « Vos avis » sous le statut d'une commande livrée.
+function ratingsBlock(o, r, key, onRated) {
+  const rt = o.ratings;
+  if (o.status !== 'DELIVERED' || !rt || !key) return null;
+  const courierName = o.courier ? displayName(o.courier.name) : 'votre livreur';
+  const restoName = displayName(r.name);
+  const cta = (icon, title, sub, onclick) => el('button', { class: 'rate-cta', type: 'button', onclick }, el('span', { class: 'rate-ic' }, I(icon)),
+    el('span', { class: 'grow' }, el('b', { text: title }), el('small', { text: sub })), starRow(0));
+  const doneLine = (text, n) => el('div', { class: 'rate-done' }, I('check'), el('span', { class: 'grow', text }), starRow(n));
+  const rows = [];
+  if (rt.can_rate_courier) {
+    rows.push(rt.courier ? doneLine(`Livraison ${deName(courierName)} notée · merci !`, rt.courier.stars)
+      : cta('moto', `Notez la livraison ${deName(courierName)}`, 'Votre avis aide les livreurs à progresser.', () => rateSheet(o, 'COURIER', { name: courierName, key, done: onRated, tags: rt.tags.COURIER })));
+  }
+  const openAt = rt.food_open_at ? Date.parse(rt.food_open_at) : null;
+  if (rt.food) rows.push(doneLine(`Repas ${deName(restoName)} noté · merci !`, rt.food.stars));
+  else if (openAt && Date.now() >= openAt) rows.push(cta('cutlery', 'Comment était votre repas ?', restoName, () => rateSheet(o, 'FOOD', { name: restoName, key, done: onRated, tags: rt.tags.FOOD })));
+  else if (openAt) rows.push(el('p', { class: 'm rate-later', text: `Vous pourrez noter le repas ${deName(restoName)} vers ${new Date(openAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}, une fois goûté.` }));
+  return rows.length ? el('section', { class: 'rate-block' }, el('div', { class: 't', text: 'Vos avis' }), rows) : null;
+}
+
 // Heure d'arrivée affichée en grand : « Arrivée dans 6 min », recalculée chaque minute côté client.
+// Nombre et unité d'un seul tenant (« 29 min » ne se coupe pas en fin de ligne).
+const etaLabel = (o) => etaText(o).replace(/(\d) (min|h)(?![a-zà-ÿ])/g, '$1 $2');
 function etaText(o, now = Date.now()) {
   if (o.status === 'DELIVERED') return isPickupOrder(o) ? 'Commande retirée' : 'Commande livrée';
   if (TERMINAL.includes(o.status)) return statusOf(o).title;
@@ -1911,12 +2075,32 @@ function etaText(o, now = Date.now()) {
 // Barre en trois étapes : préparation, récupération (ou « prête »), livraison (ou retrait).
 function trackBar(o) {
   const pick = isPickupOrder(o);
-  const labels = pick ? ['Préparation', 'Prête', 'Retirée'] : ['Préparation', 'Récupération', 'Livraison'];
-  const done = o.status === 'DELIVERED' ? 3 : o.status === 'IN_DELIVERY' ? 2 : o.status === 'READY' ? (pick ? 2 : 1) : 0;
+  const labels = pick ? ['Reçue', 'Préparation', 'Prête', 'Retirée'] : ['Reçue', 'Préparation', 'En route', 'Arrivée'];
+  const base = { PENDING: 0, ACCEPTED: 0.18, PREPARING: 1 / 3, READY: pick ? 2 / 3 : 0.5, IN_DELIVERY: 2 / 3, DELIVERED: 1 }[o.status] || 0;
+  const p = !pick && o.status === 'IN_DELIVERY' && o.courier && o.courier.arrived_at ? 0.9 : base;
+  const reached = (i) => p >= i / 3 - 1e-6;
+  const current = [0, 1, 2, 3].filter(reached).pop();
   return [
-    el('div', { class: 'tbar', 'aria-hidden': 'true' }, labels.map((_, i) => el('i', { class: i < done ? 'on' : i === done && o.status !== 'PENDING' ? 'now' : '' }))),
-    el('div', { class: 'tbar-l' }, labels.map((l) => el('span', { text: l }))),
+    el('div', { class: 'tbar2', role: 'img', 'aria-label': `Étape : ${labels[current]}`, style: `--p:${p.toFixed(3)}` },
+      el('span', { class: 'tb-fill' }),
+      labels.map((_, i) => el('i', { class: !reached(i) ? '' : i === current && o.status !== 'DELIVERED' ? 'now' : 'on' }))),
+    el('div', { class: 'tbar2-l', 'aria-hidden': 'true' }, labels.map((l, i) => el('span', { class: !reached(i) ? '' : i === current && o.status !== 'DELIVERED' ? 'now' : 'on', text: l }))),
   ];
+}
+
+// Statut de la commande : carte sombre (heure d'arrivée, véhicule, étapes, phrase, « Suivre sur la carte »).
+function statusCard(o, controls) {
+  const failed = statusOf(o).step < 0;
+  const pick = isPickupOrder(o);
+  const done = TERMINAL.includes(o.status);
+  return el('section', { class: failed ? 'tstatus off' : 'tstatus' },
+    el('div', { class: 'tst-top' },
+      el('div', { class: 'grow' }, el('small', { text: pick ? 'Statut du retrait' : 'Statut de la livraison' }), el('b', { 'data-eta': '', text: etaLabel(o) })),
+      el('span', { class: pick ? 'tst-art store' : 'tst-art', 'aria-hidden': 'true' }, pick ? I('store') : vehicleTop((o.courier && o.courier.vehicle) || 'MOTO'))),
+    failed ? null : trackBar(o),
+    el('p', { class: 'tst-phrase' }, el('span', { class: 'tst-state', text: done ? statusOf(o).label : 'En cours' }), ' ',
+      el('span', { 'data-phrase': '', text: `Commande n°${o.id} · ${trackPhrase(o)}` })),
+    !done ? el('button', { class: 'tst-btn', type: 'button', onclick: controls.follow }, pick ? 'Voir le restaurant sur la carte' : 'Suivre sur la carte') : null);
 }
 
 // Phrase d'état sous la barre : « Commande n°12 · Issa approche avec votre commande. »
@@ -1967,7 +2151,7 @@ function courierCard(o, talk = null) {
       el('div', { class: 'who' },
         el('b', null, displayName(c.name), c.badges && c.badges.verified ? sealMark('Livreur vérifié') : null,
           c.badges && c.badges.plan ? el('span', { class: `bdg mini plan-${c.badges.plan.toLowerCase()}`, text: PLAN_LABEL[c.badges.plan] }) : null),
-        el('span', { text: `${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
+        el('span', { text: `${c.rating ? `${starsText(c.rating.avg)} · ` : ''}${VEHICLE_LABEL[c.vehicle] || 'Livreur'} · ${fresh}` })),
       talkButtons(talk));
   }
   if (o.searching_courier) {
@@ -1977,7 +2161,7 @@ function courierCard(o, talk = null) {
   return null;
 }
 
-function trackView(o, r, host, onCancel, controls, talk = null) {
+function trackView(o, r, host, onCancel, controls, talk = null, extras = {}) {
   const failed = statusOf(o).step < 0;
   const k = restoKey(r);
   const pick = isPickupOrder(o);
@@ -1989,17 +2173,16 @@ function trackView(o, r, host, onCancel, controls, talk = null) {
         el('button', { type: 'button', onclick: controls.locate, 'aria-label': pick ? 'Centrer sur le restaurant' : 'Centrer sur le livreur' }, I('loc'), 'Localiser'),
         el('button', { type: 'button', onclick: controls.overview, 'aria-label': 'Voir tout le trajet' }, I('search'), 'Trajet'))),
     el('div', { class: 'tsheet', 'aria-live': 'polite' },
-      el('div', { class: 'grab' }),
+      el('div', { class: 'sheet-handle' }, el('span', { class: 'grab' }),
+        el('button', { class: 'sheet-toggle', type: 'button', 'data-sheet-toggle': '', 'aria-label': 'Réduire ou agrandir la fiche' }, I('down'))),
       el('div', { 'data-offline': '' }),
       o.status === 'IN_DELIVERY' && o.courier && o.courier.unreachable_at
         ? el('div', { class: 'alert unreach' }, I('phone'), el('span', null, el('b', { text: 'Votre livreur vous attend. ' }), 'Il n’arrive pas à vous joindre : répondez-lui, ou rejoignez-le à votre point de livraison.'),
           talk ? el('button', { class: 'chip', type: 'button', onclick: () => talk.openChat() }, 'Répondre') : null)
         : null,
       courierCard(o, talk),
-      el('div', { class: 'teta', 'data-eta': '', text: etaText(o) }),
-      !failed ? trackBar(o) : null,
-      el('div', { class: 'tstate' }, el('b', { text: TERMINAL.includes(o.status) ? statusOf(o).label : 'En cours' }),
-        el('span', { 'data-phrase': '', class: 'm', text: `Commande n°${o.id} · ${trackPhrase(o)}` })),
+      statusCard(o, controls),
+      ratingsBlock(o, r, extras.key, extras.onRated),
       !failed && o.status !== 'DELIVERED' ? el('div', { class: 'code' }, pick ? 'Code à présenter au comptoir : ' : 'Code de remise à donner au livreur : ', el('b', { text: String(o.pickup_code).split('').join(' ') })) : null,
       el('div', { class: 'fl', style: 'gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)' },
         o.restaurant && o.restaurant.logo_url ? el('img', { class: 'av', src: photoSrc(o.restaurant.logo_url), alt: '' }) : el('div', { class: 'av', text: initials(r.name) }),
@@ -2050,9 +2233,30 @@ async function renderOrder(id, alive) {
   // Décompte de l'heure d'arrivée entre deux actualisations.
   const tick = setInterval(() => {
     const etaEl = latest && main.querySelector('[data-eta]');
-    if (etaEl) etaEl.textContent = etaText(latest);
+    if (etaEl) etaEl.textContent = etaLabel(latest);
   }, 20000);
-  const controls = { locate: () => track && track.locate(), overview: () => track && track.overview() };
+  // La fiche se réduit (glisser vers le bas, ou toucher la poignée) pour laisser voir la carte.
+  let sheetCtl = null;
+  let sheetDown = false;
+  const controls = {
+    locate: () => track && track.locate(),
+    overview: () => track && track.overview(),
+    follow: () => { if (sheetCtl) sheetCtl.collapse(); setTimeout(() => track && track.overview(), 340); },
+  };
+  const bindSheet = () => {
+    const sheet = main.querySelector('.tsheet');
+    const handle = sheet && sheet.querySelector('.sheet-handle');
+    if (!handle) return;
+    sheetCtl = sheetDrag(sheet, handle, {
+      peek: () => {
+        const anchor = sheet.querySelector('.courier-card') || sheet.querySelector('.tst-top');
+        return anchor ? Math.round(anchor.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 14) : 150;
+      },
+      onChange: (down) => { sheetDown = down; handle.querySelector('.sheet-toggle').setAttribute('aria-label', down ? 'Agrandir la fiche' : 'Réduire la fiche'); },
+    });
+    if (sheetDown) sheetCtl.collapse(false);
+  };
+  const show = (ord) => { setView(trackView(ord, r, host, cancel, controls, talk, { key: orderKey, onRated: () => draw() })); bindSheet(); };
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
   // Messagerie et appels avec le livreur : depuis le téléphone qui a passé la commande (clé secrète).
   const orderKey = store.get('we_order_keys', {})[id] || null;
@@ -2105,14 +2309,14 @@ async function renderOrder(id, alive) {
       const sig = JSON.stringify({ ...rest, courier: courier && { name: courier.name, vehicle: courier.vehicle, picked_up_at: courier.picked_up_at, seen: Boolean(courier.position), arrived: courier.arrived_at, unreachable: courier.unreachable_at }, talk: Boolean(talk) });
       if (sig !== lastSig) {
         lastSig = sig;
-        setView(trackView(o, r, host, cancel, controls, talk));
+        show(o);
         if (track) track.resize();
       } else {
         const card = main.querySelector('.courier-card');
         const fresh = courierCard(o, talk);
         if (card && fresh) card.replaceWith(fresh);
         const etaEl = main.querySelector('[data-eta]');
-        if (etaEl) etaEl.textContent = etaText(o);
+        if (etaEl) etaEl.textContent = etaLabel(o);
         const phrase = main.querySelector('[data-phrase]');
         if (phrase) phrase.textContent = `Commande n°${o.id} · ${trackPhrase(o)}`;
       }
@@ -2133,6 +2337,14 @@ async function renderOrder(id, alive) {
         track.update(o);
       }
       offlineBar(null);
+      if (o.status === 'DELIVERED' && o.ratings && o.ratings.can_rate_courier && !o.ratings.courier && orderKey) {
+        const asked = store.get('we_rate_asked', {});
+        if (!asked[id]) {
+          asked[id] = true;
+          store.set('we_rate_asked', asked);
+          setTimeout(() => { if (alive()) rateSheet(o, 'COURIER', { name: displayName(o.courier.name), key: orderKey, done: () => draw(), tags: o.ratings.tags.COURIER }); }, 700);
+        }
+      }
       if (TERMINAL.includes(o.status)) stop();
     } catch (e) {
       if (!alive()) return stop();
@@ -2146,7 +2358,7 @@ async function renderOrder(id, alive) {
           // La messagerie reste utilisable : les messages attendent le retour du réseau.
           syncTalk(cached.o);
           if (mapState === 'none') host.replaceChildren(el('div', { class: 'map-off' }, I('pin'), el('span', { text: 'Carte indisponible sans connexion' })));
-          setView(trackView(cached.o, r, host, cancel, controls, talk));
+          show(cached.o);
         }
         offlineBar(lastOkAt || (cached && cached.at) || Date.now());
         return;
@@ -3300,8 +3512,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=15' });
-    const script = el('script', { src: 'pro.js?v=15' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=16' });
+    const script = el('script', { src: 'pro.js?v=16' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -3416,7 +3628,7 @@ function renderAccount() {
               currentUser = null;
             } catch { toast('Déconnexion impossible. Vérifiez votre réseau.', 'info'); return; }
           }
-          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join', 'we_order_keys', 'we_order_cache'].forEach((k) => store.remove(k));
+          ['we_origin', 'we_cart', 'we_orders', 'we_order_meta', 'we_profile', 'we_favs', 'we_recent', 'we_intro_seen', 'we_avatar', 'we_recent_zones', 'we_join', 'we_order_keys', 'we_order_cache', 'we_rate_asked', 'we_rate_later'].forEach((k) => store.remove(k));
           cache.clear(); closeAllSheets(); location.hash = '#/'; route();
         },
       }, 'Effacer les données de cet appareil')))),

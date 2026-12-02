@@ -511,7 +511,8 @@ async function loadPartners() {
       const status = !p.is_open ? ['Fermé', 'bad'] : p.always_open ? ['Ouvert 24h/24 · test', 'ok'] : p.online ? ['Ouvert · reçoit les commandes', 'ok'] : ['Ouvert, mais restaurateur absent', 'warn'];
       const info = element('div', null, 'grow');
       info.append(element('b', p.name),
-        element('p', [p.category, p.quartier, `${p.dishes} plat${p.dishes > 1 ? 's' : ''}`, `${p.orders} commande${p.orders > 1 ? 's' : ''}`, ago(p.last_seen_at)].join(' · '), 'small'));
+        element('p', [p.category, p.quartier, `${p.dishes} plat${p.dishes > 1 ? 's' : ''}`, `${p.orders} commande${p.orders > 1 ? 's' : ''}`,
+          p.rating ? `★ ${String(p.rating.avg).replace('.', ',')} (${p.rating.count} avis)` : 'pas encore noté', ago(p.last_seen_at)].join(' · '), 'small'));
       if (p.test_code) info.append(testCodeLine(p.test_code));
       const signup = signupLine(p.signup);
       if (signup) info.append(signup);
@@ -582,7 +583,8 @@ async function loadCouriers() {
       const status = c.active_order ? [`En course · commande n°${c.active_order}`, 'warn'] : c.online ? ['En ligne', 'ok'] : ['Hors ligne', 'bad'];
       const info = element('div', null, 'grow');
       info.append(element('b', c.name),
-        element('p', [c.vehicle === 'CAR' ? 'Voiture' : 'Moto', c.phone, `${c.delivered} livraison${c.delivered > 1 ? 's' : ''}`, ago(c.last_seen_at)].join(' · '), 'small'));
+        element('p', [c.vehicle === 'CAR' ? 'Voiture' : 'Moto', c.phone, `${c.delivered} livraison${c.delivered > 1 ? 's' : ''}`,
+          c.rating ? `★ ${String(c.rating.avg).replace('.', ',')} (${c.rating.count} notes)` : 'pas encore noté', ago(c.last_seen_at)].join(' · '), 'small'));
       if (c.test_code) info.append(testCodeLine(c.test_code));
       const signup = signupLine(c.signup);
       if (signup) info.append(signup);
