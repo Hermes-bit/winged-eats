@@ -944,3 +944,12 @@ body[data-view="order"] .tsheet .sheet-toggle { right: 14px; }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .talk-grab { background: rgba(255, 255, 255, .55); } }
 @media (max-width: 699px) { .talk-head { padding-top: 6px; } }
 
+/* Fiche de suivi réduite : seulement l'essentiel (le livreur et ses boutons ; sans livreur, le haut du
+   statut), entière à l'écran, arrondie, avec sa marge du bas : rien ne dépasse dessous. */
+.tsheet.is-collapsed > :not(.sheet-handle):not([data-offline]):not(.alert):not(.courier-card):not(.tstatus) { display: none; }
+.tsheet.is-collapsed:has(.courier-card) > .tstatus { display: none; }
+.tsheet.is-collapsed .tstatus { margin-bottom: 0; }
+.tsheet.is-collapsed .tstatus > :not(.tst-top) { display: none; }
+.tsheet.is-collapsed .courier-card { border-bottom: 0; padding-bottom: 2px; }
+.tsheet.is-collapsed { overflow: hidden; }
+

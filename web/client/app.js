@@ -496,21 +496,30 @@ function openSheet(build, { flush = false, label = '', onClose = null, swipeDown
 // Feuille posée sur l'écran (suivi, course du livreur, conversation) : on la tire par sa poignée vers
 // le bas pour la réduire (ou la fermer, avec `onClose`), vers le haut pour l'agrandir ; un toucher sur la
 // poignée fait de même. `peek()` : hauteur qui reste visible une fois réduite.
-function sheetDrag(sheet, handle, { peek = () => 150, onClose = null, onChange = null } = {}) {
+// `compact` : réduite, la feuille ne garde que l'essentiel (la feuille de style masque le reste) ; elle
+// reste entière à l'écran, arrondie et avec sa marge du bas : rien ne dépasse sous l'essentiel.
+function sheetDrag(sheet, handle, { peek = () => 150, onClose = null, onChange = null, compact = false } = {}) {
   let collapsed = false;
   let start = null;
+  let shift = 0;
   const height = () => sheet.getBoundingClientRect().height;
   const max = () => (onClose ? height() : Math.max(0, height() - peek()));
+  const rest = () => (collapsed && compact ? 0 : collapsed ? max() : 0);
   const place = (y, animate) => {
+    shift = y;
     sheet.style.transition = animate ? 'transform .3s cubic-bezier(.2, .8, .2, 1)' : 'none';
-    sheet.style.transform = y > 0 ? `translateY(${Math.round(y)}px)` : '';
+    sheet.style.transform = y ? `translateY(${Math.round(y)}px)` : '';
   };
   function set(down, animate = true) {
     if (down && onClose) { place(height(), animate); setTimeout(onClose, animate ? 230 : 0); return; }
+    const before = sheet.getBoundingClientRect().top;
     collapsed = down;
     if (down) sheet.scrollTop = 0;
     sheet.classList.toggle('is-collapsed', down);
-    place(down ? max() : 0, animate);
+    // La hauteur change (contenu réduit ou complet) : la feuille part de là où on la voit, puis glisse.
+    const after = sheet.getBoundingClientRect().top;
+    if (animate && before !== after) { place(shift + (before - after), false); void sheet.offsetHeight; }
+    place(rest(), animate);
     if (onChange) onChange(down);
   }
   handle.style.touchAction = 'none';
@@ -519,14 +528,14 @@ function sheetDrag(sheet, handle, { peek = () => 150, onClose = null, onChange =
   if (toggleBtn) toggleBtn.addEventListener('click', () => set(!collapsed));
   handle.addEventListener('pointerdown', (e) => {
     if ((e.button !== undefined && e.button !== 0) || e.target.closest('a, input, textarea, button')) return;
-    start = { y: e.clientY, t: performance.now(), base: collapsed ? max() : 0, moved: false, id: e.pointerId };
+    start = { y: e.clientY, t: performance.now(), base: rest(), moved: false, id: e.pointerId };
     try { handle.setPointerCapture(e.pointerId); } catch { /* ancien navigateur */ }
   });
   handle.addEventListener('pointermove', (e) => {
     if (!start || e.pointerId !== start.id) return;
     const dy = e.clientY - start.y;
     if (Math.abs(dy) > 5) start.moved = true;
-    if (start.moved) place(Math.min(max(), Math.max(0, start.base + dy)), false);
+    if (start.moved) place(Math.min(Math.max(max(), start.base), Math.max(0, start.base + dy)), false);
   });
   handle.addEventListener('pointerup', (e) => {
     if (!start || e.pointerId !== start.id) return;
@@ -2248,6 +2257,7 @@ async function renderOrder(id, alive) {
     const handle = sheet && sheet.querySelector('.sheet-handle');
     if (!handle) return;
     sheetCtl = sheetDrag(sheet, handle, {
+      compact: true,
       peek: () => {
         const anchor = sheet.querySelector('.courier-card') || sheet.querySelector('.tst-top');
         return anchor ? Math.round(anchor.getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 14) : 150;
@@ -3512,8 +3522,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=16' });
-    const script = el('script', { src: 'pro.js?v=16' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=17' });
+    const script = el('script', { src: 'pro.js?v=17' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);

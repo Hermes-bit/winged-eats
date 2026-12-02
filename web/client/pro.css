@@ -579,3 +579,9 @@ body.pro-mode { background: #FBF3E8; }
   .pro-c .cx-sheet .grab { display: block; }
 }
 
+/* Fiche de course réduite : l'étape, la destination et les boutons (Message, Appeler, GPS), entière à
+   l'écran et arrondie : rien ne dépasse dessous. */
+.pro-c .cx-sheet.is-collapsed > :not(.sheet-handle):not(.cx-step):not(h2):not(.cx-actions) { display: none; }
+.pro-c .cx-sheet.is-collapsed { overflow: hidden; }
+.pro-c .cx-sheet.is-collapsed h2 { margin-bottom: 10px; }
+

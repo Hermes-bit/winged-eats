@@ -50,6 +50,13 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.15.1 · 02/12/2026
+### Corrigé
+- Fiche de suivi réduite : le haut de la carte sombre du statut dépassait en bas de l'écran (iPhone
+  surtout). Réduite, la fiche ne garde que l'essentiel (le livreur et ses boutons ; sans livreur, le
+  haut du statut), entière, arrondie et avec sa marge du bas. Même chose pour la fiche de course du
+  livreur (étape, destination, boutons Message, Appeler, GPS).
+
 ## 0.15.0 · 02/12/2026
 ### Ajouté
 - Notes après la livraison :
