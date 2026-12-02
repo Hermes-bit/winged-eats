@@ -3762,18 +3762,79 @@ function chrome(mode, section) {
   updateCartBadge();
 }
 
+// ---------------------------------------------------------------------
+// Passage d'un espace à l'autre : client ↔ livreur ↔ restaurateur
+// ---------------------------------------------------------------------
+// Un voile aux couleurs de l'espace s'ouvre en cercle depuis le doigt, l'icône de l'espace apparaît
+// avec ses ondes, puis le nouvel espace s'ouvre dans une fenêtre arrondie qui s'agrandit (comme à
+// l'ouverture de l'application). Le voile reste le temps que l'espace pro se charge.
+const SPACES = {
+  courier: { title: 'Espace livreur', sub: 'Vos courses, près de vous', icon: 'moto' },
+  restaurant: { title: 'Mon restaurant', sub: 'Commandes et menu', icon: 'store' },
+  client: { title: null, sub: 'Mode client', icon: null },
+};
+// Abonnements et inscriptions : pages de passage, elles ne changent pas d'espace.
+const spaceOf = (a, b) => (a === 'pro' ? ({ livreur: 'courier', restaurant: 'restaurant' }[b] || null) : ['abonnement', 'inscription'].includes(a) ? null : 'client');
+let currentSpace = null;
+let lastTap = null;
+document.addEventListener('pointerdown', (e) => { lastTap = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { capture: true, passive: true });
+function spaceVeil(space) {
+  document.querySelectorAll('.space-veil').forEach((n) => n.remove());
+  if (document.getElementById('launch-screen') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  const s = SPACES[space];
+  const tap = lastTap && performance.now() - lastTap.t < 1500 ? lastTap : { x: innerWidth / 2, y: innerHeight / 2 };
+  const r = Math.ceil(Math.hypot(Math.max(tap.x, innerWidth - tap.x), Math.max(tap.y, innerHeight - tap.y)));
+  const node = el('div', { class: `space-veil sv-${space}`, role: 'status', style: `--x:${Math.round(tap.x)}px;--y:${Math.round(tap.y)}px;--r:${r}px` },
+    el('span', { class: 'sv-hole', 'aria-hidden': 'true' }),
+    el('div', { class: 'sv-content' },
+      el('div', { class: 'sv-mark', 'aria-hidden': 'true' },
+        el('span', { class: 'sv-rings' }, [0, 1, 2].map((i) => el('span', { class: 'sv-ring', style: `--i:${i}` }))),
+        s.icon ? el('span', { class: 'sv-icon' }, I(s.icon)) : el('span', { class: 'sv-icon sv-logo' }, logo(84))),
+      s.title ? el('div', { class: 'sv-title', text: s.title }) : el('div', { class: 'sv-title' }, el('b', { text: 'Winged' }), ' ', el('span', { text: 'Eats' })),
+      el('p', { text: s.sub })));
+  document.body.append(node);
+  const started = performance.now();
+  let done = false;
+  // Entrée (0,45 s) et un court temps de pose, puis ouverture vers le nouvel espace (0,6 s).
+  const ready = () => {
+    if (done) return;
+    done = true;
+    setTimeout(() => { node.classList.add('leaving'); setTimeout(() => node.remove(), 650); }, Math.max(0, 750 - (performance.now() - started)));
+  };
+  return { ready };
+}
+
 function route() {
   const token = ++routeSeq;
   const alive = () => token === routeSeq;
+  const [a, b] = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
+  const space = spaceOf(a, b);
+  const veil = space && currentSpace && space !== currentSpace ? spaceVeil(space) : null;
+  if (space) currentSpace = space;
+  if (!veil) return enterRoute(a, b, alive);
+  // Changement d'espace : le voile couvre d'abord l'écran quitté, puis le nouvel espace s'installe
+  // dessous ; le voile s'ouvre quand il est prêt (espace pro chargé).
+  return new Promise((r) => setTimeout(r, 430)).then(() => {
+    if (!alive()) { veil.ready(); return undefined; }
+    const shown = enterRoute(a, b, alive);
+    Promise.race([Promise.resolve(shown).catch(() => {}), new Promise((r) => setTimeout(r, space === 'client' ? 1200 : 8000))]).then(veil.ready);
+    return shown;
+  });
+}
+
+function enterRoute(a, b, alive) {
   if (mapReturn && location.hash !== mapReturn.route && location.hash !== `#/p/${encodeURIComponent(mapReturn.selectedId)}`) clearMapReturn();
   cleanups.forEach((fn) => { try { fn(); } catch { /* rien */ } });
   cleanups = [];
   closeAllSheets();
   window.scrollTo({ top: 0, behavior: 'instant' });
-  const [a, b] = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
   // Écran affiché : sur les grands écrans, les formulaires restent en colonne lisible au centre.
   document.body.dataset.view = a || 'home';
   syncLiveTalk(a, b);
+  return showRoute(a, b, alive);
+}
+
+function showRoute(a, b, alive) {
   if (a === 'r' && b) return renderRestaurant(Number(b), alive);
   if (a === 'p' && b) return renderPlace(decodeURIComponent(b), alive);
   if (a === 'cart') return renderCart(alive);

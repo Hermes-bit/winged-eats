@@ -4,9 +4,9 @@
 // Stratégie « réseau d'abord » : on sert toujours la dernière version, le cache ne sert qu'hors connexion.
 // Les appels /api/ (commandes, menus) ne sont jamais mis en cache.
 
-const CACHE = 'winged-eats-v62';
+const CACHE = 'winged-eats-v63';
 const SHELL = [
-  './', './index.html', './app.js?v=61', './talk.js?v=3', './auth.js?v=1', './osm-places.js?v=8', './open-map.js?v=8', './refinement.css?v=39',
+  './', './index.html', './app.js?v=62', './talk.js?v=3', './auth.js?v=1', './osm-places.js?v=8', './open-map.js?v=8', './refinement.css?v=40',
   './search-images/blackened-chicken-with.webp',
   './card-grillades.svg', './card-africaine.svg', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/livreur-moto.png', './icons/livreur-voiture.png',

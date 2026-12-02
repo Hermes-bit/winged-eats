@@ -50,6 +50,14 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.17.0 · 02/12/2026
+### Ajouté
+- Transition en passant d'un espace à l'autre (compte client → espace livreur ou restaurateur, et
+  retour en mode client) : un voile aux couleurs de l'espace s'ouvre en cercle depuis le doigt,
+  l'icône de l'espace apparaît avec ses ondes (« Espace livreur », « Mon restaurant », « Winged Eats
+  · Mode client »), puis le nouvel espace s'ouvre dans une fenêtre arrondie, comme à l'ouverture de
+  l'application. Le voile reste le temps que l'espace pro se charge (rien d'inachevé à l'écran).
+
 ## 0.16.0 · 02/12/2026
 ### Ajouté
 - Nouvel écran d'ouverture, comme la vidéo de présentation : l'icône grandit dans un halo doré,

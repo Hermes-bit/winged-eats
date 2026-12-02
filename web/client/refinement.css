@@ -52,6 +52,32 @@ body.bare #app { padding-bottom: 0; }
 @keyframes launch-tint { to { opacity: 0; } }
 @keyframes launch-away { to { opacity: 0; transform: scale(1.12); } }
 @keyframes launch-out { to { visibility: hidden; } }
+/* Passage d'un espace à l'autre (client ↔ livreur ↔ restaurateur) : voile aux couleurs de l'espace,
+   ouvert en cercle depuis le doigt, icône et ondes, puis ouverture en fenêtre arrondie. */
+.space-veil { --sv-bg: 209, 75, 48; --sv-accent: #F6B21B; --sv-ic: 84px; position: fixed; inset: 0; z-index: 450; display: grid; place-items: center; overflow: hidden; background: rgb(var(--sv-bg)); color: #fff; clip-path: circle(0 at var(--x) var(--y)); animation: sv-in .45s cubic-bezier(.4, 0, .2, 1) forwards; }
+.space-veil.sv-courier { --sv-bg: 48, 35, 29; --sv-accent: #E8B654; }
+.space-veil.sv-restaurant { --sv-bg: 224, 54, 42; --sv-accent: #F6B21B; }
+.space-veil .sv-content { position: relative; text-align: center; animation: sv-content .5s cubic-bezier(.2, .9, .25, 1.1) .08s both; }
+.space-veil .sv-mark { position: relative; width: var(--sv-ic); height: var(--sv-ic); margin: 0 auto; }
+.space-veil .sv-icon { position: relative; z-index: 1; display: grid; place-items: center; width: var(--sv-ic); height: var(--sv-ic); border-radius: 24px; background: var(--sv-accent); color: #30231D; box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .55); }
+.space-veil .sv-icon .ic { width: 42px; height: 42px; stroke-width: 1.8; }
+.space-veil .sv-icon.sv-logo { background: none; box-shadow: none; }
+.space-veil .sv-rings { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.space-veil .sv-ring { position: absolute; left: 0; top: 0; width: calc(var(--sv-ic) * 1.5); height: calc(var(--sv-ic) * 1.5); border: 1.5px solid rgba(255, 255, 255, .5); border-radius: 50%; opacity: 0; transform: translate(-50%, -50%); animation: sv-ripple 1.8s linear calc(var(--i) * -.6s) infinite; }
+.space-veil .sv-title { margin-top: 22px; font-size: 26px; font-weight: 850; line-height: 1.2; letter-spacing: -.03em; }
+.space-veil .sv-title b { font-weight: 850; }
+.space-veil .sv-title span { font-weight: 500; }
+.space-veil p { margin: 6px 0 0; color: rgba(255, 255, 255, .82); font-size: 14px; }
+.space-veil .sv-hole { display: none; position: absolute; inset: 0; pointer-events: none; }
+.space-veil .sv-hole::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: rgb(var(--sv-bg)); }
+.space-veil.leaving { background: transparent; clip-path: none; animation: none; pointer-events: none; }
+.space-veil.leaving .sv-hole { display: block; animation: sv-hole .6s cubic-bezier(.3, .7, .3, 1) forwards; }
+.space-veil.leaving .sv-hole::before { animation: launch-tint .6s linear forwards; }
+.space-veil.leaving .sv-content { animation: launch-away .5s ease-in forwards; }
+@keyframes sv-in { to { clip-path: circle(var(--r) at var(--x) var(--y)); } }
+@keyframes sv-content { from { opacity: 0; transform: translateY(10px) scale(.82); } }
+@keyframes sv-ripple { from { width: calc(var(--sv-ic) * 1.5); height: calc(var(--sv-ic) * 1.5); opacity: 0; } 15% { opacity: .8; } to { width: calc(var(--sv-ic) * 3.6); height: calc(var(--sv-ic) * 3.6); opacity: 0; } }
+@keyframes sv-hole { from { inset: 7% 6%; border-radius: 46px; box-shadow: 0 0 0 150vmax rgb(var(--sv-bg)); } 60% { box-shadow: 0 0 0 150vmax rgba(var(--sv-bg), .3); } to { inset: 0; border-radius: 0; box-shadow: 0 0 0 150vmax rgba(var(--sv-bg), 0); } }
 .welcome-screen { min-height: 100dvh; display: flex; flex-direction: column; background: #fff; color: #24201d; }
 .welcome-hero { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: space-between; min-height: 420px; padding: calc(28px + env(safe-area-inset-top)) 26px 30px; color: #fff; background: linear-gradient(0deg, #20140ce8, transparent 60%), url('search-images/blackened-chicken-with.webp') center / cover; }
 .welcome-brand { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 800; }
