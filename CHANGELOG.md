@@ -50,6 +50,13 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.20.1 · 08/12/2026
+### Corrigé
+- Connexion par e-mail (Supabase) : les liens de confirmation et de réinitialisation ramènent toujours
+  à l’application publiée (`https://hermes-bit.github.io/winged-eats/client/`), et l’arrivée par un
+  de ces liens ouvre directement l’application connectée. Correction faite le 08/12 directement sur le
+  site (commit 2a4eff1), reportée ici dans le code source pour qu’aucune publication ne l’efface.
+
 ## 0.20.0 · 08/12/2026
 ### Ajouté
 - Livreur : « Voir les zones qui commandent » (écran d’attente et liste des courses). Une feuille du
