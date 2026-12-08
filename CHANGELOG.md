@@ -50,6 +50,19 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
 
 ---
 
+## 0.20.0 · 08/12/2026
+### Ajouté
+- Livreur : « Voir les zones qui commandent » (écran d’attente et liste des courses). Une feuille du
+  bas montre la carte des quartiers actifs (pastille plus grande et plus foncée quand ça commande plus ;
+  « ! » et anneau rouge quand il manque des livreurs) et les 3 quartiers les plus actifs près du livreur,
+  avec les commandes à livrer de la dernière heure, celles qui attendent un livreur, les autres livreurs
+  disponibles, la distance et « Y aller ». Mis à jour chaque minute.
+- Serveur : `GET /api/courier/zones`, calculé une fois par minute pour tous les livreurs ; commandes
+  comptées au quartier du restaurant ; aucune adresse de client ni position d’un autre livreur ; moins
+  de 3 commandes dans l’heure : nombre exact masqué. Quartiers du serveur (`server/data/quartiers.js`)
+  identiques à ceux de l’application (vérifié par un test).
+- Aide et Confidentialité complétées (zones des livreurs).
+
 ## 0.19.0 · 02/12/2026
 ### Ajouté
 - Historique et bilans des partenaires :

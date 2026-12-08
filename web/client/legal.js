@@ -29,7 +29,7 @@
     phone: null, // téléphone de l'assistance (+226 …)
     cil: null, // référence de la déclaration ou de l'autorisation auprès de la CIL
   };
-  const UPDATED = '2 décembre 2026';
+  const UPDATED = '8 décembre 2026';
 
   const PAGES = [
     {
@@ -60,7 +60,8 @@
         { h: 'Restaurateurs et livreurs', qa: [
           ['Inscrire mon restaurant ou devenir livreur', 'Compte → Espace pro → « Mon restaurant » ou « Livrer avec Winged Eats », puis remplissez la candidature. Winged Eats vérifie vos informations et vous donne un code de connexion personnel.'],
           ['J’ai perdu mon code de connexion', 'Contactez {contact} : un nouveau code vous est remis et l’ancien ne fonctionne plus.'],
-          ['Mon historique et mes gains', 'Restaurateurs : onglet « Historique ». Livreurs : onglet « Gains ». Vous y retrouvez vos commandes passées et vos totaux par jour, semaine, mois ou année, et depuis le début.'],
+          ['Les zones qui commandent (livreurs)', 'Dans l’onglet Courses, « Voir les zones qui commandent » montre, par quartier, les commandes à livrer de la dernière heure, celles qui attendent un livreur et les autres livreurs disponibles. Les chiffres sont mis à jour chaque minute. Rapprochez-vous des quartiers où il manque des livreurs, sans jamais prendre de risque sur la route.'],
+          ['Mon historique et mes gains','Restaurateurs : onglet « Historique ». Livreurs : onglet « Gains ». Vous y retrouvez vos commandes passées et vos totaux par jour, semaine, mois ou année, et depuis le début.'],
           ['Badges et abonnements', 'Le badge « Vérifié » signifie que Winged Eats a contrôlé l’identité et les documents du partenaire. Les abonnements (livreur Standard ou Pro ; restaurant Essentiel, Pro ou Premium) donnent plus de visibilité ; pendant la phase de test, ils sont attribués par Winged Eats.'],
         ] },
       ],
@@ -148,6 +149,7 @@
           'Le restaurant de votre commande : votre nom, votre numéro et le détail de la commande.',
           'Le livreur : votre nom, votre point de livraison et vos indications, mais pas votre numéro.',
           'Vous : pendant votre livraison, le nom, la photo, le véhicule, la note et la position du livreur.',
+          'Les livreurs, pour se placer là où l’on commande : des chiffres par quartier (commandes de la dernière heure, commandes en attente d’un livreur, livreurs disponibles), sans aucune adresse de client ni position d’un autre livreur. En dessous de 3 commandes, le nombre exact n’est pas affiché.',
           'L’équipe Winged Eats, pour l’assistance et la sécurité, et les autorités lorsque la loi l’exige.',
           'Nos prestataires techniques, uniquement pour leur service : Render (serveur), GitHub (publication de l’application web), Supabase (connexion par e-mail), OpenFreeMap et OpenStreetMap (cartes), OSRM (calcul des itinéraires, à partir des seules positions), Google (fiches des établissements de Google Maps et mise en relation des appels) et les services de notifications des navigateurs (Google, Apple, Mozilla). Certains sont situés hors du Burkina Faso, notamment aux États-Unis et en Europe ; nous ne leur transmettons que ce qui est nécessaire à leur service.',
         ], note: ['Nous ne vendons pas vos données et ne faisons pas de publicité ciblée.'] },

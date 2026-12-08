@@ -3644,8 +3644,8 @@ function loadPro() {
   if (window.WEPro) return Promise.resolve(window.WEPro);
   if (proLoading) return proLoading;
   proLoading = new Promise((resolve, reject) => {
-    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=19' });
-    const script = el('script', { src: 'pro.js?v=19' });
+    const css = el('link', { rel: 'stylesheet', href: 'pro.css?v=20' });
+    const script = el('script', { src: 'pro.js?v=20' });
     script.onload = () => resolve(window.WEPro);
     script.onerror = () => { proLoading = null; script.remove(); css.remove(); reject(new Error('Espace pro indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(css, script);
@@ -3787,7 +3787,7 @@ function loadLegal() {
   if (window.WELegal) return Promise.resolve(window.WELegal);
   if (legalLoading) return legalLoading;
   legalLoading = new Promise((resolve, reject) => {
-    const script = el('script', { src: 'legal.js?v=1' });
+    const script = el('script', { src: 'legal.js?v=2' });
     script.onload = () => resolve(window.WELegal);
     script.onerror = () => { legalLoading = null; script.remove(); reject(new Error('Page indisponible : vérifiez votre connexion puis réessayez.')); };
     document.head.append(script);

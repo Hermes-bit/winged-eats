@@ -14,6 +14,7 @@ const { createRouting } = require('./services/routing');
 const { createAdminRouter } = require('./routes/admin');
 const { createApplicationsRouter } = require('./routes/applications');
 const { createTalk } = require('./services/talk');
+const { createZones } = require('./services/zones');
 const { askFoodRatings } = require('./services/ratings');
 const config = require('./config');
 
@@ -29,6 +30,8 @@ function createApp(db, options = {}) {
   const routing = options.routing || createRouting(config.ROUTING);
   // Messagerie et appels client ↔ livreur (état des appels gardé en mémoire).
   const talk = options.talk || createTalk();
+  // Zones qui commandent (espace livreur) : chiffres par quartier, recalculés une fois par minute.
+  const zones = options.zones || createZones();
   const iceServers = options.iceServers || config.ICE_SERVERS;
   app.use(express.json({ limit: '100kb' }));
   app.use((req, res, next) => {
@@ -38,6 +41,7 @@ function createApp(db, options = {}) {
     req.notifier = notifier;
     req.routing = routing;
     req.talk = talk;
+    req.zones = zones;
     req.iceServers = iceServers;
     next();
   });

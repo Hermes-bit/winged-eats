@@ -1775,6 +1775,7 @@
         pushNote(),
         data.deliveries.length
           ? [el('h1', { class: 'cx-h', text: `Courses disponibles · ${data.deliveries.length}` }),
+            zonesButton('link'),
             el('div', { class: 'cx-offers' }, data.deliveries.map((d) => el('article', { class: freshIds.has(d.id) ? 'cx-card cx-offer cx-new' : 'cx-card cx-offer' },
               el('div', { class: 'cx-offer-head' },
                 el('div', { class: 'grow' }, el('b', { text: displayName(d.restaurant.name) }),
@@ -1804,7 +1805,145 @@
           : el('section', { class: 'cx-wait' },
             el('div', { class: 'cx-radar' }, T.vehicleTop(me.vehicle)),
             el('h2', { text: 'En attente de courses…' }),
-            el('p', { class: 'muted', text: 'Les livraisons acceptées par un restaurant à moins de 8 km apparaîtront ici. Gardez l’application ouverte.' })));
+            el('p', { class: 'muted', text: 'Les livraisons acceptées par un restaurant à moins de 8 km apparaîtront ici. Gardez l’application ouverte.' }),
+            zonesButton()));
+    }
+
+    // ---------------------------------------------------------------------
+    // Zones qui commandent : où ça commande, où il manque des livreurs (chiffres par quartier)
+    // ---------------------------------------------------------------------
+    // Carte des quartiers actifs (pastille plus grande et plus foncée quand ça commande plus ; anneau
+    // rouge et « ! » quand il manque des livreurs) et les 3 plus actifs près du livreur, avec « Y aller ».
+    // Chiffres recalculés chaque minute par le serveur ; la fenêtre se met à jour toute seule.
+    const zonesButton = (cls = '') => el('button', { class: `cx-zones-btn ${cls}`.trim(), type: 'button', onclick: () => openZones() },
+      I('pin'), el('span', { text: 'Voir les zones qui commandent' }));
+    const several = (n, one, many) => (n > 1 ? many : one);
+    function zoneDetails(z) {
+      return [
+        z.orders_hour ? `${z.orders_hour} commandes en 1 h` : z.orders_hour_low ? 'moins de 3 commandes en 1 h' : null,
+        z.waiting ? `${z.waiting} ${several(z.waiting, 'attend', 'attendent')} un livreur` : null,
+        z.couriers_free ? `${z.couriers_free} ${several(z.couriers_free, 'autre livreur disponible', 'autres livreurs disponibles')}` : 'aucun autre livreur disponible',
+        z.distance_km !== null ? `à ${km(z.distance_km)}` : null,
+      ].filter(Boolean).join(' · ');
+    }
+    let zonesOpen = null;
+    function openZones() {
+      if (zonesOpen || !root) return;
+      let timer = null;
+      let zmap = null;
+      let markers = [];
+      let showAll = false;
+      let fitted = false;
+      let last = null;
+      const host = el('div', { class: 'cx-zmap' });
+      const statusEl = el('p', { class: 'cx-zstatus', role: 'status', text: 'Chargement des zones…' });
+      const listEl = el('div', { class: 'cx-zlist' });
+      const closeBtn = el('button', { class: 'cx-zclose', type: 'button', 'aria-label': 'Fermer les zones' }, I('x'));
+      const panel = el('section', { class: 'cx-zones', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Zones qui commandent' },
+        el('div', { class: 'cx-ztop' }, el('span', { class: 'cx-zgrab', 'aria-hidden': 'true' }),
+          el('div', { class: 'cx-zhead' },
+            el('div', null, el('h2', { text: 'Zones qui commandent' }), el('small', { text: 'Où ça commande, où il manque des livreurs' })),
+            closeBtn)),
+        el('div', { class: 'cx-zscroll' }, host, statusEl, listEl,
+          el('p', { class: 'cx-znote', text: 'Chiffres par quartier, mis à jour chaque minute : commandes à livrer de la dernière heure (comptées au quartier du restaurant) et commandes qui attendent un livreur. Aucune adresse de client, aucune position d’un autre livreur.' })));
+      const bg = el('div', { class: 'cx-zbg', onclick: (e) => { if (e.target === bg) close(); } }, panel);
+      // Hors de l'écran des courses (redessiné à chaque actualisation), avec les styles de l'espace livreur.
+      const layer = el('div', { class: 'pro pro-c cx-zlayer' }, bg);
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      function close() {
+        clearInterval(timer);
+        document.removeEventListener('keydown', onKey);
+        if (zmap) { try { zmap.map.remove(); } catch { /* déjà retirée */ } zmap = null; }
+        layer.remove();
+        zonesOpen = null;
+      }
+      closeBtn.onclick = close;
+      document.body.append(layer);
+      document.addEventListener('keydown', onKey);
+      if (T.sheet) T.sheet(panel, panel.querySelector('.cx-ztop'), { onClose: close });
+      closeBtn.focus();
+      zonesOpen = { close };
+
+      const selfPos = () => (lastPos ? [lastPos.longitude, lastPos.latitude] : me && me.position ? [me.position.longitude, me.position.latitude] : null);
+      function paintList() {
+        const zones = last ? last.zones : [];
+        if (last) {
+          const at = new Date(last.updated_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+          statusEl.textContent = `Mis à jour à ${at} · ${zones.length ? `${zones.length} ${several(zones.length, 'quartier actif', 'quartiers actifs')}` : 'aucun quartier actif'}`;
+        }
+        if (!zones.length) {
+          fill(listEl, el('div', { class: 'cx-zempty' }, el('b', { text: 'Pas de commande en cours dans les quartiers.' }),
+            el('span', { text: 'Restez en ligne : les courses arrivent dans l’onglet Courses.' })));
+          return;
+        }
+        const near = zones.filter((z) => z.distance_km !== null && z.distance_km <= 8);
+        const top = (near.length ? near : zones).slice(0, 3);
+        fill(listEl,
+          el('h3', { class: 'cx-zsub', text: showAll ? 'Tous les quartiers actifs' : near.length ? 'Près de vous' : 'Les plus actifs' }),
+          (showAll ? zones : top).map((z) => el('article', { class: 'cx-zitem', 'data-zone': z.name },
+            el('span', { class: `cx-zdot l${z.level}`, 'aria-hidden': 'true' }),
+            el('div', { class: 'grow' },
+              el('b', { text: z.name }),
+              el('small', { text: zoneDetails(z) }),
+              z.short ? el('span', { class: 'cx-zshort', text: 'Il manque des livreurs' }) : null),
+            el('a', { class: 'cx-zgo', href: directions(z.latitude, z.longitude), target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Y aller : ${z.name}` }, 'Y aller'))),
+          zones.length > top.length ? el('button', { class: 'cx-zmore', type: 'button', onclick: () => { showAll = !showAll; paintList(); } },
+            showAll ? 'Voir seulement les plus proches' : `Voir les ${zones.length} quartiers actifs`) : null);
+      }
+      function paintMap() {
+        if (!zmap) return;
+        const { map: m, lib } = zmap;
+        markers.forEach((x) => x.remove());
+        markers = [];
+        const self = selfPos();
+        if (self) markers.push(new lib.Marker({ element: el('div', { class: 'tcourier self' }, T.vehicleTop(me.vehicle)), anchor: 'center' }).setLngLat(self).addTo(m));
+        const zones = last ? last.zones : [];
+        for (const z of [...zones].reverse()) {
+          const pin = el('button', {
+            class: `cx-zpin l${z.level}${z.short ? ' short' : ''}`, type: 'button', 'aria-label': `${z.name} : ${zoneDetails(z)}`,
+            onclick: () => {
+              showAll = true;
+              paintList();
+              const item = listEl.querySelector(`[data-zone="${CSS.escape(z.name)}"]`);
+              if (item) item.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            },
+          }, el('span', { class: 'dot' }, z.short ? el('i', { text: '!' }) : null), el('span', { class: 'lbl', text: z.name }));
+          markers.push(new lib.Marker({ element: pin, anchor: 'top', offset: [0, -24] }).setLngLat([z.longitude, z.latitude]).addTo(m));
+        }
+        // Premier affichage : le livreur et les quartiers actifs les plus proches.
+        if (!fitted && last) {
+          fitted = true;
+          const pts = [self, ...zones.filter((z) => z.distance_km === null || z.distance_km <= 10).slice(0, 6).map((z) => [z.longitude, z.latitude])].filter(Boolean);
+          if (pts.length > 1) m.fitBounds(pts.reduce((b, p) => b.extend(p), new lib.LngLatBounds(pts[0], pts[0])), { padding: { top: 50, right: 60, bottom: 90, left: 60 }, maxZoom: 14, duration: 0 });
+          else if (pts.length === 1) m.jumpTo({ center: pts[0], zoom: 13 });
+        }
+      }
+      async function load() {
+        if (!bg.isConnected) { close(); return; }
+        try {
+          last = await api('/zones');
+          if (!bg.isConnected) return;
+          paintList();
+          paintMap();
+        } catch (err) { statusEl.textContent = err.message; }
+      }
+      async function makeMap() {
+        try {
+          const made = await window.WEMap.create(host, selfPos() || [-1.5197, 12.3714], { compact: true });
+          if (!bg.isConnected) { made.map.remove(); return; }
+          zmap = made;
+          // Mentions de la carte repliées derrière (i) : elles ne cachent pas les quartiers du bas.
+          const fold = () => host.querySelectorAll('.maplibregl-ctrl-attrib').forEach((d) => { d.classList.remove('maplibregl-compact-show'); d.removeAttribute('open'); });
+          fold();
+          made.map.once('idle', fold);
+          paintMap();
+        } catch {
+          window.WEMap.unavailable(host, () => { host.replaceChildren(); makeMap(); }, 'Carte indisponible pour le moment : la liste ci-dessous reste à jour.');
+        }
+      }
+      makeMap();
+      load();
+      timer = setInterval(load, 60000);
     }
 
     // Itinéraire par les rues sur la carte du livreur : étape en cours en trait plein, suivante en pointillé.
@@ -2166,6 +2305,7 @@
     return {
       mount(container) { root = container; screenKey = ''; if (localStorage.getItem(KEY)) start(); else renderLogin(); },
       stop() {
+        if (zonesOpen) zonesOpen.close();
         syncTalk(null);
         if (timer) clearInterval(timer);
         timer = null;

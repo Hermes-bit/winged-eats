@@ -83,6 +83,12 @@ router.get('/deliveries', (req, res) => {
   res.json(couriers.availableDeliveries(req.db, req.courier));
 });
 
+// Zones qui commandent : par quartier, commandes de la dernière heure, commandes qui attendent un
+// livreur, autres livreurs disponibles (aucune adresse de client, aucune position d'un autre livreur).
+router.get('/zones', (req, res) => {
+  res.json(req.zones.view(req.db, req.courier));
+});
+
 // Historique des courses livrées et bilans des gains (jour, semaine, mois, année, depuis le début).
 router.get('/history', (req, res) => {
   res.json(history.history(req.db, 'courier', req.courier.id, req.query));
