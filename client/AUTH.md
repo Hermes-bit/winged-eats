@@ -10,12 +10,9 @@ Dans Supabase Auth :
 - Activer le fournisseur e-mail, les inscriptions et la confirmation de
   l'adresse. L'accès administrateur existant doit rester limité à l'UUID
   administrateur configuré côté serveur, indépendamment des inscriptions.
-- Dans URL Configuration, définir la Site URL et ajouter exactement cette
-  adresse dans Redirect URLs :
-  `https://hermes-bit.github.io/winged-eats/client/`. Les inscriptions et
-  réinitialisations demandent explicitement cette URL. Un e-mail déjà envoyé
-  peut encore contenir une ancienne adresse comme `localhost` : il faut en
-  demander un nouveau depuis la version publiée.
+- Dans URL Configuration, autoriser l'URL exacte du client GitHub Pages et
+  définir la Site URL appropriée. Les liens de confirmation et de récupération
+  doivent rediriger vers cette URL HTTPS.
 - Configurer un service SMTP adapté avant l'ouverture au public ; l'envoi
   d'e-mails Supabase par défaut est limité et réservé aux adresses autorisées.
 - Garder `winged_pickup` privé et les politiques de sécurité existantes. Une
