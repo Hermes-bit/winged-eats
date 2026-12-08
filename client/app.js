@@ -845,6 +845,11 @@ let configReady = false;
 let currentUser = null;
 let passwordRecovery = !!window.WEAuthRecovery;
 let authError = null;
+const AUTH_CALLBACK_URL = 'https://hermes-bit.github.io/winged-eats/client/';
+function clearAuthCallbackUrl() {
+  const callback = new URL(AUTH_CALLBACK_URL);
+  if (location.origin === callback.origin) history.replaceState(null, '', callback.pathname);
+}
 
 if (window.WEAuth) {
   window.WEAuth.onAuthStateChange((event, session) => {
@@ -853,6 +858,15 @@ if (window.WEAuth) {
     if (configReady && event === 'PASSWORD_RECOVERY') {
       introActive = false;
       renderNewPassword();
+      return;
+    }
+    const authCallback = location.hash.includes('access_token=')
+      || new URLSearchParams(location.search).has('code');
+    if (configReady && event === 'SIGNED_IN' && (introActive || authCallback || location.hash === '#/connexion')) {
+      store.set('we_intro_seen', true);
+      introActive = false;
+      clearAuthCallbackUrl();
+      route();
       return;
     }
     if (configReady && location.hash === '#/account') renderAccount();
@@ -867,7 +881,7 @@ function authMessage(error) {
 }
 
 function authRedirect() {
-  return `${location.origin}${location.pathname}`;
+  return AUTH_CALLBACK_URL;
 }
 
 function showBootLoading() {
@@ -4126,7 +4140,12 @@ navCount = 0;
   configReady = true;
   if (passwordRecovery && currentUser) { introActive = false; renderNewPassword(); }
   else if (passwordRecovery) { introActive = false; authError = 'Le lien de réinitialisation est invalide ou expiré.'; renderSignIn(); }
-  else if (!introActive) route();
+  else if (currentUser) {
+    introActive = false;
+    store.set('we_intro_seen', true);
+    clearAuthCallbackUrl();
+    route();
+  } else if (!introActive) route();
   // Application installable (PWA) : l'interface reste disponible hors connexion.
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* navigation privée, http… */ });
 }());
