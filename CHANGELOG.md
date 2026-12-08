@@ -59,7 +59,7 @@ après `+` augmente à chaque envoi à Google Play ou à l'App Store.
   disponibles, la distance et « Y aller ». Mis à jour chaque minute.
 - Serveur : `GET /api/courier/zones`, calculé une fois par minute pour tous les livreurs ; commandes
   comptées au quartier du restaurant ; aucune adresse de client ni position d’un autre livreur ; moins
-  de 3 commandes dans l’heure : nombre exact masqué. Quartiers du serveur (`server/data/quartiers.js`)
+  de 3 commandes dans l’heure : nombre exact masqué. Quartiers du serveur (`server/services/quartiers.js`)
   identiques à ceux de l’application (vérifié par un test).
 - Aide et Confidentialité complétées (zones des livreurs).
 

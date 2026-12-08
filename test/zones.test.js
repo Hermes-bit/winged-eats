@@ -12,7 +12,7 @@ const { seedDemoData } = require('../server/seed');
 const { createApp } = require('../server/app');
 const { createCuration } = require('../server/services/curation');
 const { createZones, zoneOf } = require('../server/services/zones');
-const QUARTIERS = require('../server/data/quartiers');
+const QUARTIERS = require('../server/services/quartiers');
 
 const HOME = { latitude: 12.3655, longitude: -1.5095 };
 let server;

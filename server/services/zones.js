@@ -11,7 +11,7 @@
 // quartier ; moins de 3 commandes dans l'heure s'affiche « moins de 3 ».
 // Les chiffres sont recalculés au plus une fois par minute, une seule fois pour tous les livreurs.
 
-const QUARTIERS = require('../data/quartiers');
+const QUARTIERS = require('./quartiers');
 const { distanceKm } = require('./geo');
 const { COURIER_STATUSES } = require('./orders');
 
